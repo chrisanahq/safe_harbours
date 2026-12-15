@@ -371,13 +371,16 @@ so leave it out of **About this role**.
 
 - **About this role** uses one paragraph per line. Wrap a phrase in
   `**` for bold text, as in `Applying takes **about 10 minutes**.`
+  This works in paragraphs, bullets and answers. Questions use plain text.
 - **Responsibilities** and **Qualifications** each take one bullet per
-  line. In Qualifications, leave a blank line after the last bullet.
+  line. Keep the bullets together. In Qualifications, leave a blank line after the last bullet.
   The lines that follow appear as paragraphs for notes such as First Aid
   or background checks.
 - **Additional information and disclosures** keeps ordinary lines visible
   as bullets. For expandable answers, put a question and its answer on
-  consecutive lines, starting with `Q: ` and `A: ` respectively. For example,
+  consecutive lines, starting with `Q: ` and `A: ` respectively. Keep each
+  answer on one line. Other lines appear above the questions so disclosures
+  stay visible. For example,
 
   ```text
   Q: Can I work part-time?

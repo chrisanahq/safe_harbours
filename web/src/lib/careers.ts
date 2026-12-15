@@ -2,6 +2,7 @@
 // resurrect an older campaign with the same address.
 import { escapeUTF8 } from 'entities';
 import { EMPLOYMENT_TYPES, cleanDate } from './blocks';
+import type { FaqItem, FaqsData, TextBlockData } from './content';
 import { todayInOrg } from './dates';
 import { oneLine } from './form';
 import { fetchJobFeed } from './filedrop';
@@ -15,27 +16,35 @@ export const usesJobFeed = () => workerSetting('FILEDROP_JOB_POSTINGS').toLowerC
 
 // FileDrop sends plain text. Escape it before adding any rich text markup.
 // FAQ questions stay plain text for the same escaping as editor questions.
-const emphasis = /\*\*([^*\r\n]+)\*\*/g;
+// Only a pair of double asterisks tight against the phrase denotes bold.
+const emphasis = /(?<!\*)\*\*([^\s*](?:[^*\r\n]*[^\s*])?)\*\*(?!\*)/g;
 
-function lines(text: string): string[] {
-  return text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+function lines(text: string, keepBlanks = false): string[] {
+  const copy = text.split(/\r?\n/).map((line) => line.trim());
+  return keepBlanks ? copy : copy.filter(Boolean);
+}
+
+function inline(text: string): string {
+  return escapeUTF8(text).replace(emphasis, '<strong>$1</strong>');
 }
 
 function paragraphs(text: string): string {
-  return lines(text).map((line) => `<p>${escapeUTF8(line).replace(emphasis, '<strong>$1</strong>')}</p>`).join('');
+  return lines(text).map((line) => `<p>${inline(line)}</p>`).join('');
 }
 
 function sections(duties: string, requirements: string, additional: string): PageBlock[] {
   // A blank line separates the qualifications from explanatory notes.
-  const [qualifications, ...notes] = requirements.trim().split(/\r?\n[ \t]*\r?\n/);
-  const extra = lines(additional);
+  const [qualifications, ...notes] = requirements.trim().split(/\r?\n[^\S\r\n]*\r?\n/);
+  // Only adjacent Q/A lines belong together. Never fold a following notice into an answer.
+  const extra = lines(additional, true);
   const disclosures: string[] = [];
-  const items = [];
+  const items: FaqItem[] = [];
   for (let i = 0; i < extra.length; i++) {
+    if (!extra[i]) continue;
     const question = /^Q:\s+(.+)$/.exec(extra[i]);
     const answer = /^A:\s+(.+)$/.exec(extra[i + 1] ?? '');
     if (question && answer) {
-      items.push({ q: question[1], a: paragraphs(answer[1]) });
+      items.push({ q: question[1].replace(emphasis, '$1'), a: paragraphs(answer[1]) });
       i++;
     } else {
       // Keep disclosures and incomplete pairs visible outside the accordion.
@@ -49,10 +58,11 @@ function sections(duties: string, requirements: string, additional: string): Pag
     ['Additional information', disclosures, ''],
   ] as const) {
     if (!bullets.length) continue;
-    const body = '<ul>' + bullets.map((s) => `<li>${escapeUTF8(s)}</li>`).join('') + '</ul>' + after;
-    blocks.push({ kind: 'textBlock', body: JSON.stringify({ heading, body }) });
+    const list = bullets.map((s) => `<li>${inline(s.replace(/^[•–*-]\s+/, ''))}</li>`).join('');
+    const body = '<ul>' + list + '</ul>' + after;
+    blocks.push({ kind: 'textBlock', body: JSON.stringify({ heading, body } satisfies TextBlockData) });
   }
-  if (items.length) blocks.push({ kind: 'faqs', body: JSON.stringify({ heading: 'Common questions', items }) });
+  if (items.length) blocks.push({ kind: 'faqs', body: JSON.stringify({ heading: 'Common questions', items } satisfies FaqsData) });
   return blocks;
 }
 
@@ -62,7 +72,7 @@ function posting(row: unknown): Page {
     || !(row.closes === null || (typeof row.closes === 'string' && cleanDate(row.closes)))
     || !isRecord(row.advert)) throw new Error('Invalid posting');
   const ad = row.advert;
-  if (typeof ad.title !== 'string' || !ad.title.trim() || typeof ad.intro !== 'string'
+  if (typeof ad.title !== 'string' || !ad.title.trim() || typeof ad.intro !== 'string' || !ad.intro.trim()
     || typeof ad.commute !== 'string' || !ad.commute.trim() || !Array.isArray(ad.locations)
     || !ad.locations.every((v) => typeof v === 'string' && v.trim()) || !ad.locations.includes(ad.commute)
     || typeof ad.employment !== 'string' || !EMPLOYMENT_TYPES.some(([v]) => v === ad.employment)
