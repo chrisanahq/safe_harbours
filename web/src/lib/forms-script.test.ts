@@ -135,6 +135,19 @@ describe('the job form script', () => {
     return { sent, events, submit };
   }
 
+  it('explains closure, focuses other jobs and leaves the application unsent', async () => {
+    const { events, submit } = openJobForm({ name: 'cv.pdf', size: 1000 });
+    vi.stubGlobal('fetch', () => Promise.resolve({
+      status: 410, ok: false, json: () => Promise.resolve({ closed: true, error: 'This job has closed.' }),
+    }));
+    await submit();
+    const link = document.querySelector('.sh-form-error a');
+    expect(link?.getAttribute('href')).toBe('/careers#job_list');
+    expect(document.activeElement).toBe(link);
+    expect(document.querySelector('button')?.disabled).toBe(true);
+    expect(events).toHaveLength(0);
+  });
+
   it('refuses a file that is not a PDF or .docx, or is over 10 MB, before sending', async () => {
     for (const file of [{ name: 'cv.doc', size: 1000 }, { name: 'cv.pdf', size: MAX_RESUME_BYTES + 1 }]) {
       const { sent, submit } = openJobForm(file);

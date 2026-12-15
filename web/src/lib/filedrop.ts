@@ -105,10 +105,10 @@ async function readAnswer(res: Response): Promise<unknown> {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The address FileDrop is at, or why it can't be used. */
-function fileDropUrl(): string | Failure {
+function fileDropUrl(path = PATH): string | Failure {
   let url: URL | null;
   try {
-    url = new URL(PATH, workerSetting('FILEDROP_URL'));
+    url = new URL(path, workerSetting('FILEDROP_URL'));
   } catch {
     url = null;
   }
@@ -454,4 +454,22 @@ export function forwardToFileDrop(keepAlive: KeepAlive | undefined, enquiry: Enq
 export function forwardApplicationToFileDrop(keepAlive: KeepAlive | undefined, applicant: Applicant, resume: ResumeFile | null, text: string, emailSent: Promise<boolean>): void {
   if (!fileDropTakesApplications()) return;
   start(keepAlive, APPLICATION, () => sendApplication(applicant, resume, APPLICATION.log), text, emailSent);
+}
+
+/** Server only. The website connection identifies the agency. Never forward a redirect or a browser credential. */
+export async function fetchJobFeed(): Promise<unknown> {
+  const url = fileDropUrl('/api/website/jobs');
+  const code = connectionCode();
+  if (typeof url !== 'string' || typeof code !== 'string') throw new Error('Job feed configuration is incomplete');
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${code}`, 'User-Agent': USER_AGENT, Accept: 'application/json' },
+    redirect: 'error',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) {
+    await discard(response);
+    throw new Error('Job listings unavailable');
+  }
+  return readAnswer(response);
 }

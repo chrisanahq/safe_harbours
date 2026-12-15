@@ -32,6 +32,8 @@ CONTACT_FROM=Safe Harbours <noreply@safeharbours.ca>
 # FILEDROP_URL=
 # FILEDROP_CONNECTION_CODE=
 # FILEDROP_JOB_APPLICATIONS=
+# Switch to FileDrop ads only after the existing jobs are published there.
+# FILEDROP_JOB_POSTINGS=on
 # ALERT_TO=
 
 # The /admin password for local work (a single shared secret). Production signs

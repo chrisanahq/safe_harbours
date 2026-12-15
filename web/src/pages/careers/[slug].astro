@@ -1,48 +1,62 @@
 ---
-// A job page: a campaign page with a "Job details and application form"
-// section (lib/job-pages.ts), served at /careers/<address> like the WordPress
-// job pages were. Live from D1, like every campaign page; the draft is shown only
-// in the signed-in editor's preview (?preview=1). Any other campaign page is
-// sent to /<address> (pages/[...slug].astro).
 export const prerender = false;
 
 import ThemeLayout from '../../layouts/ThemeLayout.astro';
 import BlockRenderer from '../../components/BlockRenderer.astro';
+import JobApplication from '../../components/JobApplication.astro';
 import { site } from '../../data/site';
 import { isAuthed } from '../../lib/admin';
+import { currentJobPage, usesJobFeed } from '../../lib/careers';
 import { todayInOrg } from '../../lib/dates';
 import { fileDropTakesApplications } from '../../lib/filedrop';
-import { jobOf, jobPostingSchema } from '../../lib/job-pages';
-import { getPageForView, getPublishedPageCached } from '../../lib/landing-pages';
-import { isReservedSlug } from '../../lib/reserved-slugs';
+import { isClosed, JOB_KIND, jobOf, jobPostingSchema, jobTitle } from '../../lib/job-pages';
+import { getPageForView } from '../../lib/landing-pages';
+import { isReservedSlug, isSlugSegment } from '../../lib/reserved-slugs';
 import { isProbe } from '../../lib/not-found';
 import { jsonForScript } from '../../lib/script-json';
 
 const slug = Astro.params.slug ?? '';
-// A bot probing for files gets a plain answer, before anything is looked up (lib/not-found.ts).
 if (isProbe(slug)) return new Response('Not found', { status: 404 });
-if (isReservedSlug(slug)) return Astro.rewrite('/404');
-
 const preview = Astro.url.searchParams.get('preview') === '1' && (await isAuthed(Astro.request));
-const page = preview ? await getPageForView(slug, true) : await getPublishedPageCached(slug);
-if (!page) return Astro.rewrite('/404');
-const job = jobOf(page.blocks);
-// A campaign page without a job section lives at /<address>: send it there
-// (the editor's preview follows when the section is taken out).
-// The query goes along: an ad's tracking tags, and the preview flag.
-if (!job) return Astro.redirect(`/${slug}${Astro.url.search}`, 302);
+const feed = !preview && usesJobFeed();
+if (!isSlugSegment(slug) || (!feed && isReservedSlug(slug))) return Astro.rewrite('/404');
 
-// What search engines are told about the job (none once it has closed).
-const posting = jobPostingSchema({
-  job,
-  pageTitle: page.title,
-  blocks: page.blocks,
-  url: `${site.url}/careers/${slug}`,
-  today: todayInOrg(),
-  directApply: fileDropTakesApplications(),
+const page = await (preview ? getPageForView(slug, true) : currentJobPage(slug)).catch(() => undefined);
+if (page === null && !feed) return Astro.rewrite('/404');
+const job = page && jobOf(page.blocks);
+const index = page?.blocks.findIndex((b) => b.kind === JOB_KIND) ?? -1;
+if (page && !job) return Astro.redirect(`/${slug}${Astro.url.search}`, 302);
+
+const unavailable = page === undefined;
+const today = todayInOrg();
+const closed = !unavailable && (!job || (!preview && isClosed(job, today)));
+if (unavailable || closed) Astro.response.status = unavailable ? 503 : 410;
+const posting = page && job && !preview && !closed && jobPostingSchema({
+  job, pageTitle: page.title, blocks: page.blocks, url: `${site.url}/careers/${slug}`,
+  today, directApply: fileDropTakesApplications(),
 });
 ---
-<ThemeLayout name="landing" title={page.title || 'Careers | Safe Harbours'} description={page.description} noindex={page.noindex}>
+<ThemeLayout name="landing" title={page?.title || 'Careers | Safe Harbours'} description={page?.description}
+  noindex={preview || closed || unavailable || page?.noindex}>
   {posting && <script type="application/ld+json" set:html={jsonForScript(posting)} is:inline />}
-  {page.blocks.map((b, i) => <BlockRenderer block={b} index={i} />)}
+  {page && job && !closed ? (
+    <div class="cms-block-wrap" data-cms-block={index}>
+      <JobApplication {...job} title={jobTitle(job, page.title)} index={index}>
+        {page.blocks.map((b, i) => b.kind !== JOB_KIND && <BlockRenderer block={b} index={i} jobDetail />)}
+      </JobApplication>
+    </div>
+  ) : (
+    <section class="job-notice">
+      <h1>{unavailable ? 'We couldn’t load this job' : 'Applications have closed'}</h1>
+      <p>{unavailable ? 'Please try again in a moment.' : 'This position is no longer accepting applications.'}</p>
+      {unavailable && <a href={`/careers/${slug}`}>Try again</a>}
+      <a href="/careers#job_list">See current openings</a>
+    </section>
+  )}
 </ThemeLayout>
+
+<style>
+  .job-notice { margin: auto; padding: 5rem 24px; max-width: 780px; color: #394254; }
+  .job-notice h1 { font-size: clamp(2rem, 4vw, 3rem); color: inherit; }
+  .job-notice a { display: inline-block; margin-right: 2rem; color: inherit; font-weight: 700; text-decoration: underline; }
+</style>

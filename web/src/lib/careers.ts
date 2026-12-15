@@ -1,0 +1,87 @@
+// The site has one source at a time. In feed mode a missing job must never
+// resurrect an older campaign with the same address.
+import { escapeUTF8 } from 'entities';
+import { EMPLOYMENT_TYPES, cleanDate } from './blocks';
+import { todayInOrg } from './dates';
+import { fetchJobFeed } from './filedrop';
+import { isClosed, JOB_KIND, jobOf, type JobSection } from './job-pages';
+import { getPageStrict, listPublishedJobPages, type Page } from './landing-pages';
+import { isRecord } from './plain-object';
+import { isSlugSegment, isValidCampaignSlug } from './reserved-slugs';
+import { workerSetting } from './worker-env';
+
+export const usesJobFeed = () => workerSetting('FILEDROP_JOB_POSTINGS').toLowerCase() === 'on';
+
+// FileDrop sends plain text, including the multiline copy. Only markup made
+// here may reach a rich section or the structured job description.
+function lines(text: string): string[] {
+  return text.split(/\r?\n/).map((line) => escapeUTF8(line.trim())).filter(Boolean);
+}
+
+function posting(row: unknown): Page {
+  if (!isRecord(row) || typeof row.slug !== 'string' || !isSlugSegment(row.slug)
+    || typeof row.posted !== 'string' || !cleanDate(row.posted)
+    || !(row.closes === null || (typeof row.closes === 'string' && cleanDate(row.closes)))
+    || !isRecord(row.advert)) throw new Error('Invalid posting');
+  const ad = row.advert;
+  if (typeof ad.title !== 'string' || !ad.title.trim() || typeof ad.intro !== 'string'
+    || typeof ad.commute !== 'string' || !ad.commute.trim() || !Array.isArray(ad.locations)
+    || !ad.locations.every((v) => typeof v === 'string' && v.trim()) || !ad.locations.includes(ad.commute)
+    || typeof ad.employment !== 'string' || !EMPLOYMENT_TYPES.some(([v]) => v === ad.employment)
+    || typeof ad.hours !== 'string' || typeof ad.schedule !== 'string'
+    || typeof ad.duties !== 'string' || typeof ad.requirements !== 'string' || typeof ad.additional !== 'string'
+    || typeof ad.payFrom !== 'number' || !Number.isSafeInteger(ad.payFrom) || ad.payFrom <= 0
+    || typeof ad.payTo !== 'number' || !Number.isSafeInteger(ad.payTo) || ad.payTo < ad.payFrom
+    || (ad.payPer !== 'HOUR' && ad.payPer !== 'YEAR') || typeof ad.youthWork !== 'boolean'
+    || typeof ad.vacancy !== 'boolean') throw new Error('Invalid job details');
+  const job: JobSection = {
+    title: ad.title, intro: lines(ad.intro).map((line) => `<p>${line}</p>`).join(''),
+    city: ad.commute, locations: ad.locations as string[], employment: ad.employment,
+    hours: ad.hours, schedule: ad.schedule, general: !ad.youthWork, vacancy: ad.vacancy,
+    payFrom: (ad.payFrom / 100).toFixed(2), payTo: (ad.payTo / 100).toFixed(2),
+    payPer: ad.payPer, posted: row.posted, closes: row.closes ?? '',
+  };
+  const sections = [
+    ['What you’ll do', ad.duties],
+    ['What you’ll need', ad.requirements],
+    ['Additional information', ad.additional],
+  ].filter(([, text]) => text.trim()).map(([heading, text]) => ({
+    kind: 'textBlock', body: JSON.stringify({ heading, body: '<ul>' + lines(text).map((s) => `<li>${s}</li>`).join('') + '</ul>' }),
+  }));
+  return {
+    slug: row.slug, title: ad.title + ' | Safe Harbours', description: ad.intro.slice(0, 160),
+    noindex: false, inNav: false, blocks: [{ kind: JOB_KIND, body: JSON.stringify(job) }, ...sections],
+  };
+}
+
+export async function jobPages(): Promise<Page[]> {
+  if (!usesJobFeed()) return listPublishedJobPages();
+  const data = await fetchJobFeed();
+  if (!isRecord(data) || !Array.isArray(data.jobs)) throw new Error('Invalid job feed');
+  return data.jobs.map(posting);
+}
+
+/** Always read again at submission, including for a form left open overnight. */
+export async function currentJobPage(slug: string): Promise<Page | null> {
+  if (!isSlugSegment(slug) || (!usesJobFeed() && !isValidCampaignSlug(slug))) return null;
+  if (!usesJobFeed()) {
+    const page = await getPageStrict(slug, 'published');
+    // Correct the original imported sentence even on installations seeded before the change.
+    if (page?.slug === 'child-and-youth-worker') {
+      for (const block of page.blocks) {
+        if (block.kind === 'columnLists') block.body = block.body.replace(
+          'Ability to commute to Hamilton, Grimsby, or Stoney Creek', 'Ability to commute to Hamilton, ON',
+        );
+      }
+    }
+    return page;
+  }
+  return (await jobPages()).find((page) => page.slug === slug) ?? null;
+}
+
+export async function openJob(slug: string) {
+  const page = await currentJobPage(slug);
+  const job = page && jobOf(page.blocks);
+  if (!page || !job || !(job.title?.trim() || page.title.trim()) || isClosed(job, todayInOrg())) return null;
+  return { page, job };
+}

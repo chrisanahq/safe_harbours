@@ -8,13 +8,13 @@
 import type { APIRoute } from 'astro';
 import { listArticles } from '../lib/articles';
 import { todayInOrg } from '../lib/dates';
-import { listPublishedJobPages } from '../lib/landing-pages';
+import { jobPages as loadJobs } from '../lib/careers';
 import { llmsTxt } from '../lib/llms-txt';
 
 export const prerender = false;
 
 export const GET: APIRoute = async () => {
-  const [articles, jobPages] = await Promise.all([listArticles(), listPublishedJobPages()]);
+  const [articles, jobPages] = await Promise.all([listArticles(), loadJobs().catch(() => [])]);
   return new Response(llmsTxt({ articles, jobPages, today: todayInOrg() }), {
     headers: {
       'Content-Type': 'text/plain; charset=utf-8',

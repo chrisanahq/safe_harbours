@@ -88,6 +88,13 @@ async function handle(context: APIContext, next: MiddlewareNext): Promise<Respon
     return res;
   }
 
+  // An HR closure should take effect on the next visit, including direct links.
+  if (/^\/careers(\/|$)/.test(url.pathname)) {
+    const response = await next();
+    response.headers.set('Cache-Control', 'no-store');
+    return response;
+  }
+
   // The Cache API only exists in the Cloudflare runtime — skip in dev/build.
   // `caches.default` is Cloudflare's non-standard extension to CacheStorage.
   const cache = (globalThis.caches as unknown as { default?: Cache } | undefined)?.default;

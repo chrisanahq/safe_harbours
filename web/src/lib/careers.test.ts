@@ -1,0 +1,97 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { env } from '../../test/cloudflare-workers';
+import { POST } from '../pages/api/apply';
+import { jobPages, openJob } from './careers';
+import { todayInOrg } from './dates';
+import { jobOf, jobPostingSchema, locationText, openings, workLocations } from './job-pages';
+
+const posting = {
+  slug: 'child-and-youth-worker', posted: '2026-03-01', closes: null,
+  advert: {
+    title: 'Child and Youth Worker', intro: 'Help <everyone> & listen.', locations: ['Hamilton', 'Grimsby', 'Stoney Creek'],
+    commute: 'Hamilton', employment: 'FULL_TIME,PART_TIME', payFrom: 2400, payTo: 2500, payPer: 'HOUR',
+    hours: '20 to 40 per week', schedule: 'Rotating shifts', duties: 'Listen\nSupport',
+    requirements: 'Experience', additional: '', youthWork: true, vacancy: true,
+  },
+};
+const code = `web_${'X'.repeat(43)}`;
+const response = (jobs: unknown[]) => Response.json({ jobs });
+
+beforeEach(() => {
+  Object.assign(env, {
+    FILEDROP_URL: 'https://service.example', FILEDROP_CONNECTION_CODE: code, FILEDROP_JOB_POSTINGS: 'on',
+    FILEDROP_JOB_APPLICATIONS: 'on', TURNSTILE_SECRET_KEY: 'test', RESEND_API_KEY: 'test',
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  for (const key of Object.keys(env)) delete env[key];
+});
+
+describe('careers website', () => {
+  it('uses a server-only connection and shows each location while retaining the commute destination', async () => {
+    const read = vi.fn().mockResolvedValue(response([posting]));
+    vi.stubGlobal('fetch', read);
+    const pages = await jobPages();
+    expect(read).toHaveBeenCalledWith('https://service.example/api/website/jobs', expect.objectContaining({
+      redirect: 'error', cache: 'no-store', headers: expect.objectContaining({ Authorization: `Bearer ${code}` }),
+    }));
+    expect(JSON.stringify(pages)).not.toContain(code);
+    const page = pages[0];
+    const job = jobOf(page.blocks);
+    if (!job) throw new Error('missing job');
+    expect(locationText(job)).toBe('Hamilton, ON');
+    expect(job.intro).toContain('&lt;everyone&gt; &amp;');
+    expect(openings(pages, todayInOrg())[0]).toMatchObject({ location: 'Hamilton, Grimsby, Stoney Creek, ON', pay: '$24 to $25/hr' });
+    const schema = jobPostingSchema({ job, blocks: page.blocks, pageTitle: page.title, today: todayInOrg(), url: '/careers/test', directApply: true });
+    expect(schema?.jobLocation).toHaveLength(3);
+  });
+
+  it('extracts the three towns from the existing campaign without changing its commute question', () => {
+    const job = jobOf([
+      { kind: 'jobApplication', body: '{"city":"Hamilton"}' },
+      { kind: 'largeList', body: '{"items":[{"heading":"Location","text":"Hamilton, Grimsby, Stoney Creek"}]}' },
+    ]);
+    expect(workLocations(job ?? {})).toBe('Hamilton, Grimsby, Stoney Creek, ON');
+    expect(locationText(job ?? {})).toBe('Hamilton, ON');
+  });
+
+  it('keeps the final Toronto day open and checks again on the next read', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(response([{ ...posting, closes: todayInOrg() }]))
+      .mockResolvedValueOnce(response([{ ...posting, closes: '2020-01-01' }]))
+      .mockResolvedValueOnce(response([])));
+    expect(await openJob(posting.slug)).toBeTruthy();
+    expect(await openJob(posting.slug)).toBeNull();
+    expect(await openJob(posting.slug)).toBeNull();
+  });
+
+  it('treats missing credentials and a broken feed as unavailable', async () => {
+    const read = vi.fn().mockResolvedValue(response([{ ...posting, slug: '../test' }]));
+    vi.stubGlobal('fetch', read);
+    await expect(jobPages()).rejects.toThrow('Invalid posting');
+    delete env.FILEDROP_CONNECTION_CODE;
+    await expect(jobPages()).rejects.toThrow('configuration');
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([410, 503])('sends nothing to HR or intake if an ad disappears or the feed fails (%i)', async (status) => {
+    const read = vi.fn()
+      .mockResolvedValueOnce(response([posting]))
+      .mockResolvedValueOnce(Response.json({ success: true }))
+      .mockResolvedValueOnce(status === 410 ? response([]) : new Response(null, { status: 500 }));
+    vi.stubGlobal('fetch', read);
+    expect(await openJob(posting.slug)).toBeTruthy();
+    const body = new FormData();
+    for (const [key, value] of Object.entries({
+      job: posting.slug, first: 'Test', last: 'Candidate', email: 'test@example.org', phone: '9055550100', token: 'ok',
+    })) body.set(key, value);
+    body.set('resume', new File(['%PDF-1.7'], 'resume.pdf', { type: 'application/pdf' }));
+    const request = new Request('https://site.example/api/apply', { method: 'POST', body });
+    const result = await POST({ request, clientAddress: '127.0.0.1', locals: {} } as Parameters<typeof POST>[0]);
+    expect(result.status).toBe(status);
+    expect(await result.json()).toMatchObject(status === 410 ? { ok: false, closed: true } : { ok: false });
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+});

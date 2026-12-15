@@ -15,11 +15,10 @@ import { MAX_MESSAGE, MAX_TEXT } from '../../lib/enquiry';
 import { fileDropTakesApplications, forwardApplicationToFileDrop, keepAliveFrom } from '../../lib/filedrop';
 import { isValidEmail, isValidPhone, oneLine, textField } from '../../lib/form';
 import { JOB_APPLICATION_ROLE, MAX_RESUME_BYTES, RESUME_REFUSED, applicationRows, checkResume, readApplication, sha256Hex, type Applicant } from '../../lib/job-application';
-import { jobOf, jobTitle, locationText } from '../../lib/job-pages';
+import { jobTitle, locationText } from '../../lib/job-pages';
 import { json } from '../../lib/json-response';
-import { getPublishedPageCached } from '../../lib/landing-pages';
+import { openJob } from '../../lib/careers';
 import { hrTo, resendApiKey, sendEmail, toBase64 } from '../../lib/resend';
-import { isValidCampaignSlug } from '../../lib/reserved-slugs';
 import { checkTurnstile } from '../../lib/turnstile';
 import { workerSetting } from '../../lib/worker-env';
 
@@ -124,10 +123,18 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
 
   // The job, from its published page: its own title and town, never the form's word for them.
   const slug = get('job').trim().toLowerCase();
-  const page = isValidCampaignSlug(slug) ? await getPublishedPageCached(slug) : null;
-  const job = page ? jobOf(page.blocks) : null;
-  const jobName = page && job ? oneLine(jobTitle(job, page.title), 150) : 'a job page that is no longer published';
-  const location = job ? locationText(job) : 'Ontario';
+  let current: Awaited<ReturnType<typeof openJob>>;
+  try {
+    current = await openJob(slug);
+  } catch {
+    return fail('We couldn’t check whether this job is still open. Your application hasn’t been sent. Please try again.', 503);
+  }
+  if (!current) {
+    return json({ ok: false, closed: true, error: 'This job has closed. Your application and résumé were not sent.' }, 410);
+  }
+  const { page, job } = current;
+  const jobName = oneLine(jobTitle(job, page.title), 150);
+  const location = locationText(job);
 
   const application = readApplication(get, getAll);
   const applicant: Applicant = {
@@ -137,7 +144,7 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
     phone,
     message,
     application,
-    job: page && job ? { title: jobName, url: `${site.url}/careers/${slug}` } : null,
+    job: { title: jobName, url: `${site.url}/careers/${slug}` },
   };
   const rows = applicationRows(application, location);
   const fullName = `${first} ${last}`;
@@ -146,7 +153,7 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
   const text =
     `New job application\n\n` +
     `Job: ${jobName}\n` +
-    (page && job ? `Job page: ${site.url}/careers/${slug}\n` : '') +
+    `Job page: ${site.url}/careers/${slug}\n` +
     `Name: ${fullName}\n` +
     `Email: ${email}\n` +
     `Phone: ${phone}\n` +

@@ -331,7 +331,7 @@ runs `.github/workflows/deploy.yml`: `npm ci --ignore-scripts`,
 (`components/CareersOpenings.astro`) that lists the open job pages, newest
 first, or, with none open, asks people to email a résumé.
 
-A **job page** is a campaign page with a "Job details and application form"
+By default a **job page** is a campaign page with a "Job details and application form"
 section (`jobApplication`; `lib/job-pages.ts`, `components/JobApplication.astro`).
 It lives at `/careers/<address>` (`pages/careers/[slug].astro`; its plain
 `/<address>` redirects there), lists itself under Current Openings until its
@@ -340,6 +340,23 @@ closing day, and gives Google its `JobPosting` details. The form posts to
 application and then the résumé (`lib/filedrop.ts`, FileDrop's plan for job
 applicants, section 11). The WordPress job page is seeded as an unpublished
 draft (`db/seed-job-pages.sql`).
+
+### Publishing jobs from FileDrop
+
+1. In FileDrop, open Job Applicants → Job Postings for the connected agency.
+   Publish and check each current role before switching. Keep the address
+   `child-and-youth-worker`, list Hamilton, Grimsby and Stoney Creek, and
+   choose Hamilton for the commute. Confirm hours, pay and the deadline with HR.
+2. Check that the existing website connection can read `GET /api/website/jobs`.
+   Set `FILEDROP_JOB_POSTINGS=on` on the website server. The public pages use
+   only that feed. The connection code stays on the server. Never put it in
+   browser code. Application delivery still has its own switch.
+3. Verify the openings list and the job link. Check that a draft stays private
+   and a closed posting disappears. Before emailing or forwarding a résumé,
+   the server checks again. A closed position returns 410 and a link to other
+   openings. An outage returns 503 and allows a retry.
+4. To switch back, first reconcile the published campaign pages with HR so
+   closed ads stay closed. Then unset `FILEDROP_JOB_POSTINGS`.
 
 The site used to show a job board copied from SharePoint lists by a separate
 Worker (`jobs-sync/`). Those lists are gone, and the Worker, its deploy workflow

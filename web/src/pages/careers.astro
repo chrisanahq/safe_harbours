@@ -1,57 +1,72 @@
 ---
-// Careers page. Rendered on demand like every page.
-// We keep the mirrored marketing sections but RE-ORDER them so a job-seeker hits
-// the openings first:  hero → Current Openings → "In College?" + "Why work…".
 export const prerender = false;
 
 import ThemeLayout from '../layouts/ThemeLayout.astro';
 import CareersOpenings from '../components/CareersOpenings.astro';
 import WhyWork from '../components/WhyWork.astro';
+import { jobPages } from '../lib/careers';
+import { todayInOrg } from '../lib/dates';
+import { openings } from '../lib/job-pages';
 import blob from '../../_mirror/careers.main.html?raw';
 
-// The mirrored markup order is hero → banner("In College?") → "Why work…"(.icon-items)
-// → #job_list. We slice it into hero / banner / openings and re-emit:
-//   hero → openings(<CareersOpenings/>) → "In College?" → <WhyWork/>.
-// The reorder + the icon-card → <WhyWork/> swap ONLY fire when EVERY marker we depend
-// on is present and correctly ordered. If the mirror is ever regenerated with different
-// markup, we fall back to the original layout (blob as-is, the dead Indeed embed swapped
-// for the openings block) — never a duplicated or missing "Why work" section.
-const WIDGET = "<div class='sk-ww-indeed-jobs' data-embed-id='25480871'></div>";
-const bannerStart = blob.indexOf('<div class="banner"');
-const jobsStart = blob.indexOf('<div id="job_list"');
-const widgetAt = blob.indexOf(WIDGET);
-
-const marketing =
-  bannerStart !== -1 && jobsStart !== -1 && jobsStart > bannerStart
-    ? blob.slice(bannerStart, jobsStart)
-    : '';
-const iconStart = marketing.indexOf('<div class="icon-items"');
-const canReorder = marketing !== '' && iconStart !== -1 && widgetAt > jobsStart;
-
-let hero = '';
-let banner = '';
-// Assigned in both branches below, so no initializer (avoids a dead default).
-let openBefore: string;
-let openAfter: string;
-
-if (canReorder) {
-  hero = blob.slice(0, bannerStart);
-  banner = marketing.slice(0, iconStart); // "In College?" only; drop the .icon-items triptych
-  const openings = blob.slice(jobsStart); // #job_list wrapper → EOF
-  const wi = openings.indexOf(WIDGET);
-  openBefore = openings.slice(0, wi);
-  openAfter = openings.slice(wi + WIDGET.length);
-} else {
-  // Safe fallback: original order, openings block swapped in at the widget, no <WhyWork/>.
-  openBefore = widgetAt === -1 ? blob : blob.slice(0, widgetAt);
-  openAfter = widgetAt === -1 ? '' : blob.slice(widgetAt + WIDGET.length);
-}
+// Keep the college placement invitation from the original site.
+const start = blob.indexOf('<div class="banner"');
+const end = blob.indexOf('<div class="icon-items"', start);
+const banner = start >= 0 && end > start ? blob.slice(start, end) : '';
+const pages = await jobPages().catch(() => null);
+if (!pages) Astro.response.status = 503;
 ---
 <ThemeLayout name="careers" title="Careers | Safe Harbours">
-  <Fragment set:html={hero} />
-  <Fragment set:html={openBefore} />
-  <CareersOpenings />
-  <Fragment set:html={openAfter} />
+  <section class="careers-intro">
+    <div class="careers-copy">
+      <h1>Careers</h1>
+      <p>Help children and young people feel safe, build trust and find a sense of belonging in a foster home.</p>
+      <a href="#job_list">See current openings <span aria-hidden="true">↓</span></a>
+    </div>
+    <img src="/assets/uploads/2024/10/Hero-Section-scaled-1920.webp" alt="" fetchpriority="high" />
+  </section>
+  <section id="job_list" aria-labelledby="openings">
+    <CareersOpenings jobs={pages ? openings(pages, todayInOrg()) : null} />
+  </section>
   <Fragment set:html={banner} />
-  {canReorder && <WhyWork />}
+  <WhyWork />
 </ThemeLayout>
+
+<style>
+  .careers-intro {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: #394254;
+    color: white;
+  }
+
+  .careers-copy {
+    max-width: 584px;
+    padding: clamp(2rem, 5vw, 4.5rem) 6% clamp(2rem, 5vw, 4.5rem) 24px;
+    margin-left: auto;
+    align-self: center;
+  }
+
+  .careers-copy h1 { color: inherit; font-size: clamp(2.6rem, 5vw, 4.25rem); line-height: 1.1; margin: 0 0 1rem; }
+  .careers-copy p { color: inherit; font-size: clamp(1.1rem, 2vw, 1.35rem); max-width: 36ch; margin: 0 0 1.4rem; }
+  .careers-copy a { color: #ffc700; font-weight: 700; font-size: 1.1rem; text-underline-offset: 5px; }
+  .careers-copy a span { margin-left: 0.4rem; }
+
+  .careers-intro img {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    max-height: 430px;
+    object-fit: cover;
+    object-position: center 32%;
+    clip-path: ellipse(94% 132% at 94% 50%);
+  }
+
+  #job_list { background: white; scroll-margin-top: 100px; }
+
+  @media (width <= 700px) {
+    .careers-intro { grid-template-columns: 1fr; }
+    .careers-copy { margin: 0; }
+    .careers-intro img { height: clamp(165px, 47vw, 260px); clip-path: ellipse(120% 100% at 50% 100%); }
+  }
+</style>

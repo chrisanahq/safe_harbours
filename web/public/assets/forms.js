@@ -231,6 +231,17 @@
           showSuccess(form, okMsg);
         } else {
           formError(form, (data && data.error) || 'Something went wrong. Please try again, or call us.');
+          if (endpoint === '/api/apply' && res.status === 410 && data && data.closed) {
+            var otherJobs = document.createElement('a');
+            otherJobs.href = '/careers#job_list';
+            otherJobs.textContent = 'See other openings';
+            var message = form.querySelector('.sh-form-error');
+            if (message) {
+              message.append(' ', otherJobs);
+              otherJobs.focus();
+            }
+            return;
+          }
           if (window.turnstile) try { window.turnstile.reset(); } catch (x) {}
           if (submitBtn) submitBtn.disabled = false;
         }
