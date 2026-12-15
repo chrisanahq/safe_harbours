@@ -10,7 +10,7 @@ const { jobs } = Astro.props;
   {!jobs ? (
     <div class="notice">
       <p>We couldn’t load the openings. Please try again in a moment.</p>
-      <a href="/careers#job_list">Try again</a>
+      <a href="/careers">Try again</a> or <a href={`mailto:${site.recruitmentEmail}`}>contact our recruitment team</a>.
     </div>
   ) : jobs.length === 0 ? (
     <div class="notice">

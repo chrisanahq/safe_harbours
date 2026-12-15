@@ -40,11 +40,9 @@ const posting = page && job && !preview && !closed && jobPostingSchema({
   noindex={preview || closed || unavailable || page?.noindex}>
   {posting && <script type="application/ld+json" set:html={jsonForScript(posting)} is:inline />}
   {page && job && !closed ? (
-    <div class="cms-block-wrap" data-cms-block={index}>
       <JobApplication {...job} title={jobTitle(job, page.title)} index={index}>
         {page.blocks.map((b, i) => b.kind !== JOB_KIND && <BlockRenderer block={b} index={i} jobDetail previewJob={preview} />)}
       </JobApplication>
-    </div>
   ) : (
     <section class="job-notice">
       <h1>{unavailable ? 'We couldn’t load this job' : 'Applications have closed'}</h1>

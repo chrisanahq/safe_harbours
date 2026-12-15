@@ -460,15 +460,22 @@ export function forwardApplicationToFileDrop(keepAlive: KeepAlive | undefined, a
 export async function fetchJobFeed(): Promise<unknown> {
   const url = fileDropUrl('/api/website/jobs');
   const code = connectionCode();
-  if (typeof url !== 'string' || typeof code !== 'string') throw new Error('Job feed configuration is incomplete');
+  if (typeof url !== 'string' || typeof code !== 'string') {
+    console.error('[careers] Job feed configuration is incomplete');
+    throw new Error('Job feed configuration is incomplete');
+  }
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${code}`, 'User-Agent': USER_AGENT, Accept: 'application/json' },
-    redirect: 'error',
+    redirect: 'manual',
     cache: 'no-store',
     signal: AbortSignal.timeout(5000),
+  }).catch(() => {
+    console.error('[careers] Could not reach the job feed');
+    throw new Error('Job listings unavailable');
   });
   if (!response.ok) {
     await discard(response);
+    console.error('[careers] Feed request failed', response.status, response.status === 401 ? refused(401, '', '', '').todo : '');
     throw new Error('Job listings unavailable');
   }
   return readAnswer(response);

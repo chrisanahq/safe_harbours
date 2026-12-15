@@ -136,7 +136,7 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
   const jobName = oneLine(jobTitle(job, page.title), 150);
   const location = locationText(job);
 
-  const application = readApplication(get, getAll);
+  const application = readApplication(get, getAll, job);
   const applicant: Applicant = {
     first,
     last,
@@ -146,7 +146,7 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
     application,
     job: { title: jobName, url: `${site.url}/careers/${slug}` },
   };
-  const rows = applicationRows(application, location);
+  const rows = applicationRows(application, location, job);
   const fullName = `${first} ${last}`;
 
   // 3) Email HR, with the résumé.

@@ -6,7 +6,7 @@ import type { Article } from './articles';
 import { oneLine } from './form';
 import { openings } from './job-pages';
 import type { Page } from './landing-pages';
-import { isReservedSlug } from './reserved-slugs';
+import { isReservedSlug, isSlugSegment } from './reserved-slugs';
 
 const origin = site.url.replace(/\/$/, '');
 const a = site.address;
@@ -45,11 +45,12 @@ export interface LlmsInput {
   jobPages: Pick<Page, 'slug' | 'title' | 'blocks' | 'noindex'>[];
   /** Today in the office's time zone ('YYYY-MM-DD'), to leave out closed jobs. */
   today: string;
+  feed?: boolean;
 }
 
-export function llmsTxt({ articles, jobPages, today }: LlmsInput): string {
+export function llmsTxt({ articles, jobPages, today, feed }: LlmsInput): string {
   // As in the sitemap: a job page hidden from search engines stays out of this list too.
-  const jobs = openings(jobPages.filter((p) => !p.noindex && !isReservedSlug(p.slug)), today);
+  const jobs = openings(jobPages.filter((p) => !p.noindex && (feed ? isSlugSegment(p.slug) : !isReservedSlug(p.slug))), today);
 
   const lines = [
     `# ${site.name}`,

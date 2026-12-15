@@ -346,10 +346,11 @@ draft (`db/seed-job-pages.sql`).
 1. In FileDrop, open Job Applicants → Job Postings for the connected agency.
    Publish and check each current role before switching. Keep the address
    `child-and-youth-worker`, list Hamilton, Grimsby and Stoney Creek, and
-   choose Hamilton for the commute. Confirm hours, pay and the deadline with HR.
+   choose Hamilton for the commute. For older imports, correct the existing
+   qualification bullet in the editor to require commuting to Hamilton. Confirm hours, pay and the deadline with HR.
 2. Check that the existing website connection can read `GET /api/website/jobs`.
    Set `FILEDROP_JOB_POSTINGS=on` on the website server. The public pages use
-   only that feed. The connection code stays on the server. Never put it in
+   only that feed, retaining public copy for up to 30 seconds per worker. The connection code stays on the server. Never put it in
    browser code. Application delivery still has its own switch.
 3. Verify the openings list and the job link. Check that a draft stays private
    and a closed posting disappears. Before emailing or forwarding a résumé,

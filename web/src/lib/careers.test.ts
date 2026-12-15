@@ -14,12 +14,12 @@ const posting = {
     requirements: 'Experience', additional: '', youthWork: true, vacancy: true,
   },
 };
-const code = `web_${'X'.repeat(43)}`;
+const code = () => `web_${crypto.randomUUID().replaceAll('-', '')}${'X'.repeat(11)}`;
 const response = (jobs: unknown[]) => Response.json({ jobs });
 
 beforeEach(() => {
   Object.assign(env, {
-    FILEDROP_URL: 'https://service.example', FILEDROP_CONNECTION_CODE: code, FILEDROP_JOB_POSTINGS: 'on',
+    FILEDROP_URL: 'https://service.example', FILEDROP_CONNECTION_CODE: code(), FILEDROP_JOB_POSTINGS: 'on',
     FILEDROP_JOB_APPLICATIONS: 'on', TURNSTILE_SECRET_KEY: 'test', RESEND_API_KEY: 'test',
   });
 });
@@ -35,9 +35,11 @@ describe('careers website', () => {
     vi.stubGlobal('fetch', read);
     const pages = await jobPages();
     expect(read).toHaveBeenCalledWith('https://service.example/api/website/jobs', expect.objectContaining({
-      redirect: 'error', cache: 'no-store', headers: expect.objectContaining({ Authorization: `Bearer ${code}` }),
+      redirect: 'manual', cache: 'no-store', headers: expect.objectContaining({ Authorization: `Bearer ${String(env.FILEDROP_CONNECTION_CODE)}` }),
     }));
-    expect(JSON.stringify(pages)).not.toContain(code);
+    expect(JSON.stringify(pages)).not.toContain(env.FILEDROP_CONNECTION_CODE);
+    expect(await jobPages()).toEqual(pages);
+    expect(read).toHaveBeenCalledTimes(1);
     const page = pages[0];
     const job = jobOf(page.blocks);
     if (!job) throw new Error('missing job');
@@ -65,6 +67,16 @@ describe('careers website', () => {
     expect(await openJob(posting.slug)).toBeTruthy();
     expect(await openJob(posting.slug)).toBeNull();
     expect(await openJob(posting.slug)).toBeNull();
+  });
+
+  it('keeps valid positions available and refuses redirect responses', async () => {
+    const read = vi.fn()
+      .mockResolvedValueOnce(response([{ ...posting, slug: '../bad' }, posting]))
+      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { Location: 'https://other.example' } }));
+    vi.stubGlobal('fetch', read);
+    expect(await jobPages()).toHaveLength(1);
+    await expect(openJob(posting.slug)).rejects.toThrow('Job listings unavailable');
+    expect(read).toHaveBeenCalledTimes(2);
   });
 
   it('treats missing credentials and a broken feed as unavailable', async () => {

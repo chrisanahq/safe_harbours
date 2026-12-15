@@ -3,6 +3,7 @@
 import { escapeUTF8 } from 'entities';
 import { EMPLOYMENT_TYPES, cleanDate } from './blocks';
 import { todayInOrg } from './dates';
+import { oneLine } from './form';
 import { fetchJobFeed } from './filedrop';
 import { isClosed, JOB_KIND, jobOf, type JobSection } from './job-pages';
 import { getPageStrict, listPublishedJobPages, type Page } from './landing-pages';
@@ -49,38 +50,55 @@ function posting(row: unknown): Page {
     kind: 'textBlock', body: JSON.stringify({ heading, body: '<ul>' + lines(text).map((s) => `<li>${s}</li>`).join('') + '</ul>' }),
   }));
   return {
-    slug: row.slug, title: ad.title + ' | Safe Harbours', description: ad.intro.slice(0, 160),
+    slug: row.slug, title: ad.title + ' | Safe Harbours', description: oneLine(ad.intro, 160),
     noindex: false, inNav: false, blocks: [{ kind: JOB_KIND, body: JSON.stringify(job) }, ...sections],
   };
 }
 
-export async function jobPages(): Promise<Page[]> {
+// Cache only validated public copy, scoped to one connection. No cross-request
+// promises or request objects. The submission check always bypasses this cache.
+let recent: { url: string; connection: string; until: number; pages: Page[] } | undefined;
+
+export async function jobPages(submittingFor?: string): Promise<Page[]> {
   if (!usesJobFeed()) return listPublishedJobPages();
+  const url = workerSetting('FILEDROP_URL');
+  const connection = workerSetting('FILEDROP_CONNECTION_CODE');
+  if (!submittingFor && recent && recent.url === url && recent.connection === connection && recent.until > Date.now()) {
+    return recent.pages;
+  }
+  recent = undefined;
   const data = await fetchJobFeed();
-  if (!isRecord(data) || !Array.isArray(data.jobs)) throw new Error('Invalid job feed');
-  return data.jobs.map(posting);
+  if (!isRecord(data) || !Array.isArray(data.jobs)) {
+    console.error('[careers] Invalid job feed');
+    throw new Error('Invalid job feed');
+  }
+  const pages: Page[] = [];
+  for (const row of data.jobs) {
+    try {
+      pages.push(posting(row));
+    } catch {
+      console.error('[careers] Invalid posting skipped');
+      if (submittingFor && isRecord(row) && row.slug === submittingFor) throw new Error('Invalid posting');
+    }
+  }
+  if (data.jobs.length !== pages.length) {
+    // A bad entry must not hide its neighbours or be mistaken for a closure.
+    if (!pages.length) throw new Error('Invalid posting');
+  } else {
+    recent = { url, connection, until: Date.now() + 30_000, pages };
+  }
+  return pages;
+}
+
+export async function currentJobPage(slug: string, fresh = false): Promise<Page | null> {
+  if (!isSlugSegment(slug)) return null;
+  if (!usesJobFeed()) return isValidCampaignSlug(slug) ? getPageStrict(slug, 'published') : null;
+  return (await jobPages(fresh ? slug : undefined)).find((page) => page.slug === slug) ?? null;
 }
 
 /** Always read again at submission, including for a form left open overnight. */
-export async function currentJobPage(slug: string): Promise<Page | null> {
-  if (!isSlugSegment(slug) || (!usesJobFeed() && !isValidCampaignSlug(slug))) return null;
-  if (!usesJobFeed()) {
-    const page = await getPageStrict(slug, 'published');
-    // Correct the original imported sentence even on installations seeded before the change.
-    if (page?.slug === 'child-and-youth-worker') {
-      for (const block of page.blocks) {
-        if (block.kind === 'columnLists') block.body = block.body.replace(
-          'Ability to commute to Hamilton, Grimsby, or Stoney Creek', 'Ability to commute to Hamilton, ON',
-        );
-      }
-    }
-    return page;
-  }
-  return (await jobPages()).find((page) => page.slug === slug) ?? null;
-}
-
 export async function openJob(slug: string) {
-  const page = await currentJobPage(slug);
+  const page = await currentJobPage(slug, true);
   const job = page && jobOf(page.blocks);
   if (!page || !job || !(job.title?.trim() || page.title.trim()) || isClosed(job, todayInOrg())) return null;
   return { page, job };

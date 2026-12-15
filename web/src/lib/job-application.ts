@@ -10,6 +10,10 @@
 // FileDrop answers with (lib/filedrop.ts).
 import { MAX_TEXT, answerText, fileDropText, screeningAnswer } from './enquiry';
 import { textField } from './form';
+import type { JobSection } from './job-pages';
+
+/** The same question set drives the form, accepted answers and HR's email. */
+export const asksPreference = (job: JobSection) => !job.employment || job.employment === 'FULL_TIME,PART_TIME';
 
 /** The form's key (data-role): conversion settings and the email's tag. */
 export const JOB_APPLICATION_ROLE = 'Job application';
@@ -98,24 +102,24 @@ export function experienceYears(value: string): number | null {
  * missing), `getAll` every value of a field that can repeat (the checkboxes).
  * Anything unexpected reads as not answered.
  */
-export function readApplication(get: (name: string) => string, getAll: (name: string) => string[]): Application {
-  const chosen = new Set(getAll('settings'));
+export function readApplication(get: (name: string) => string, getAll: (name: string) => string[], job: JobSection = {}): Application {
+  const chosen = new Set(job.general ? [] : getAll('settings'));
   // The box for "other" is always on screen: what someone types in it counts,
   // whether or not they also ticked "Other".
-  const settingsOther = textField(get('settingsOther'), MAX_TEXT);
+  const settingsOther = job.general ? '' : textField(get('settingsOther'), MAX_TEXT);
   if (settingsOther) chosen.add('other');
   const settings = EXPERIENCE_SETTINGS.map(([value]) => value).filter((value) => chosen.has(value));
-  const preference = get('preference');
+  const preference = asksPreference(job) ? get('preference') : '';
   const ticked = (name: string) => (get(name) === 'yes' ? true : null);
   return {
-    cywDiploma: screeningAnswer(get('cywDiploma')),
-    atRiskExperience: screeningAnswer(get('atRiskExperience')),
-    experienceYears: experienceYears(get('experienceYears')),
+    cywDiploma: job.general ? null : screeningAnswer(get('cywDiploma')),
+    atRiskExperience: job.general ? null : screeningAnswer(get('atRiskExperience')),
+    experienceYears: job.general ? null : experienceYears(get('experienceYears')),
     settings,
     settingsOther,
     preference: PREFERENCES.some(([value]) => value === preference) ? (preference as Preference) : null,
     canCommuteOrRelocate: ticked('canCommuteOrRelocate'),
-    consentToChecks: ticked('consentToChecks'),
+    consentToChecks: job.general ? null : ticked('consentToChecks'),
   };
 }
 
@@ -190,17 +194,19 @@ const settingLabel = (value: ExperienceSetting) => EXPERIENCE_SETTINGS.find(([v]
  * `question` is the full question, for the plain-text part. `location` is the
  * job's town, as the commute statement names it.
  */
-export function applicationRows(a: Application, location: string): { label: string; question: string; value: string }[] {
+export function applicationRows(a: Application, location: string, job: JobSection = {}): { label: string; question: string; value: string }[] {
   const ticked = (v: boolean | null) => (v === true ? 'Yes' : 'Not ticked');
   return [
-    { label: 'CYW diploma', question: JOB_QUESTIONS.cywDiploma, value: answerText(a.cywDiploma) },
-    { label: 'At-risk experience', question: JOB_QUESTIONS.atRiskExperience, value: answerText(a.atRiskExperience) },
-    { label: 'Years of experience', question: JOB_QUESTIONS.experienceYears, value: a.experienceYears === null ? 'Not answered' : String(a.experienceYears) },
-    { label: 'Where', question: JOB_QUESTIONS.settings, value: a.settings.length ? a.settings.map(settingLabel).join(', ') : 'Not answered' },
-    ...(a.settingsOther ? [{ label: 'Other experience', question: JOB_QUESTIONS.settingsOther, value: a.settingsOther }] : []),
-    { label: 'Preference', question: JOB_QUESTIONS.preference, value: PREFERENCES.find(([v]) => v === a.preference)?.[1] ?? 'Not answered' },
+    ...(job.general ? [] : [
+      { label: 'CYW diploma', question: JOB_QUESTIONS.cywDiploma, value: answerText(a.cywDiploma) },
+      { label: 'At-risk experience', question: JOB_QUESTIONS.atRiskExperience, value: answerText(a.atRiskExperience) },
+      { label: 'Years of experience', question: JOB_QUESTIONS.experienceYears, value: a.experienceYears === null ? 'Not answered' : String(a.experienceYears) },
+      { label: 'Where', question: JOB_QUESTIONS.settings, value: a.settings.length ? a.settings.map(settingLabel).join(', ') : 'Not answered' },
+      ...(a.settingsOther ? [{ label: 'Other experience', question: JOB_QUESTIONS.settingsOther, value: a.settingsOther }] : []),
+    ]),
+    ...(asksPreference(job) ? [{ label: 'Preference', question: JOB_QUESTIONS.preference, value: PREFERENCES.find(([v]) => v === a.preference)?.[1] ?? 'Not answered' }] : []),
     { label: 'Commute', question: commuteStatement(location), value: ticked(a.canCommuteOrRelocate) },
-    { label: 'Consent to checks', question: JOB_QUESTIONS.consentToChecks, value: ticked(a.consentToChecks) },
+    ...(job.general ? [] : [{ label: 'Consent to checks', question: JOB_QUESTIONS.consentToChecks, value: ticked(a.consentToChecks) }]),
   ];
 }
 

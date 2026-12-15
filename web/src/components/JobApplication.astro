@@ -14,6 +14,7 @@ import {
   PREFERENCES,
   RESUME_ACCEPT,
   RESUME_REFUSED,
+  asksPreference,
   commuteStatement,
 } from '../lib/job-application';
 import { employmentText, isClosed, locationText, payText, workLocations, type JobSection } from '../lib/job-pages';
@@ -40,6 +41,7 @@ const id = (name: string) => `job${index}-${name}`;
 const mailto = `mailto:${site.recruitmentEmail}?subject=${encodeURIComponent(`Application: ${title || 'a job at Safe Harbours'}`)}`;
 ---
 <article class="role">
+  <div class="cms-block-wrap" data-cms-block={index}>
   <div class="summary">
     <div class="role-width">
       <a class="back" href="/careers#job_list"><span aria-hidden="true">←</span> All openings</a>
@@ -57,6 +59,7 @@ const mailto = `mailto:${site.recruitmentEmail}?subject=${encodeURIComponent(`Ap
     </div>
   </div>
   <div class="reading" data-cms-field="intro" set:html={intro}></div>
+  </div>
   <slot />
 
   <section id="apply" class="application">
@@ -152,7 +155,7 @@ const mailto = `mailto:${site.recruitmentEmail}?subject=${encodeURIComponent(`Ap
               </div>
             )}
             <h3>Availability and next steps</h3>
-            {(!job.employment || job.employment === 'FULL_TIME,PART_TIME') && (
+            {asksPreference(job) && (
               <fieldset class="sh-field sh-choice">
                 <legend>{JOB_QUESTIONS.preference}</legend>
                 {PREFERENCES.map(([value, label]) => (

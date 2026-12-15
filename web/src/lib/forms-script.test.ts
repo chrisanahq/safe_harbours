@@ -144,6 +144,8 @@ describe('the job form script', () => {
     const link = document.querySelector('.sh-form-error a');
     expect(link?.getAttribute('href')).toBe('/careers#job_list');
     expect(document.activeElement).toBe(link);
+    document.querySelector('[name=first]')?.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(document.querySelector('.sh-form-error a')).toBe(link);
     expect(document.querySelector('button')?.disabled).toBe(true);
     expect(events).toHaveLength(0);
   });
