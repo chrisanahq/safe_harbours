@@ -24,7 +24,6 @@ export interface JobSection {
   hours?: string;
   schedule?: string;
   general?: boolean;
-  vacancy?: boolean;
   employment?: string;
   payFrom?: string;
   payTo?: string;
@@ -52,7 +51,6 @@ export function jobOf(blocks: Block[]): JobSection | null {
     if (typeof data[key] === 'string') out[key] = data[key];
   }
   if (typeof data.general === 'boolean') out.general = data.general;
-  if (typeof data.vacancy === 'boolean') out.vacancy = data.vacancy;
   if (Array.isArray(data.locations)) out.locations = data.locations.map(str).filter(Boolean);
   if (str(data.towns)) out.locations = str(data.towns).split(',').map(str).filter(Boolean);
   // The existing campaign keeps the full town list, hours and schedule in its facts section.

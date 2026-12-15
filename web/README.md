@@ -361,6 +361,32 @@ draft (`db/seed-job-pages.sql`).
 4. To switch back, first reconcile the published campaign pages with HR so
    closed ads stay closed. Then unset `FILEDROP_JOB_POSTINGS`.
 
+#### Matching the Child and Youth Worker page
+
+The [example posting](test/child-and-youth-worker.ts) contains the public
+copy for each FileDrop field. Use the youth work questions and enter pay in
+dollars ($24 to $25 hourly). FileDrop supplies the posting date. Confirm the
+vacancy choice with HR. The website puts that statement first automatically,
+so leave it out of **About this role**.
+
+- **About this role** uses one paragraph per line. Wrap a phrase in
+  `**` for bold text, as in `Applying takes **about 10 minutes**.`
+- **Responsibilities** and **Qualifications** each take one bullet per
+  line. In Qualifications, leave a blank line after the last bullet.
+  The lines that follow appear as paragraphs for notes such as First Aid
+  or background checks.
+- **Additional information and disclosures** keeps ordinary lines visible
+  as bullets. For expandable answers, put a question and its answer on
+  consecutive lines, starting with `Q: ` and `A: ` respectively. For example,
+
+  ```text
+  Q: Can I work part-time?
+  A: Yes. We offer both full-time and part-time positions.
+  ```
+
+The FileDrop preview shows the plain text. Check the formatted website
+page before switching. The page supplies its own Apply now link and form.
+
 The site used to show a job board copied from SharePoint lists by a separate
 Worker (`jobs-sync/`). Those lists are gone, and the Worker, its deploy workflow
 and the board's pages were removed in December 2026.

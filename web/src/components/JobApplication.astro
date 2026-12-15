@@ -48,7 +48,6 @@ const mailto = `mailto:${site.recruitmentEmail}?subject=${encodeURIComponent(`Ap
       <div class="role-header">
         <div>
           <h1 data-cms-field="title">{title}</h1>
-          {job.vacancy !== undefined && <p>{job.vacancy ? 'We’re hiring for an existing vacancy.' : 'This posting is for future opportunities. There is no current vacancy.'}</p>}
         </div>
         {!closed && <a class="job-action" href="#apply">{formOn ? 'Apply now' : 'How to apply'} <span aria-hidden="true">↓</span></a>}
       </div>
