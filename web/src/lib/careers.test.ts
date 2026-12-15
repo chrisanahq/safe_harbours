@@ -41,6 +41,7 @@ describe('careers website', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([youthWorker])));
     const page = await currentJobPage(youthWorker.slug);
     if (!page) throw new Error('missing job');
+    expect(page.description).toBe('Apply for the Child and Youth Worker role in Hamilton, Grimsby and Stoney Creek at $24 to $25 per hour.');
     expect(page.blocks.map((b) => b.kind)).toEqual(['jobApplication', 'textBlock', 'textBlock', 'faqs']);
     const job = jobOf(page.blocks);
     if (!job) throw new Error('missing job details');
@@ -72,6 +73,27 @@ describe('careers website', () => {
       today: todayInOrg(), directApply: true })).toMatchObject({ description, title: youthWorker.advert.title, directApply: true });
   });
 
+  it('keeps a future role and its annual salary intact even with a long town list', async () => {
+    const locations = ['Hamilton', 'Stoney Creek', 'Grimsby', 'Burlington', 'Niagara Falls', 'St. Catharines', 'Niagara-on-the-Lake'];
+    const advert = {
+      ...posting.advert, title: 'Family Support\nCoordinator', vacancy: false, locations,
+      payFrom: 5200000, payTo: 5200000, payPer: 'YEAR',
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([{ ...posting, advert }])));
+    const [page] = await jobPages();
+    expect(page.description).toBe('Apply for future Family Support Coordinator roles in Hamilton, Stoney Creek, Grimsby, Burlington, Niagara Falls, St. Catharines and Niagara-on-the-Lake at $52,000 per year.');
+  });
+
+  it('keeps a plain title and ends after the town if the pay cannot be displayed', async () => {
+    const advert = {
+      ...posting.advert, title: 'Cook <Weekends>', locations: ['Hamilton'],
+      payFrom: 1_000_000_000, payTo: 1_000_000_000,
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([{ ...posting, advert }])));
+    const [page] = await jobPages();
+    expect(page.description).toBe('Apply for the Cook <Weekends> role in Hamilton.');
+  });
+
   it('escapes the copy, keeps disclosures visible and leaves incomplete questions intact', async () => {
     const advert = {
       ...posting.advert, vacancy: false, intro: 'Work **<here> & there**.',
@@ -81,7 +103,7 @@ describe('careers website', () => {
     };
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([{ ...posting, advert }])));
     const [page] = await jobPages();
-    expect(page.description).toBe('Work <here> & there.');
+    expect(page.description).toBe('Apply for future Child and Youth Worker roles in Hamilton, Grimsby and Stoney Creek at $24 to $25 per hour.');
     expect(jobOf(page.blocks)?.intro).toContain('There is no current vacancy.</p><p>Work <strong>&lt;here&gt; &amp; there</strong>.');
     expect(JSON.parse(page.blocks[1].body)).toMatchObject({ body: '<ul><li>Help <strong>&lt;everyone&gt;</strong></li><li>Listen</li><li>Support</li></ul>' });
     expect(JSON.parse(page.blocks[2].body)).toMatchObject({ body: '<ul><li>A &amp; B</li></ul><p>Read &lt;this&gt;.</p>' });
@@ -98,7 +120,6 @@ describe('careers website', () => {
     };
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([{ ...posting, advert }])));
     const [page] = await jobPages();
-    expect(page.description).toBe('Pay starts at $24** during training, full-time available. ***Note***');
     expect(jobOf(page.blocks)?.intro).toContain('Pay starts at $24** during training, <strong>full-time</strong> available. ***Note***');
     expect(JSON.parse(page.blocks[1].body)).toMatchObject({ body: '<ul><li><strong>Help</strong></li></ul>' });
     expect(JSON.parse(page.blocks[3].body)).toMatchObject({ body: '<ul><li>Q: Parking?</li><li>A: Separate note</li><li>Public notice.</li></ul>' });

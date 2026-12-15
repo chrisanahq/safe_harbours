@@ -4,15 +4,16 @@ import { escapeUTF8 } from 'entities';
 import { EMPLOYMENT_TYPES, cleanDate } from './blocks';
 import type { FaqItem, FaqsData, TextBlockData } from './content';
 import { todayInOrg } from './dates';
-import { oneLine } from './form';
 import { fetchJobFeed } from './filedrop';
-import { isClosed, JOB_KIND, jobOf, type JobSection } from './job-pages';
+import { isClosed, JOB_KIND, jobOf, payText, type JobSection } from './job-pages';
 import { getPageStrict, listPublishedJobPages, type Page, type PageBlock } from './landing-pages';
 import { isRecord } from './plain-object';
 import { isSlugSegment, isValidCampaignSlug } from './reserved-slugs';
 import { workerSetting } from './worker-env';
 
 export const usesJobFeed = () => workerSetting('FILEDROP_JOB_POSTINGS').toLowerCase() === 'on';
+
+const townList = new Intl.ListFormat('en-CA');
 
 // FileDrop sends plain text. Escape it before adding any rich text markup.
 // FAQ questions stay plain text for the same escaping as editor questions.
@@ -83,15 +84,20 @@ function posting(row: unknown): Page {
     || (ad.payPer !== 'HOUR' && ad.payPer !== 'YEAR') || typeof ad.youthWork !== 'boolean'
     || typeof ad.vacancy !== 'boolean') throw new Error('Invalid job details');
   const vacancy = ad.vacancy ? 'We’re hiring for an existing vacancy.' : 'This posting is for future opportunities. There is no current vacancy.';
-  const job: JobSection = {
+  const job = {
     title: ad.title, intro: paragraphs(vacancy + '\n' + ad.intro),
     city: ad.commute, locations: ad.locations as string[], employment: ad.employment,
     hours: ad.hours, schedule: ad.schedule, general: !ad.youthWork,
     payFrom: (ad.payFrom / 100).toFixed(2), payTo: (ad.payTo / 100).toFixed(2),
     payPer: ad.payPer, posted: row.posted, closes: row.closes ?? '',
-  };
+  } satisfies JobSection;
+  // Use the same plain title as the heading. Astro escapes both meta attributes.
+  const role = ad.vacancy ? `the ${job.title} role` : `future ${job.title} roles`;
+  const towns = townList.format(job.locations.map((town) => town.trim()));
+  const pay = payText(job, 'long');
   return {
-    slug: row.slug, title: ad.title + ' | Safe Harbours', description: oneLine(ad.intro.replace(emphasis, '$1'), 160),
+    slug: row.slug, title: ad.title + ' | Safe Harbours',
+    description: `Apply for ${role} in ${towns}${pay ? ' at ' + pay : ''}.`.replace(/\s+/g, ' '),
     noindex: false, inNav: false,
     blocks: [{ kind: JOB_KIND, body: JSON.stringify(job) }, ...sections(ad.duties, ad.requirements, ad.additional)],
   };
