@@ -112,7 +112,7 @@ export function payRange(job: JobSection): { from: number; to: number | null; pe
   return { from, to: to !== null && to > from ? to : null, per: job.payPer === 'YEAR' ? 'YEAR' : 'HOUR' };
 }
 
-/** "$24 to $25/hr", "$52,000/yr", or '' when no pay is given. */
+/** "$24 to $25/hr" or "$24 to $25 per hour" in prose. Returns '' without usable pay. */
 export function payText(job: JobSection, style: 'short' | 'long' = 'short'): string {
   const pay = payRange(job);
   if (!pay) return '';

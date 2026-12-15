@@ -84,18 +84,20 @@ function posting(row: unknown): Page {
     || (ad.payPer !== 'HOUR' && ad.payPer !== 'YEAR') || typeof ad.youthWork !== 'boolean'
     || typeof ad.vacancy !== 'boolean') throw new Error('Invalid job details');
   const vacancy = ad.vacancy ? 'We’re hiring for an existing vacancy.' : 'This posting is for future opportunities. There is no current vacancy.';
-  const job: JobSection = {
+  const job = {
     title: ad.title, intro: paragraphs(vacancy + '\n' + ad.intro),
     city: ad.commute, locations: ad.locations as string[], employment: ad.employment,
     hours: ad.hours, schedule: ad.schedule, general: !ad.youthWork,
     payFrom: (ad.payFrom / 100).toFixed(2), payTo: (ad.payTo / 100).toFixed(2),
     payPer: ad.payPer, posted: row.posted, closes: row.closes ?? '',
-  };
-  const role = ad.vacancy ? `the ${ad.title} role` : `future ${ad.title} roles`;
-  const towns = townList.format(ad.locations.map((town: string) => town.trim()));
+  } satisfies JobSection;
+  // Use the same plain title as the heading. Astro escapes both meta attributes.
+  const role = ad.vacancy ? `the ${job.title} role` : `future ${job.title} roles`;
+  const towns = townList.format(job.locations.map((town) => town.trim()));
+  const pay = payText(job, 'long');
   return {
     slug: row.slug, title: ad.title + ' | Safe Harbours',
-    description: `Apply for ${role} in ${towns} at ${payText(job, 'long')}.`.replace(/\s+/g, ' '),
+    description: `Apply for ${role} in ${towns}${pay ? ' at ' + pay : ''}.`.replace(/\s+/g, ' '),
     noindex: false, inNav: false,
     blocks: [{ kind: JOB_KIND, body: JSON.stringify(job) }, ...sections(ad.duties, ad.requirements, ad.additional)],
   };

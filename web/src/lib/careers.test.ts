@@ -84,6 +84,16 @@ describe('careers website', () => {
     expect(page.description).toBe('Apply for future Family Support Coordinator roles in Hamilton, Stoney Creek, Grimsby, Burlington, Niagara Falls, St. Catharines and Niagara-on-the-Lake at $52,000 per year.');
   });
 
+  it('keeps a plain title and ends after the town if the pay cannot be displayed', async () => {
+    const advert = {
+      ...posting.advert, title: 'Cook <Weekends>', locations: ['Hamilton'],
+      payFrom: 1_000_000_000, payTo: 1_000_000_000,
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([{ ...posting, advert }])));
+    const [page] = await jobPages();
+    expect(page.description).toBe('Apply for the Cook <Weekends> role in Hamilton.');
+  });
+
   it('escapes the copy, keeps disclosures visible and leaves incomplete questions intact', async () => {
     const advert = {
       ...posting.advert, vacancy: false, intro: 'Work **<here> & there**.',
