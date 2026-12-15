@@ -327,6 +327,26 @@ a.button-secondary {
   padding-right: clamp(0.9375rem, 4vw, 2.5rem);
 }
 
+/* Leave the fixed theme navigation above the title and anchor destinations.
+   At the first desktop widths the main menu wraps to a second line. */
+.careers-content {
+  --header-space: 7.6875rem;
+
+  padding-top: var(--header-space);
+}
+
+@media (width < 640px) {
+  .careers-content { --header-space: 6.375rem; }
+}
+
+@media (1024px <= width < 1120px) {
+  .careers-content { --header-space: 8.625rem; }
+}
+
+.careers-content :is(#job_list, #apply, #application-form-top, .sh-field) {
+  scroll-margin-top: calc(var(--header-space) + 1rem);
+}
+
 /* Careers "Current Openings" block. The theme styled #job_list as a fixed 658px
    grey flex box that centred a fixed-size Indeed embed — that was the empty grey
    panel. Make it a normal full-width, content-height section like the sections

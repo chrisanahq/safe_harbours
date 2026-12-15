@@ -20,6 +20,11 @@ export interface JobSection {
   title?: string;
   intro?: string;
   city?: string;
+  locations?: string[];
+  hours?: string;
+  schedule?: string;
+  general?: boolean;
+  vacancy?: boolean;
   employment?: string;
   payFrom?: string;
   payTo?: string;
@@ -43,8 +48,30 @@ export function jobOf(blocks: Block[]): JobSection | null {
   }
   if (!isRecord(data)) return {};
   const out: JobSection = {};
-  for (const key of ['title', 'intro', 'city', 'employment', 'payFrom', 'payTo', 'payPer', 'posted', 'closes', 'bg'] as const) {
+  for (const key of ['title', 'intro', 'city', 'hours', 'schedule', 'employment', 'payFrom', 'payTo', 'payPer', 'posted', 'closes', 'bg'] as const) {
     if (typeof data[key] === 'string') out[key] = data[key];
+  }
+  if (typeof data.general === 'boolean') out.general = data.general;
+  if (typeof data.vacancy === 'boolean') out.vacancy = data.vacancy;
+  if (Array.isArray(data.locations)) out.locations = data.locations.map(str).filter(Boolean);
+  if (str(data.towns)) out.locations = str(data.towns).split(',').map(str).filter(Boolean);
+  // The existing campaign keeps the full town list, hours and schedule in its facts section.
+  const glance = blocks.find((b) => b.kind === 'largeList');
+  if (glance) {
+    try {
+      const facts: unknown = JSON.parse(glance.body);
+      if (isRecord(facts) && Array.isArray(facts.items)) {
+        for (const item of facts.items) {
+          if (!isRecord(item) || !str(item.text)) continue;
+          const value = toPlainText(str(item.text));
+          switch (str(item.heading).toLowerCase()) {
+            case 'location': out.locations ??= value.split(',').map(str).filter((x) => x && x !== 'ON'); break;
+            case 'hours': if (!str(out.hours)) out.hours = value; break;
+            case 'schedule': if (!str(out.schedule)) out.schedule = value; break;
+          }
+        }
+      }
+    } catch { /* The original job section still works on its own. */ }
   }
   return out;
 }
@@ -64,6 +91,11 @@ export function jobTitle(job: JobSection, pageTitle: string): string {
 export function locationText(job: JobSection): string {
   const city = toPlainText(str(job.city));
   return city ? `${city}, ON` : 'Ontario';
+}
+
+/** The commute destination stays separate from the full set of work locations. */
+export function workLocations(job: JobSection): string {
+  return job.locations?.length ? job.locations.join(', ') + ', ON' : locationText(job);
 }
 
 /** A pay figure as typed ("24", "$24.50", "52,000"), or null when it isn't a plain amount. */
@@ -151,6 +183,10 @@ export function jobPostingSchema(args: { job: JobSection; pageTitle: string; blo
   const closes = cleanDate(str(job.closes));
   const types = employmentTypes(job);
   const pay = payRange(job);
+  const places = (job.locations?.length ? job.locations : [job.city]).map((city) => ({
+    '@type': 'Place',
+    address: { '@type': 'PostalAddress', addressLocality: toPlainText(str(city)) || undefined, addressRegion: 'ON', addressCountry: 'CA' },
+  }));
   return {
     '@context': 'https://schema.org',
     '@type': 'JobPosting',
@@ -161,10 +197,8 @@ export function jobPostingSchema(args: { job: JobSection; pageTitle: string; blo
     ...(closes ? { validThrough: `${closes}T23:59:59${orgUtcOffset(closes)}` } : {}),
     employmentType: types.length === 1 ? types[0] : types,
     hiringOrganization: { '@type': 'Organization', name: site.legalName, sameAs: site.url },
-    jobLocation: {
-      '@type': 'Place',
-      address: { '@type': 'PostalAddress', addressLocality: toPlainText(str(job.city)) || undefined, addressRegion: 'ON', addressCountry: 'CA' },
-    },
+    jobLocation: places.length === 1 ? places[0] : places,
+    ...(job.hours ? { workHours: job.hours } : {}),
     ...(pay
       ? {
           baseSalary: {
@@ -198,7 +232,7 @@ export function openings(pages: { slug: string; title: string; blocks: Block[] }
     out.push({
       slug: page.slug,
       title: jobTitle(job, page.title),
-      location: locationText(job),
+      location: workLocations(job),
       pay: payText(job),
       employment: employmentText(job),
       posted: cleanDate(str(job.posted)),

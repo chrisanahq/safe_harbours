@@ -57,8 +57,9 @@ import { jobOf } from '../lib/job-pages';
 interface Props {
   block: { kind: string; body: string };
   index: number;
+  jobDetail?: boolean;
 }
-const { block, index } = Astro.props;
+const { block, index, jobDetail } = Astro.props;
 
 function parse<T>(s: string): T | null {
   try {
@@ -107,7 +108,7 @@ const jobApplication = block.kind === 'jobApplication' ? jobOf([block]) : null;
     </section>
   )}
 
-  {cta && <Cta heading={cta.heading} body={cta.body} label={cta.label} href={cta.href} />}
+  {cta && <Cta compact={jobDetail} heading={cta.heading} body={cta.body} label={cta.label} href={cta.href} />}
 
   {heading && (
     <div class="grid-container">
@@ -150,9 +151,9 @@ const jobApplication = block.kind === 'jobApplication' ? jobOf([block]) : null;
 
   {safety && <Safety content={safety.content} cards={safety.cards} important={safety.important} />}
 
-  {textBlock && <TextBlock heading={textBlock.heading} body={textBlock.body} />}
+  {textBlock && <TextBlock compact={jobDetail} heading={textBlock.heading} body={textBlock.body} />}
 
-  {faqs && <Faqs heading={faqs.heading} items={faqs.items} />}
+  {faqs && <Faqs compact={jobDetail} heading={faqs.heading} items={faqs.items} />}
 
   {contactHero && (
     <ContactHero
@@ -177,6 +178,7 @@ const jobApplication = block.kind === 'jobApplication' ? jobOf([block]) : null;
 
   {columnLists && (
     <ColumnLists
+      compact={jobDetail}
       heading={columnLists.heading}
       intro={columnLists.intro}
       columns={columnLists.columns}

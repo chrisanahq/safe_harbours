@@ -178,24 +178,15 @@ export async function listIndexablePublishedPages(): Promise<{ slug: string; job
   }
 }
 
-/** The published job pages, for Current Openings on /careers. Empty on any error, so that page never fails. */
+/** A broken listing read must not tell applicants there are no jobs. */
 export async function listPublishedJobPages(): Promise<Page[]> {
-  const d = db();
-  if (!d) return [];
-  try {
-    const { results } = await d.prepare(`SELECT ${COLS} FROM pages WHERE state = 'published' AND instr(blocks, ?) > 0`).bind(JOB_SECTION).all<Row>();
-    const pages: Page[] = [];
-    for (const r of results) {
-      try {
-        pages.push(toPage(r));
-      } catch {
-        // One damaged page is left out, not the whole list.
-      }
-    }
-    return pages;
-  } catch {
-    return [];
+  const { results } = await requireDb().prepare(`SELECT ${COLS} FROM pages WHERE state = 'published' AND instr(blocks, ?) > 0`).bind(JOB_SECTION).all<Row>();
+  const pages: Page[] = [];
+  for (const row of results) {
+    try { pages.push(toPage(row)); } catch { /* Keep other, readable jobs available. */ }
   }
+  if (results.length && !pages.length) throw new Error('Could not read any job pages');
+  return pages;
 }
 
 async function upsert(state: State, p: Page): Promise<void> {

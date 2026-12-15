@@ -61,6 +61,13 @@
   function setFieldError(field, msg) {
     if (!field) return;
     var err = field.querySelector('.sh-err');
+    if (err && err.id) {
+      var control = field.querySelector('[aria-describedby~="' + err.id + '"]');
+      if (control) {
+        if (msg) control.setAttribute('aria-invalid', 'true');
+        else control.removeAttribute('aria-invalid');
+      }
+    }
     if (msg) { field.classList.add('sh-field--err'); if (err) err.textContent = msg; }
     else { field.classList.remove('sh-field--err'); if (err) err.textContent = ''; }
   }
@@ -152,6 +159,7 @@
   function bind(form) {
     var phoneInput = form.querySelector('input[name="phone"], input[type="tel"]');
     var submitBtn = form.querySelector('[type="submit"]');
+    var closed = false;
 
     // These are newsletter/contact forms, not logins. Tell password managers
     // (1Password/LastPass/Bitwarden/Dashlane) to leave the fields alone — their
@@ -169,12 +177,13 @@
         try { phoneInput.setSelectionRange(phoneInput.value.length, phoneInput.value.length); } catch (x) {}
       }
       setFieldError(fieldOf(el), '');
-      formError(form, '');
+      if (!closed) formError(form, '');
     }, true);
 
     form.addEventListener('submit', async function (e) {
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (closed) return;
       formError(form, '');
 
       var fields = form.querySelectorAll('.sh-field');
@@ -231,6 +240,18 @@
           showSuccess(form, okMsg);
         } else {
           formError(form, (data && data.error) || 'Something went wrong. Please try again, or call us.');
+          if (endpoint === '/api/apply' && res.status === 410 && data && data.closed) {
+            closed = true;
+            var otherJobs = document.createElement('a');
+            otherJobs.href = '/careers#job_list';
+            otherJobs.textContent = 'See other openings';
+            var message = form.querySelector('.sh-form-error');
+            if (message) {
+              message.append(' ', otherJobs);
+              otherJobs.focus();
+            }
+            return;
+          }
           if (window.turnstile) try { window.turnstile.reset(); } catch (x) {}
           if (submitBtn) submitBtn.disabled = false;
         }

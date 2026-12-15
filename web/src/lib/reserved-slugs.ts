@@ -102,8 +102,13 @@ export function isReservedSlug(slug: string): boolean {
 // created but never opened again. It also can't smuggle in ".." or encoded chars.
 const SLUG_SHAPE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+/** A single URL segment, including job addresses under /careers/. */
+export function isSlugSegment(slug: string): boolean {
+  return slug.length <= 120 && SLUG_SHAPE.test(slug);
+}
+
 /** True if `slug` is a well-formed, non-reserved campaign slug. */
 export function isValidCampaignSlug(slug: string): boolean {
   const s = norm(slug);
-  return s.length > 0 && s.length <= 120 && SLUG_SHAPE.test(s) && !isReservedSlug(s);
+  return isSlugSegment(s) && !isReservedSlug(s);
 }

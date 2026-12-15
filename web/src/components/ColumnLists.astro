@@ -6,11 +6,24 @@
 // row on medium screens and up.
 import type { ColumnListsData } from '../lib/content';
 import { toPlainText } from '../lib/sanitize';
-type Props = ColumnListsData;
+type Props = ColumnListsData & { compact?: boolean };
 const { heading = '', intro = '', columns = [], outro = '' } = Astro.props;
 // An emptied rich-text field still holds an empty paragraph; don't render its gap.
 const hasText = (html: string) => toPlainText(html) !== '';
 ---
+{Astro.props.compact ? (
+  <section class="job-copy">
+      <h2 data-cms-field="heading">{heading}</h2>
+      <div data-cms-field="intro" set:html={intro}></div>
+      {columns.map((column, i) => (
+        <div data-cms-item={i}>
+          <h3 data-cms-field="title">{column.title}</h3>
+          <div data-cms-field="body" set:html={column.body}></div>
+        </div>
+      ))}
+      <div data-cms-field="outro" set:html={outro}></div>
+    </section>
+) : (
 <section class="editor-content program-editor">
   <div class="grid-container">
     <h2 data-cms-field="heading">{heading}</h2>
@@ -26,3 +39,4 @@ const hasText = (html: string) => toPlainText(html) !== '';
     {hasText(outro) && <div data-cms-field="outro" set:html={outro}></div>}
   </div>
 </section>
+)}

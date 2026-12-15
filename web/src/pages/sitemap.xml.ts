@@ -16,6 +16,9 @@
 import type { APIRoute } from 'astro';
 import { listArticles } from '../lib/articles';
 import { listIndexablePublishedPages } from '../lib/landing-pages';
+import { jobPages, usesJobFeed } from '../lib/careers';
+import { todayInOrg } from '../lib/dates';
+import { openings } from '../lib/job-pages';
 import { sitemapXml } from '../lib/sitemap';
 
 export const prerender = false;
@@ -27,12 +30,18 @@ export const prerender = false;
 const STATIC_PAGE_FILES = Object.keys(import.meta.glob('./**/*.astro'));
 
 export const GET: APIRoute = async () => {
-  const [campaignPages, articles] = await Promise.all([listIndexablePublishedPages(), listArticles()]);
-  return new Response(sitemapXml({ staticFiles: STATIC_PAGE_FILES, campaignPages, articles }), {
+  const feed = usesJobFeed();
+  const [pages, articles, jobs] = await Promise.all([
+    listIndexablePublishedPages(), listArticles(), feed ? jobPages().catch(() => null) : [],
+  ]);
+  const campaignPages = feed
+    ? [...pages.filter((p) => !p.job), ...openings(jobs ?? [], todayInOrg()).map(({ slug }) => ({ slug, job: true }))]
+    : pages;
+  return new Response(sitemapXml({ staticFiles: STATIC_PAGE_FILES, campaignPages, articles, feed }), {
     headers: {
       'Content-Type': 'application/xml; charset=utf-8',
       // Crawlers may cache for an hour; content is live from D1 on a miss.
-      'Cache-Control': 'public, max-age=3600',
+      'Cache-Control': jobs === null ? 'no-store' : feed ? 'public, max-age=30' : 'public, max-age=3600',
     },
   });
 };

@@ -4,9 +4,16 @@
 // copied from the mirror so the theme CSS styles it identically. The illustration
 // is fixed design furniture; only the text + link are editable.
 import type { CtaData } from '../lib/content';
-type Props = CtaData;
+type Props = CtaData & { compact?: boolean };
 const { heading = '', body = '', label = '', href = '' } = Astro.props;
 ---
+{Astro.props.compact ? (
+  <section class="job-copy">
+      <h2 data-cms-field="heading">{heading}</h2>
+      <div data-cms-field="body" set:html={body}></div>
+      {label && <a href={href || '#apply'} data-cms-field="label" data-cta={label}>{label}</a>}
+    </section>
+) : (
 <section class="global-cta">
   <div class="grid-container">
     <div class="grid-x grid-padding-x">
@@ -46,3 +53,4 @@ const { heading = '', body = '', label = '', href = '' } = Astro.props;
     </div>
   </div>
 </section>
+)}

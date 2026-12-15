@@ -191,3 +191,10 @@ describe("HR's email", () => {
     expect(rows.find((r) => r.label === 'Commute')?.question).toBe('I can commute or relocate to Hamilton, ON.');
   });
 });
+
+it('omits answers and email rows for questions a general role never asks', () => {
+  const job = { general: true, employment: 'PART_TIME' };
+  const answers = readApplication((key) => key === 'preference' ? 'full_time' : 'yes', () => ['school'], job);
+  expect(answers).toMatchObject({ settings: [], cywDiploma: null, consentToChecks: null, preference: null });
+  expect(applicationRows(answers, 'Hamilton, ON', job).map((row) => row.label)).toEqual(['Commute']);
+});

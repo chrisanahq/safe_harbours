@@ -146,7 +146,7 @@ const orgSchema = {
       <div class="off-canvas-content" data-off-canvas-content>
         <SiteHeader path={cleanPath} />
         <main class="site-content">
-          <div id="content" class="site-content__start">
+          <div id="content" class:list={['site-content__start', { 'careers-content': /^\/careers(\/|$)/.test(cleanPath) }]}>
             <slot />
           </div>
         </main>

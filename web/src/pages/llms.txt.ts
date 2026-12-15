@@ -8,18 +8,19 @@
 import type { APIRoute } from 'astro';
 import { listArticles } from '../lib/articles';
 import { todayInOrg } from '../lib/dates';
-import { listPublishedJobPages } from '../lib/landing-pages';
+import { jobPages as loadJobs, usesJobFeed } from '../lib/careers';
 import { llmsTxt } from '../lib/llms-txt';
 
 export const prerender = false;
 
 export const GET: APIRoute = async () => {
-  const [articles, jobPages] = await Promise.all([listArticles(), listPublishedJobPages()]);
-  return new Response(llmsTxt({ articles, jobPages, today: todayInOrg() }), {
+  const feed = usesJobFeed();
+  const [articles, jobPages] = await Promise.all([listArticles(), loadJobs().catch(() => null)]);
+  return new Response(llmsTxt({ articles, jobPages: jobPages ?? [], feed, today: todayInOrg() }), {
     headers: {
       'Content-Type': 'text/plain; charset=utf-8',
       // Same as the sitemap: agents may cache for an hour; content is live from D1 on a miss.
-      'Cache-Control': 'public, max-age=3600',
+      'Cache-Control': jobPages === null ? 'no-store' : feed ? 'public, max-age=30' : 'public, max-age=3600',
     },
   });
 };

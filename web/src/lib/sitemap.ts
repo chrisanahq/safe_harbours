@@ -5,7 +5,7 @@ import { escapeUTF8 } from 'entities';
 import { site } from '../data/site';
 import type { Article } from './articles';
 import { isoDate } from './dates';
-import { isReservedSlug } from './reserved-slugs';
+import { isReservedSlug, isSlugSegment } from './reserved-slugs';
 
 const origin = site.url.replace(/\/$/, '');
 
@@ -29,10 +29,11 @@ export interface SitemapInput {
   staticFiles: string[];
   /** Published pages not hidden from search engines; a job page lives under /careers. */
   campaignPages: { slug: string; job: boolean }[];
+  feed?: boolean;
   articles: Pick<Article, 'slug' | 'date'>[];
 }
 
-export function sitemapXml({ staticFiles, campaignPages, articles }: SitemapInput): string {
+export function sitemapXml({ staticFiles, campaignPages, articles, feed }: SitemapInput): string {
   // lastmod is left out when an article's date is invalid (isoDate gives '').
   const entries: { loc: string; lastmod?: string }[] = [
     ...staticFiles
@@ -42,7 +43,7 @@ export function sitemapXml({ staticFiles, campaignPages, articles }: SitemapInpu
     // A page can't normally take a reserved address, but the public routes refuse
     // one too, so the sitemap must never list an address that would not be found.
     ...campaignPages
-      .filter((p) => !isReservedSlug(p.slug))
+      .filter((p) => feed && p.job ? isSlugSegment(p.slug) : !isReservedSlug(p.slug))
       .map((p) => ({ loc: p.job ? `${origin}/careers/${p.slug}` : `${origin}/${p.slug}` })),
     ...articles.map((a) => ({ loc: `${origin}/resources/${a.slug}`, lastmod: isoDate(a.date) })),
   ];

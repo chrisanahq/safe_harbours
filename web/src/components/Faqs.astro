@@ -3,9 +3,20 @@
 // Markup/classes copied from the mirror so the theme JS (loaded per page) wires
 // up the expand/collapse and the theme CSS styles it identically.
 import type { FaqsData } from '../lib/content';
-type Props = FaqsData;
+type Props = FaqsData & { compact?: boolean };
 const { heading = '', items = [] } = Astro.props;
 ---
+{Astro.props.compact ? (
+  <section class="job-copy">
+      <h2 data-cms-field="heading">{heading}</h2>
+      {items.map((item, i) => (
+        <details data-cms-item={i}>
+          <summary data-cms-field="q">{item.q}</summary>
+          <div data-cms-field="a" set:html={item.a}></div>
+        </details>
+      ))}
+    </section>
+) : (
 <section class="faqs">
   <div class="grid-container">
     <div class="grid-x grid-padding-x align-center">
@@ -25,3 +36,4 @@ const { heading = '', items = [] } = Astro.props;
     </div>
   </div>
 </section>
+)}
