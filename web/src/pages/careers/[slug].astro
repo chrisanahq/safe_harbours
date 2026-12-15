@@ -42,7 +42,7 @@ const posting = page && job && !preview && !closed && jobPostingSchema({
   {page && job && !closed ? (
     <div class="cms-block-wrap" data-cms-block={index}>
       <JobApplication {...job} title={jobTitle(job, page.title)} index={index}>
-        {page.blocks.map((b, i) => b.kind !== JOB_KIND && <BlockRenderer block={b} index={i} jobDetail />)}
+        {page.blocks.map((b, i) => b.kind !== JOB_KIND && <BlockRenderer block={b} index={i} jobDetail previewJob={preview} />)}
       </JobApplication>
     </div>
   ) : (
