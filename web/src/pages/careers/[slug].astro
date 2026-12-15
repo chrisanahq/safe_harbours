@@ -41,7 +41,7 @@ const posting = page && job && !preview && !closed && jobPostingSchema({
   {posting && <script type="application/ld+json" set:html={jsonForScript(posting)} is:inline />}
   {page && job && !closed ? (
       <JobApplication {...job} title={jobTitle(job, page.title)} index={index}>
-        {page.blocks.map((b, i) => b.kind !== JOB_KIND && <BlockRenderer block={b} index={i} jobDetail previewJob={preview} />)}
+        {page.blocks.map((b, i) => b.kind !== JOB_KIND && <BlockRenderer block={b} index={i} jobDetail />)}
       </JobApplication>
   ) : (
     <section class="job-notice">

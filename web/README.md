@@ -347,7 +347,9 @@ draft (`db/seed-job-pages.sql`).
    Publish and check each current role before switching. Keep the address
    `child-and-youth-worker`, list Hamilton, Grimsby and Stoney Creek, and
    choose Hamilton for the commute. For older imports, correct the existing
-   qualification bullet in the editor to require commuting to Hamilton. Confirm hours, pay and the deadline with HR.
+   qualification bullet in the editor to require commuting to Hamilton.
+   Transfer the towns, hours and schedule into the job details, verify pay
+   and employment, and remove the separate “The job at a glance” list. Confirm hours, pay and the deadline with HR.
 2. Check that the existing website connection can read `GET /api/website/jobs`.
    Set `FILEDROP_JOB_POSTINGS=on` on the website server. The public pages use
    only that feed, retaining public copy for up to 30 seconds per worker. The connection code stays on the server. Never put it in

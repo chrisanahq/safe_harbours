@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { env } from '../../test/cloudflare-workers';
 import { POST } from '../pages/api/apply';
-import { jobPages, openJob } from './careers';
+import { currentJobPage, jobPages, openJob } from './careers';
 import { todayInOrg } from './dates';
 import { jobOf, jobPostingSchema, locationText, openings, workLocations } from './job-pages';
 
@@ -67,6 +67,11 @@ describe('careers website', () => {
     expect(await openJob(posting.slug)).toBeTruthy();
     expect(await openJob(posting.slug)).toBeNull();
     expect(await openJob(posting.slug)).toBeNull();
+  });
+
+  it('distinguishes an unreadable job from a closed one when its neighbours are valid', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([posting, { ...posting, slug: 'cook', advert: {} }])));
+    await expect(currentJobPage('cook')).rejects.toThrow('Invalid posting');
   });
 
   it('keeps valid positions available and refuses redirect responses', async () => {

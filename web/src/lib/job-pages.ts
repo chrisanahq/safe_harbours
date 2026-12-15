@@ -54,6 +54,7 @@ export function jobOf(blocks: Block[]): JobSection | null {
   if (typeof data.general === 'boolean') out.general = data.general;
   if (typeof data.vacancy === 'boolean') out.vacancy = data.vacancy;
   if (Array.isArray(data.locations)) out.locations = data.locations.map(str).filter(Boolean);
+  if (str(data.towns)) out.locations = str(data.towns).split(',').map(str).filter(Boolean);
   // The existing campaign keeps the full town list, hours and schedule in its facts section.
   const glance = blocks.find((b) => b.kind === 'largeList');
   if (glance) {
@@ -65,8 +66,8 @@ export function jobOf(blocks: Block[]): JobSection | null {
           const value = toPlainText(str(item.text));
           switch (str(item.heading).toLowerCase()) {
             case 'location': out.locations ??= value.split(',').map(str).filter((x) => x && x !== 'ON'); break;
-            case 'hours': out.hours ??= value; break;
-            case 'schedule': out.schedule ??= value; break;
+            case 'hours': out.hours ||= value; break;
+            case 'schedule': out.schedule ||= value; break;
           }
         }
       }

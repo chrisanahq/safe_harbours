@@ -3,9 +3,15 @@
 // Markup/classes + the decorative circle copied from the mirror so the theme CSS
 // styles it identically. Heading + body are editable.
 import type { TextBlockData } from '../lib/content';
-type Props = TextBlockData;
+type Props = TextBlockData & { compact?: boolean };
 const { heading = '', body = '' } = Astro.props;
 ---
+{Astro.props.compact ? (
+  <section class="job-copy">
+      <h2 data-cms-field="heading">{heading}</h2>
+      <div data-cms-field="body" set:html={body}></div>
+    </section>
+) : (
 <div class="page-text-block">
   <svg class="hero-circle show-for-large" xmlns="http://www.w3.org/2000/svg" width="101" height="179" viewBox="0 0 101 179" fill="none">
     <circle opacity="0.63" cx="11.6478" cy="89.6481" r="77.7467" transform="rotate(180 11.6478 89.6481)" stroke="#ECD455" stroke-width="23"></circle>
@@ -19,3 +25,4 @@ const { heading = '', body = '' } = Astro.props;
     </div>
   </div>
 </div>
+)}

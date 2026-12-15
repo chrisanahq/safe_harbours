@@ -61,6 +61,13 @@
   function setFieldError(field, msg) {
     if (!field) return;
     var err = field.querySelector('.sh-err');
+    if (err && err.id) {
+      var control = field.querySelector('[aria-describedby~="' + err.id + '"]');
+      if (control) {
+        if (msg) control.setAttribute('aria-invalid', 'true');
+        else control.removeAttribute('aria-invalid');
+      }
+    }
     if (msg) { field.classList.add('sh-field--err'); if (err) err.textContent = msg; }
     else { field.classList.remove('sh-field--err'); if (err) err.textContent = ''; }
   }

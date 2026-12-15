@@ -92,12 +92,12 @@ const mailto = `mailto:${site.recruitmentEmail}?subject=${encodeURIComponent(`Ap
             <input type="hidden" name="job" value={slug} />
             <h3>Contact details and résumé</h3>
             <div class="sh-form-row">
-              <div class="sh-field"><label for={id('first')}>First name <span class="sh-req" aria-hidden="true">*</span></label><input id={id('first')} name="first" type="text" maxlength="80" required aria-required="true" autocomplete="given-name" /><span class="sh-err" role="alert"></span></div>
-              <div class="sh-field"><label for={id('last')}>Last name <span class="sh-req" aria-hidden="true">*</span></label><input id={id('last')} name="last" type="text" maxlength="80" required aria-required="true" autocomplete="family-name" /><span class="sh-err" role="alert"></span></div>
+              <div class="sh-field"><label for={id('first')}>First name <span class="sh-req" aria-hidden="true">*</span></label><input id={id('first')} aria-describedby={id('first-error')} name="first" type="text" maxlength="80" required aria-required="true" autocomplete="given-name" /><span id={id('first-error')} class="sh-err" role="alert"></span></div>
+              <div class="sh-field"><label for={id('last')}>Last name <span class="sh-req" aria-hidden="true">*</span></label><input id={id('last')} aria-describedby={id('last-error')} name="last" type="text" maxlength="80" required aria-required="true" autocomplete="family-name" /><span id={id('last-error')} class="sh-err" role="alert"></span></div>
             </div>
             <div class="sh-form-row">
-              <div class="sh-field"><label for={id('phone')}>Phone <span class="sh-req" aria-hidden="true">*</span></label><input id={id('phone')} name="phone" type="tel" maxlength="40" required aria-required="true" autocomplete="tel" /><span class="sh-err" role="alert"></span></div>
-              <div class="sh-field"><label for={id('email')}>Email <span class="sh-req" aria-hidden="true">*</span></label><input id={id('email')} name="email" type="email" maxlength={MAX_TEXT} required aria-required="true" autocomplete="email" /><span class="sh-err" role="alert"></span></div>
+              <div class="sh-field"><label for={id('phone')}>Phone <span class="sh-req" aria-hidden="true">*</span></label><input id={id('phone')} aria-describedby={id('phone-error')} name="phone" type="tel" maxlength="40" required aria-required="true" autocomplete="tel" /><span id={id('phone-error')} class="sh-err" role="alert"></span></div>
+              <div class="sh-field"><label for={id('email')}>Email <span class="sh-req" aria-hidden="true">*</span></label><input id={id('email')} aria-describedby={id('email-error')} name="email" type="email" maxlength={MAX_TEXT} required aria-required="true" autocomplete="email" /><span id={id('email-error')} class="sh-err" role="alert"></span></div>
             </div>
             <div class="sh-field">
               <label for={id('resume')}>Résumé <span class="sh-req" aria-hidden="true">*</span></label>
@@ -108,12 +108,12 @@ const mailto = `mailto:${site.recruitmentEmail}?subject=${encodeURIComponent(`Ap
                 accept={RESUME_ACCEPT}
                 required
                 aria-required="true"
-                aria-describedby={id('resume-hint')}
+                aria-describedby={id('resume-hint') + ' ' + id('resume-error')}
                 data-max-bytes={MAX_RESUME_BYTES}
                 data-err={RESUME_REFUSED}
               />
               <span class="sh-hint" id={id('resume-hint')}>PDF or Word (.docx), up to 10 MB.</span>
-              <span class="sh-err" role="alert"></span>
+              <span id={id('resume-error')} class="sh-err" role="alert"></span>
             </div>
             {!job.general && (
               <div>
@@ -131,7 +131,7 @@ const mailto = `mailto:${site.recruitmentEmail}?subject=${encodeURIComponent(`Ap
                 <div class="sh-field">
                   <label for={id('years')}>{JOB_QUESTIONS.experienceYears}</label>
                   <input
-                    id={id('years')}
+                    id={id('years')} aria-describedby={id('years-error')}
                     name="experienceYears"
                     type="number"
                     min="0"
@@ -140,7 +140,7 @@ const mailto = `mailto:${site.recruitmentEmail}?subject=${encodeURIComponent(`Ap
                     inputmode="decimal"
                     data-err={`Enter a number of years from 0 to ${MAX_EXPERIENCE_YEARS}`}
                   />
-                  <span class="sh-err" role="alert"></span>
+                  <span id={id('years-error')} class="sh-err" role="alert"></span>
                 </div>
                 <fieldset class="sh-field sh-choice sh-choice--list">
                   <legend>{JOB_QUESTIONS.settings}</legend>

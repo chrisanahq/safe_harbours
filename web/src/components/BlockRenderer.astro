@@ -58,9 +58,8 @@ interface Props {
   block: { kind: string; body: string };
   index: number;
   jobDetail?: boolean;
-  previewJob?: boolean;
 }
-const { block, index, jobDetail, previewJob } = Astro.props;
+const { block, index, jobDetail } = Astro.props;
 
 function parse<T>(s: string): T | null {
   try {
@@ -84,10 +83,6 @@ const logos = block.kind === 'logos' ? parse<LogosData>(block.body) : null;
 const heroForm = block.kind === 'heroForm' ? parse<HeroFormData>(block.body) : null;
 const steps = block.kind === 'steps' ? parse<StepsData>(block.body) : null;
 const largeList = block.kind === 'largeList' ? parse<LargeListData>(block.body) : null;
-// The imported job's facts already appear in the summary. Keep other lists and
-// the original fields in the editing preview.
-const summaryList = jobDetail && !previewJob && largeList?.heading === 'The job at a glance'
-  && largeList.href === '#apply' && largeList.items?.map((item) => item.heading).join('|') === 'Location|Pay|Hours|Schedule|Employment Type';
 const safety = block.kind === 'safety' ? parse<SafetyData>(block.body) : null;
 const textBlock = block.kind === 'textBlock' ? parse<TextBlockData>(block.body) : null;
 const faqs = block.kind === 'faqs' ? parse<FaqsData>(block.body) : null;
@@ -113,13 +108,7 @@ const jobApplication = block.kind === 'jobApplication' ? jobOf([block]) : null;
     </section>
   )}
 
-  {cta && (jobDetail ? (
-    <section class="job-copy">
-      <h2 data-cms-field="heading">{cta.heading}</h2>
-      <div data-cms-field="body" set:html={cta.body}></div>
-      {cta.label && <a href={cta.href || '#apply'} data-cms-field="label" data-cta={cta.label}>{cta.label}</a>}
-    </section>
-  ) : <Cta heading={cta.heading} body={cta.body} label={cta.label} href={cta.href} />)}
+  {cta && <Cta compact={jobDetail} heading={cta.heading} body={cta.body} label={cta.label} href={cta.href} />}
 
   {heading && (
     <div class="grid-container">
@@ -158,28 +147,13 @@ const jobApplication = block.kind === 'jobApplication' ? jobOf([block]) : null;
 
   {steps && <Steps heading={steps.heading} steps={steps.steps} sectionClass={steps.sectionClass} />}
 
-  {largeList && !summaryList && <LargeList heading={largeList.heading} items={largeList.items} label={largeList.label} href={largeList.href} />}
+  {largeList && <LargeList heading={largeList.heading} items={largeList.items} label={largeList.label} href={largeList.href} />}
 
   {safety && <Safety content={safety.content} cards={safety.cards} important={safety.important} />}
 
-  {textBlock && (jobDetail ? (
-    <section class="job-copy">
-      <h2 data-cms-field="heading">{textBlock.heading}</h2>
-      <div data-cms-field="body" set:html={textBlock.body}></div>
-    </section>
-  ) : <TextBlock heading={textBlock.heading} body={textBlock.body} />)}
+  {textBlock && <TextBlock compact={jobDetail} heading={textBlock.heading} body={textBlock.body} />}
 
-  {faqs && (jobDetail ? (
-    <section class="job-copy">
-      <h2 data-cms-field="heading">{faqs.heading}</h2>
-      {faqs.items?.map((item, i) => (
-        <details data-cms-item={i}>
-          <summary data-cms-field="q">{item.q}</summary>
-          <div data-cms-field="a" set:html={item.a}></div>
-        </details>
-      ))}
-    </section>
-  ) : <Faqs heading={faqs.heading} items={faqs.items} />)}
+  {faqs && <Faqs compact={jobDetail} heading={faqs.heading} items={faqs.items} />}
 
   {contactHero && (
     <ContactHero
@@ -202,26 +176,15 @@ const jobApplication = block.kind === 'jobApplication' ? jobOf([block]) : null;
 
   {homeHero && <HomeHero heading={homeHero.heading} intro={homeHero.intro} featureHeading={homeHero.featureHeading} featureBody={homeHero.featureBody} />}
 
-  {columnLists && (jobDetail ? (
-    <section class="job-copy">
-      <h2 data-cms-field="heading">{columnLists.heading}</h2>
-      <div data-cms-field="intro" set:html={columnLists.intro}></div>
-      {columnLists.columns?.map((column, i) => (
-        <div data-cms-item={i}>
-          <h3 data-cms-field="title">{column.title}</h3>
-          <div data-cms-field="body" set:html={column.body}></div>
-        </div>
-      ))}
-      <div data-cms-field="outro" set:html={columnLists.outro}></div>
-    </section>
-  ) : (
+  {columnLists && (
     <ColumnLists
+      compact={jobDetail}
       heading={columnLists.heading}
       intro={columnLists.intro}
       columns={columnLists.columns}
       outro={columnLists.outro}
     />
-  ))}
+  )}
 
   {reasonsBanner && <ReasonsBanner eyebrow={reasonsBanner.eyebrow} heading={reasonsBanner.heading} reasons={reasonsBanner.reasons} />}
 

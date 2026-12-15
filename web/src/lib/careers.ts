@@ -59,14 +59,14 @@ function posting(row: unknown): Page {
 // promises or request objects. The submission check always bypasses this cache.
 let recent: { url: string; connection: string; until: number; pages: Page[] } | undefined;
 
-export async function jobPages(submittingFor?: string): Promise<Page[]> {
+export async function jobPages(requestedSlug?: string, fresh = false): Promise<Page[]> {
   if (!usesJobFeed()) return listPublishedJobPages();
   const url = workerSetting('FILEDROP_URL');
   const connection = workerSetting('FILEDROP_CONNECTION_CODE');
-  if (!submittingFor && recent && recent.url === url && recent.connection === connection && recent.until > Date.now()) {
+  if (!fresh && recent && recent.url === url && recent.connection === connection && recent.until > Date.now()) {
     return recent.pages;
   }
-  recent = undefined;
+  if (!fresh) recent = undefined;
   const data = await fetchJobFeed();
   if (!isRecord(data) || !Array.isArray(data.jobs)) {
     console.error('[careers] Invalid job feed');
@@ -78,10 +78,11 @@ export async function jobPages(submittingFor?: string): Promise<Page[]> {
       pages.push(posting(row));
     } catch {
       console.error('[careers] Invalid posting skipped');
-      if (submittingFor && isRecord(row) && row.slug === submittingFor) throw new Error('Invalid posting');
+      if (requestedSlug && isRecord(row) && row.slug === requestedSlug) throw new Error('Invalid posting');
     }
   }
   if (data.jobs.length !== pages.length) {
+    recent = undefined;
     // A bad entry must not hide its neighbours or be mistaken for a closure.
     if (!pages.length) throw new Error('Invalid posting');
   } else {
@@ -93,7 +94,7 @@ export async function jobPages(submittingFor?: string): Promise<Page[]> {
 export async function currentJobPage(slug: string, fresh = false): Promise<Page | null> {
   if (!isSlugSegment(slug)) return null;
   if (!usesJobFeed()) return isValidCampaignSlug(slug) ? getPageStrict(slug, 'published') : null;
-  return (await jobPages(fresh ? slug : undefined)).find((page) => page.slug === slug) ?? null;
+  return (await jobPages(slug, fresh)).find((page) => page.slug === slug) ?? null;
 }
 
 /** Always read again at submission, including for a form left open overnight. */
