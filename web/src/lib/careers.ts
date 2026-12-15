@@ -4,15 +4,16 @@ import { escapeUTF8 } from 'entities';
 import { EMPLOYMENT_TYPES, cleanDate } from './blocks';
 import type { FaqItem, FaqsData, TextBlockData } from './content';
 import { todayInOrg } from './dates';
-import { oneLine } from './form';
 import { fetchJobFeed } from './filedrop';
-import { isClosed, JOB_KIND, jobOf, type JobSection } from './job-pages';
+import { isClosed, JOB_KIND, jobOf, payText, type JobSection } from './job-pages';
 import { getPageStrict, listPublishedJobPages, type Page, type PageBlock } from './landing-pages';
 import { isRecord } from './plain-object';
 import { isSlugSegment, isValidCampaignSlug } from './reserved-slugs';
 import { workerSetting } from './worker-env';
 
 export const usesJobFeed = () => workerSetting('FILEDROP_JOB_POSTINGS').toLowerCase() === 'on';
+
+const townList = new Intl.ListFormat('en-CA');
 
 // FileDrop sends plain text. Escape it before adding any rich text markup.
 // FAQ questions stay plain text for the same escaping as editor questions.
@@ -90,8 +91,11 @@ function posting(row: unknown): Page {
     payFrom: (ad.payFrom / 100).toFixed(2), payTo: (ad.payTo / 100).toFixed(2),
     payPer: ad.payPer, posted: row.posted, closes: row.closes ?? '',
   };
+  const role = ad.vacancy ? `the ${ad.title} role` : `future ${ad.title} roles`;
+  const towns = townList.format(ad.locations.map((town: string) => town.trim()));
   return {
-    slug: row.slug, title: ad.title + ' | Safe Harbours', description: oneLine(ad.intro.replace(emphasis, '$1'), 160),
+    slug: row.slug, title: ad.title + ' | Safe Harbours',
+    description: `Apply for ${role} in ${towns} at ${payText(job, 'long')}.`.replace(/\s+/g, ' '),
     noindex: false, inNav: false,
     blocks: [{ kind: JOB_KIND, body: JSON.stringify(job) }, ...sections(ad.duties, ad.requirements, ad.additional)],
   };

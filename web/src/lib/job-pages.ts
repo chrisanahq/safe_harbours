@@ -113,11 +113,12 @@ export function payRange(job: JobSection): { from: number; to: number | null; pe
 }
 
 /** "$24 to $25/hr", "$52,000/yr", or '' when no pay is given. */
-export function payText(job: JobSection): string {
+export function payText(job: JobSection, style: 'short' | 'long' = 'short'): string {
   const pay = payRange(job);
   if (!pay) return '';
-  const per = pay.per === 'YEAR' ? '/yr' : '/hr';
-  return pay.to === null ? `${money(pay.from)}${per}` : `${money(pay.from)} to ${money(pay.to)}${per}`;
+  const amount = pay.to === null ? money(pay.from) : `${money(pay.from)} to ${money(pay.to)}`;
+  if (style === 'long') return amount + (pay.per === 'YEAR' ? ' per year' : ' per hour');
+  return amount + (pay.per === 'YEAR' ? '/yr' : '/hr');
 }
 
 const employmentEntry = (job: JobSection) => EMPLOYMENT_TYPES.find(([value]) => value === job.employment) ?? EMPLOYMENT_TYPES[0];
