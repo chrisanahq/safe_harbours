@@ -38,7 +38,9 @@ describe('a job page', () => {
     expect(payText({ payFrom: '52000', payPer: 'YEAR' })).toBe('$52,000/yr');
     expect(payText({ payFrom: '52000', payPer: 'YEAR' }, 'long')).toBe('$52,000 per year');
     expect(payText({ payFrom: '24.5', payTo: '20' })).toBe('$24.50/hr');
+    expect(payText({ payFrom: '24.5', payTo: '20' }, 'long')).toBe('$24.50 per hour');
     expect(payText({})).toBe('');
+    expect(payText({}, 'long')).toBe('');
   });
 });
 

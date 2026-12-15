@@ -30,13 +30,14 @@ if (page && !job) return Astro.redirect(`/${slug}${Astro.url.search}`, 302);
 const unavailable = page === undefined;
 const today = todayInOrg();
 const closed = !unavailable && (!job || (!preview && isClosed(job, today)));
+const closedNotice = 'This position is no longer accepting applications.';
 if (unavailable || closed) Astro.response.status = unavailable ? 503 : 410;
 const posting = page && job && !preview && !closed && jobPostingSchema({
   job, pageTitle: page.title, blocks: page.blocks, url: `${site.url}/careers/${slug}`,
   today, directApply: fileDropTakesApplications(),
 });
 ---
-<ThemeLayout name="landing" title={page?.title || 'Careers | Safe Harbours'} description={page?.description}
+<ThemeLayout name="landing" title={page?.title || 'Careers | Safe Harbours'} description={closed ? closedNotice : page?.description}
   noindex={preview || closed || unavailable || page?.noindex}>
   {posting && <script type="application/ld+json" set:html={jsonForScript(posting)} is:inline />}
   {page && job && !closed ? (
@@ -46,7 +47,7 @@ const posting = page && job && !preview && !closed && jobPostingSchema({
   ) : (
     <section class="job-notice">
       <h1>{unavailable ? 'We couldn’t load this job' : 'Applications have closed'}</h1>
-      <p>{unavailable ? 'Please try again in a moment.' : 'This position is no longer accepting applications.'}</p>
+      <p>{unavailable ? 'Please try again in a moment.' : closedNotice}</p>
       {unavailable && <a href={`/careers/${slug}`}>Try again</a>}
       <a href="/careers#job_list">See current openings</a>
     </section>
