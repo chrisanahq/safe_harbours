@@ -20,23 +20,29 @@ const response = (jobs: unknown[]) => Response.json({ jobs });
 beforeEach(() => {
   Object.assign(env, {
     FILEDROP_URL: 'https://service.example', FILEDROP_CONNECTION_CODE: code(), FILEDROP_JOB_POSTINGS: 'on',
-    FILEDROP_JOB_APPLICATIONS: 'on', TURNSTILE_SECRET_KEY: 'test', RESEND_API_KEY: 'test',
+    FILEDROP_JOB_APPLICATIONS: 'on', TURNSTILE_SECRET_KEY: 'test', RESEND_TOKEN: 'test',
   });
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  for (const key of Object.keys(env)) delete env[key];
+  delete env.FILEDROP_URL;
+  delete env.FILEDROP_CONNECTION_CODE;
+  delete env.FILEDROP_JOB_POSTINGS;
+  delete env.FILEDROP_JOB_APPLICATIONS;
+  delete env.TURNSTILE_SECRET_KEY;
+  delete env.RESEND_TOKEN;
 });
 
 describe('careers website', () => {
   it('uses a server-only connection and shows each location while retaining the commute destination', async () => {
-    const read = vi.fn().mockResolvedValue(response([posting]));
+    const read = vi.fn<typeof fetch>().mockResolvedValue(response([posting]));
     vi.stubGlobal('fetch', read);
     const pages = await jobPages();
-    expect(read).toHaveBeenCalledWith('https://service.example/api/website/jobs', expect.objectContaining({
-      redirect: 'manual', cache: 'no-store', headers: expect.objectContaining({ Authorization: `Bearer ${String(env.FILEDROP_CONNECTION_CODE)}` }),
-    }));
+    expect(read.mock.calls[0][0]).toBe('https://service.example/api/website/jobs');
+    expect(read.mock.calls[0][1]).toMatchObject({
+      redirect: 'manual', cache: 'no-store', headers: { Authorization: `Bearer ${String(env.FILEDROP_CONNECTION_CODE)}` },
+    });
     expect(JSON.stringify(pages)).not.toContain(env.FILEDROP_CONNECTION_CODE);
     expect(await jobPages()).toEqual(pages);
     expect(read).toHaveBeenCalledTimes(1);

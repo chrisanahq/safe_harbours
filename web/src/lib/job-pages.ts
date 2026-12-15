@@ -66,8 +66,8 @@ export function jobOf(blocks: Block[]): JobSection | null {
           const value = toPlainText(str(item.text));
           switch (str(item.heading).toLowerCase()) {
             case 'location': out.locations ??= value.split(',').map(str).filter((x) => x && x !== 'ON'); break;
-            case 'hours': out.hours ||= value; break;
-            case 'schedule': out.schedule ||= value; break;
+            case 'hours': if (!str(out.hours)) out.hours = value; break;
+            case 'schedule': if (!str(out.schedule)) out.schedule = value; break;
           }
         }
       }

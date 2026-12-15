@@ -63,7 +63,7 @@ export async function jobPages(requestedSlug?: string, fresh = false): Promise<P
   if (!usesJobFeed()) return listPublishedJobPages();
   const url = workerSetting('FILEDROP_URL');
   const connection = workerSetting('FILEDROP_CONNECTION_CODE');
-  if (!fresh && recent && recent.url === url && recent.connection === connection && recent.until > Date.now()) {
+  if (!fresh && recent?.url === url && recent.connection === connection && recent.until > Date.now()) {
     return recent.pages;
   }
   if (!fresh) recent = undefined;
