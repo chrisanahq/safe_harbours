@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { youthWorker } from '../../test/child-and-youth-worker';
 import { env } from '../../test/cloudflare-workers';
 import { POST } from '../pages/api/apply';
 import { currentJobPage, jobPages, openJob } from './careers';
+import type { FaqsData, TextBlockData } from './content';
 import { todayInOrg } from './dates';
-import { jobOf, jobPostingSchema, locationText, openings, workLocations } from './job-pages';
+import { jobDescriptionHtml, jobOf, jobPostingSchema, locationText, openings, workLocations } from './job-pages';
 
 const posting = {
   slug: 'child-and-youth-worker', posted: '2026-03-01', closes: null,
@@ -35,6 +37,80 @@ afterEach(() => {
 });
 
 describe('careers website', () => {
+  it('builds the same job, lists, notes and expandable questions as the edited campaign', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([youthWorker])));
+    const page = await currentJobPage(youthWorker.slug);
+    if (!page) throw new Error('missing job');
+    expect(page.blocks.map((b) => b.kind)).toEqual(['jobApplication', 'textBlock', 'textBlock', 'faqs']);
+    const job = jobOf(page.blocks);
+    if (!job) throw new Error('missing job details');
+    const duties = JSON.parse(page.blocks[1].body) as TextBlockData;
+    const qualifications = JSON.parse(page.blocks[2].body) as TextBlockData;
+    const questions = JSON.parse(page.blocks[3].body) as FaqsData;
+    expect(job).toMatchObject({ general: false, city: 'Hamilton', locations: youthWorker.advert.locations });
+    expect(job.intro?.match(/<p>/g)).toHaveLength(3);
+    expect(job.intro).toMatch(/^<p>We’re hiring for an existing vacancy\.<\/p><p>You’ll be/);
+    expect(job.intro).toContain('</p><p>Applying takes <strong>about 10 minutes</strong>.');
+    expect(duties.heading).toBe('What you’ll do');
+    expect(duties.body?.match(/<li>/g)).toHaveLength(6);
+    expect(qualifications.heading).toBe('What you’ll need');
+    expect(qualifications.body?.match(/<li>/g)).toHaveLength(3);
+    expect(qualifications.body?.match(/<p>/g)).toHaveLength(2);
+    expect(qualifications.body).toContain('commute to Hamilton, ON.</li></ul><p>First Aid');
+    expect(qualifications.body).toContain('</p><p>Ontario regulations');
+    expect(questions.heading).toBe('Common questions');
+    expect(questions.items?.map(({ q }) => q)).toEqual([
+      'Does volunteer experience count?', 'What training will I receive?', 'Can I work part-time?',
+    ]);
+    expect(questions.items?.[0].a).toContain('<p>Yes. Placements');
+    expect(questions.items?.[2].a).toContain('20 to 40 hours');
+    const description = jobDescriptionHtml(page.blocks);
+    expect(description).toContain('existing vacancy');
+    expect(description).toContain('PRIDE training');
+    expect(description).not.toMatch(/\*\*|Q: |A: |Start Application/);
+    expect(jobPostingSchema({ job, blocks: page.blocks, pageTitle: page.title, url: '/careers/' + page.slug,
+      today: todayInOrg(), directApply: true })).toMatchObject({ description, title: youthWorker.advert.title, directApply: true });
+  });
+
+  it('escapes the copy, keeps disclosures visible and leaves incomplete questions intact', async () => {
+    const advert = {
+      ...posting.advert, vacancy: false, intro: 'Work **<here> & there**.',
+      duties: '• Help **<everyone>**\n- Listen\n– Support',
+      requirements: 'A & B\r\n\u00a0\r\nRead <this>.',
+      additional: 'Public notice\r\nQ: Is <this> safe?\r\nA: **Yes** & <no>.\r\nQ: Unanswered?\r\nKeep this visible.',
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([{ ...posting, advert }])));
+    const [page] = await jobPages();
+    expect(page.description).toBe('Work <here> & there.');
+    expect(jobOf(page.blocks)?.intro).toContain('There is no current vacancy.</p><p>Work <strong>&lt;here&gt; &amp; there</strong>.');
+    expect(JSON.parse(page.blocks[1].body)).toMatchObject({ body: '<ul><li>Help <strong>&lt;everyone&gt;</strong></li><li>Listen</li><li>Support</li></ul>' });
+    expect(JSON.parse(page.blocks[2].body)).toMatchObject({ body: '<ul><li>A &amp; B</li></ul><p>Read &lt;this&gt;.</p>' });
+    expect(JSON.parse(page.blocks[3].body)).toMatchObject({ body: '<ul><li>Public notice</li><li>Q: Unanswered?</li><li>Keep this visible.</li></ul>' });
+    expect(JSON.parse(page.blocks[4].body)).toMatchObject({ items: [{ q: 'Is <this> safe?', a: '<p><strong>Yes</strong> &amp; &lt;no&gt;.</p>' }] });
+    expect(jobDescriptionHtml(page.blocks)).toContain('Is &lt;this&gt; safe?');
+  });
+
+  it('pairs only adjacent questions and answers and keeps the following disclosure visible', async () => {
+    const advert = {
+      ...posting.advert, intro: 'Pay starts at $24** during training, **full-time** available. ***Note***',
+      duties: '* **Help**',
+      additional: 'Q: Parking?\n \nA: Separate note\nQ: Can I work **part-time**?\nA: Yes.\nPublic notice.',
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([{ ...posting, advert }])));
+    const [page] = await jobPages();
+    expect(page.description).toBe('Pay starts at $24** during training, full-time available. ***Note***');
+    expect(jobOf(page.blocks)?.intro).toContain('Pay starts at $24** during training, <strong>full-time</strong> available. ***Note***');
+    expect(JSON.parse(page.blocks[1].body)).toMatchObject({ body: '<ul><li><strong>Help</strong></li></ul>' });
+    expect(JSON.parse(page.blocks[3].body)).toMatchObject({ body: '<ul><li>Q: Parking?</li><li>A: Separate note</li><li>Public notice.</li></ul>' });
+    expect(JSON.parse(page.blocks[4].body)).toMatchObject({ items: [{ q: 'Can I work part-time?', a: '<p>Yes.</p>' }] });
+  });
+
+  it('does not publish a vacancy statement by itself as a job description', async () => {
+    const advert = { ...posting.advert, intro: '  ', duties: '', requirements: '' };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([{ ...posting, advert }])));
+    await expect(currentJobPage(posting.slug)).rejects.toThrow('Invalid posting');
+  });
+
   it('uses a server-only connection and shows each location while retaining the commute destination', async () => {
     const read = vi.fn<typeof fetch>().mockResolvedValue(response([posting]));
     vi.stubGlobal('fetch', read);

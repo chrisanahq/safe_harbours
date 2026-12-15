@@ -2,21 +2,68 @@
 // resurrect an older campaign with the same address.
 import { escapeUTF8 } from 'entities';
 import { EMPLOYMENT_TYPES, cleanDate } from './blocks';
+import type { FaqItem, FaqsData, TextBlockData } from './content';
 import { todayInOrg } from './dates';
 import { oneLine } from './form';
 import { fetchJobFeed } from './filedrop';
 import { isClosed, JOB_KIND, jobOf, type JobSection } from './job-pages';
-import { getPageStrict, listPublishedJobPages, type Page } from './landing-pages';
+import { getPageStrict, listPublishedJobPages, type Page, type PageBlock } from './landing-pages';
 import { isRecord } from './plain-object';
 import { isSlugSegment, isValidCampaignSlug } from './reserved-slugs';
 import { workerSetting } from './worker-env';
 
 export const usesJobFeed = () => workerSetting('FILEDROP_JOB_POSTINGS').toLowerCase() === 'on';
 
-// FileDrop sends plain text, including the multiline copy. Only markup made
-// here may reach a rich section or the structured job description.
-function lines(text: string): string[] {
-  return text.split(/\r?\n/).map((line) => escapeUTF8(line.trim())).filter(Boolean);
+// FileDrop sends plain text. Escape it before adding any rich text markup.
+// FAQ questions stay plain text for the same escaping as editor questions.
+// Only a pair of double asterisks tight against the phrase denotes bold.
+const emphasis = /(?<!\*)\*\*([^\s*](?:[^*\r\n]*[^\s*])?)\*\*(?!\*)/g;
+
+function lines(text: string, keepBlanks = false): string[] {
+  const copy = text.split(/\r?\n/).map((line) => line.trim());
+  return keepBlanks ? copy : copy.filter(Boolean);
+}
+
+function inline(text: string): string {
+  return escapeUTF8(text).replace(emphasis, '<strong>$1</strong>');
+}
+
+function paragraphs(text: string): string {
+  return lines(text).map((line) => `<p>${inline(line)}</p>`).join('');
+}
+
+function sections(duties: string, requirements: string, additional: string): PageBlock[] {
+  // A blank line separates the qualifications from explanatory notes.
+  const [qualifications, ...notes] = requirements.trim().split(/\r?\n[^\S\r\n]*\r?\n/);
+  // Only adjacent Q/A lines belong together. Never fold a following notice into an answer.
+  const extra = lines(additional, true);
+  const disclosures: string[] = [];
+  const items: FaqItem[] = [];
+  for (let i = 0; i < extra.length; i++) {
+    if (!extra[i]) continue;
+    const question = /^Q:\s+(.+)$/.exec(extra[i]);
+    const answer = /^A:\s+(.+)$/.exec(extra[i + 1] ?? '');
+    if (question && answer) {
+      items.push({ q: question[1].replace(emphasis, '$1'), a: paragraphs(answer[1]) });
+      i++;
+    } else {
+      // Keep disclosures and incomplete pairs visible outside the accordion.
+      disclosures.push(extra[i]);
+    }
+  }
+  const blocks: PageBlock[] = [];
+  for (const [heading, bullets, after] of [
+    ['What you’ll do', lines(duties), ''],
+    ['What you’ll need', lines(qualifications), paragraphs(notes.join('\n'))],
+    ['Additional information', disclosures, ''],
+  ] as const) {
+    if (!bullets.length) continue;
+    const list = bullets.map((s) => `<li>${inline(s.replace(/^[•–*-]\s+/, ''))}</li>`).join('');
+    const body = '<ul>' + list + '</ul>' + after;
+    blocks.push({ kind: 'textBlock', body: JSON.stringify({ heading, body } satisfies TextBlockData) });
+  }
+  if (items.length) blocks.push({ kind: 'faqs', body: JSON.stringify({ heading: 'Common questions', items } satisfies FaqsData) });
+  return blocks;
 }
 
 function posting(row: unknown): Page {
@@ -25,7 +72,7 @@ function posting(row: unknown): Page {
     || !(row.closes === null || (typeof row.closes === 'string' && cleanDate(row.closes)))
     || !isRecord(row.advert)) throw new Error('Invalid posting');
   const ad = row.advert;
-  if (typeof ad.title !== 'string' || !ad.title.trim() || typeof ad.intro !== 'string'
+  if (typeof ad.title !== 'string' || !ad.title.trim() || typeof ad.intro !== 'string' || !ad.intro.trim()
     || typeof ad.commute !== 'string' || !ad.commute.trim() || !Array.isArray(ad.locations)
     || !ad.locations.every((v) => typeof v === 'string' && v.trim()) || !ad.locations.includes(ad.commute)
     || typeof ad.employment !== 'string' || !EMPLOYMENT_TYPES.some(([v]) => v === ad.employment)
@@ -35,23 +82,18 @@ function posting(row: unknown): Page {
     || typeof ad.payTo !== 'number' || !Number.isSafeInteger(ad.payTo) || ad.payTo < ad.payFrom
     || (ad.payPer !== 'HOUR' && ad.payPer !== 'YEAR') || typeof ad.youthWork !== 'boolean'
     || typeof ad.vacancy !== 'boolean') throw new Error('Invalid job details');
+  const vacancy = ad.vacancy ? 'We’re hiring for an existing vacancy.' : 'This posting is for future opportunities. There is no current vacancy.';
   const job: JobSection = {
-    title: ad.title, intro: lines(ad.intro).map((line) => `<p>${line}</p>`).join(''),
+    title: ad.title, intro: paragraphs(vacancy + '\n' + ad.intro),
     city: ad.commute, locations: ad.locations as string[], employment: ad.employment,
-    hours: ad.hours, schedule: ad.schedule, general: !ad.youthWork, vacancy: ad.vacancy,
+    hours: ad.hours, schedule: ad.schedule, general: !ad.youthWork,
     payFrom: (ad.payFrom / 100).toFixed(2), payTo: (ad.payTo / 100).toFixed(2),
     payPer: ad.payPer, posted: row.posted, closes: row.closes ?? '',
   };
-  const sections = [
-    ['What you’ll do', ad.duties],
-    ['What you’ll need', ad.requirements],
-    ['Additional information', ad.additional],
-  ].filter(([, text]) => text.trim()).map(([heading, text]) => ({
-    kind: 'textBlock', body: JSON.stringify({ heading, body: '<ul>' + lines(text).map((s) => `<li>${s}</li>`).join('') + '</ul>' }),
-  }));
   return {
-    slug: row.slug, title: ad.title + ' | Safe Harbours', description: oneLine(ad.intro, 160),
-    noindex: false, inNav: false, blocks: [{ kind: JOB_KIND, body: JSON.stringify(job) }, ...sections],
+    slug: row.slug, title: ad.title + ' | Safe Harbours', description: oneLine(ad.intro.replace(emphasis, '$1'), 160),
+    noindex: false, inNav: false,
+    blocks: [{ kind: JOB_KIND, body: JSON.stringify(job) }, ...sections(ad.duties, ad.requirements, ad.additional)],
   };
 }
 
