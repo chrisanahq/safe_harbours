@@ -90,6 +90,11 @@
     const old = !at && doc.caretRangeFromPoint ? doc.caretRangeFromPoint(e.clientX, e.clientY) : null;
     const [node, offset] = at ? [at.offsetNode, at.offset] : old ? [old.startContainer, old.startOffset] : [];
     if (!node || !el.contains(node)) return null;
+    if (e.detail > 1 && node.data) { // the browser picks out no word in a link either
+      const [before] = /[\p{L}\p{N}'’]*$/u.exec(node.data.slice(0, offset));
+      const [after] = /^[\p{L}\p{N}'’]*/u.exec(node.data.slice(offset));
+      if (before || after) return [{ ...spotOf(el, node, offset - before.length), next: true }, { ...spotOf(el, node, offset + after.length), next: false }];
+    }
     const spot = spotOf(el, node, offset);
     return [spot, spot];
   }
@@ -168,6 +173,10 @@
     });
     for (const name of ['dragover', 'drop']) on(name, (e) => e.preventDefault()); // a dropped file would replace the page
 
+    // A new click starts afresh. On a link the browser would keep the words selected before.
+    on('mousedown', (e) => {
+      if (!typed(e) && e.button === 0 && e.detail === 1 && !e.shiftKey) doc.getSelection().removeAllRanges();
+    });
     on('click', (e) => {
       const el = typed(e);
       if (el) {

@@ -258,7 +258,7 @@ const live = all.some((a) => a.slug === slug && a.published);
       publish: { url: '/api/admin/articles/publish', body: () => ({ slug }) },
       onPublished: () => {
         if (!listed()) editor.show('Published. It isn’t on the Resources page, because “Place in the list” is blank.');
-        preview.contentWindow.location.reload();
+        editor.redraw();
       },
       // The preview shows the article as of the save that redrew it: put back what
       // was typed since.

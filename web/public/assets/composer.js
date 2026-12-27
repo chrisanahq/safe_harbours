@@ -55,7 +55,8 @@
       matchPage(again ? null : doc);
       if (again) return;
       if (newer) repaint();
-      const missing = [...unseen].some((box) => box.isConnected && box.value && !drawn.has(box));
+      // Typed since that save, in a text that wasn't on the page then: once more.
+      const missing = newer && [...unseen].some((box) => box.isConnected && box.value && !drawn.has(box));
       unseen.clear();
       if (missing) saveAndReload();
     },

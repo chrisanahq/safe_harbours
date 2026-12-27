@@ -213,7 +213,9 @@
       if (!src && !looking) return;
       looking = Boolean(src);
       // replace(): the browser's Back button leaves the editor, not the old version.
-      try { preview.contentWindow.location.replace(src || draftSrc); } catch { preview.src = src || draftSrc; }
+      let before = null;
+      try { before = preview.contentDocument; preview.contentWindow.location.replace(src || draftSrc); } catch { preview.src = src || draftSrc; }
+      whenThere(before);
       if (!src) document.dispatchEvent(new Event('sh-look-ended'));
     };
     let ready; // the page made ready last
@@ -254,6 +256,6 @@
     /** Is the page about to be redrawn from a save that is on its way or done? */
     const redrawDue = () => reloadDue || redrawing || awaited;
 
-    return { changed, flush, show, redrawDue };
+    return { changed, flush, show, redrawDue, redraw: reloadPreview };
   };
 })();

@@ -258,6 +258,20 @@ describe('editing on the page', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('redraws once for a text the page shows in its own words, such as a job’s hours', async () => {
+    const editor = openEditor([{ kind: 'jobApplication', body: JSON.stringify({ title: 'Worker', hours: '40' }) }]);
+    const page = '<div data-cms-block="0"><h1 data-cms-field="title">Worker</h1><p>40 hours a week</p></div>';
+    editor.draw(page);
+    const reload = vi.fn();
+    vi.spyOn(document.getElementById('preview') as HTMLIFrameElement, 'contentWindow', 'get').mockReturnValue({ location: { reload } } as unknown as Window);
+    for (const hours of ['3', '37', '37.5']) editor.change(editor.card(0).querySelector('[data-field="hours"]'), (el) => { el.value = hours; });
+    await vi.advanceTimersByTimeAsync(1000);
+    editor.draw(page.replace('40', '37.5'));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(document.getElementById('save')?.textContent).toBe('Saved');
+  });
+
   it('starts in the new section’s own box, formatted or not', async () => {
     const editor = openEditor(stored);
     for (const [kind, box] of [['heading', '.field'], ['text', '.rt-editor'], ['imageBlock', '.field']] as const) {

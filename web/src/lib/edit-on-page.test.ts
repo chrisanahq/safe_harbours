@@ -158,6 +158,21 @@ describe('typing on the page', () => {
     expect(cursorIn()).toBe('Second words here.');
   });
 
+  it('goes by the click on a link, not by words selected before', () => {
+    get(document, '.rt-editor').innerHTML = '<p>Help with rent.</p><p>Read our guide first.</p>';
+    const doc = draw('<h2></h2><div class="text"><p>Help with rent.</p><p>Read <a href="/x">our guide</a> first.</p></div><summary></summary>');
+    const rent = get(doc, '.text p').firstChild as Node, link = get(doc, '.text a').firstChild as Node;
+    const press = (detail: number) => link.parentElement?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, detail }));
+    doc.getSelection()?.setBaseAndExtent(rent, 10, rent, 14); // “rent”, from a double click or a drag
+    press(1);
+    clickAt(doc, link, 6);
+    expect(document.activeElement).toBe(get(document, '.rt-editor'));
+    expect(cursorIn()).toBe('Read our gu|ide first.');
+    press(2);
+    clickAt(doc, link, 6, 2);
+    expect(cursorIn()).toBe('guide');
+  });
+
   it('leaves words selected by dragging alone, so they can be copied', () => {
     const doc = draw();
     const p = get(doc, '.text p');
