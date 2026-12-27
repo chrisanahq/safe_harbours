@@ -6,7 +6,7 @@ export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import OldVersions from '../../../components/OldVersions.astro';
-import { draftStamp } from '../../../lib/history';
+import { currentStamp } from '../../../lib/history';
 import { isAuthed } from '../../../lib/admin';
 import { listAdminArticlesStrict, hasUnpublishedChanges, getArticleForEditing, type AdminArticle, type Article } from '../../../lib/articles';
 import { notLoaded } from '../../../lib/admin-load-error';
@@ -22,9 +22,9 @@ const slug = Astro.params.slug ?? '';
 // back with the article: an empty list after a failed read would clear it.
 let article: Article | null;
 let all: AdminArticle[];
-let base: string; // when the draft was last saved: a save is refused if that has changed
+let base: string; // what this editor is looking at: a save is refused if that has changed (lib/history.ts)
 try {
-  base = await draftStamp('article', slug);
+  base = await currentStamp('article', slug);
   [article, all] = await Promise.all([getArticleForEditing(slug), listAdminArticlesStrict()]);
 } catch (err) {
   console.error('admin/articles: load failed', err);
@@ -59,7 +59,7 @@ const live = all.some((a) => a.slug === slug && a.published);
           ? 'You have unpublished changes. Click “Publish changes” to put them on the live site.'
           : 'This article is up to date with the live site.'}
       </p>
-      <OldVersions kind="article" item={slug} noun="article" />
+      <OldVersions kind="article" item={slug} noun="article" live={live} />
 
       <form id="form" autocomplete="off">
         <section class="group">

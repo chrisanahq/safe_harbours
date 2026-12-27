@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { isAuthed } from '../../../lib/admin';
 import { getBlocksStrict, replaceBlocks } from '../../../lib/content';
-import { CHANGED_ELSEWHERE, changedSince } from '../../../lib/history';
+import { changedElsewhere, currentStamp, newStamp } from '../../../lib/history';
 import { cleanBlocks, storedValues } from '../../../lib/blocks';
 import { isEditableArea } from '../../../lib/pages';
 import { json } from '../../../lib/json-response';
@@ -14,7 +14,7 @@ export const prerender = false;
 export const POST: APIRoute = async ({ request }) => {
   if (!(await isAuthed(request))) return json({ ok: false, error: 'Unauthorized' }, 401);
 
-  let payload: { page?: string; slot?: string; blocks?: unknown; base?: unknown };
+  let payload: { page?: string; slot?: string; blocks?: unknown; base?: unknown; mine?: unknown; saveId?: unknown };
   try {
     payload = (await request.json());
   } catch {
@@ -33,14 +33,18 @@ export const POST: APIRoute = async ({ request }) => {
   let notes: string[];
   let base: string;
   try {
-    if (await changedSince('page', page, payload.base)) return json({ ok: false, error: CHANGED_ELSEWHERE }, 409);
+    const changed = await changedElsewhere('page', page, payload);
+    if (changed) return json({ ok: false, error: changed }, 409);
     // What the page already stores, so untouched fields are kept exactly and
     // only changed ones are cleaned. If this read fails the save is refused:
     // cleaning against "nothing stored" would strip layout the editor never showed.
     const [draft, published] = await Promise.all([getBlocksStrict(page, slot, 'draft'), getBlocksStrict(page, slot, 'published')]);
     const cleaned = cleanBlocks(blocks, storedValues([...draft, ...published]));
     if (!cleaned.ok) return json({ ok: false, error: cleaned.error }, 400);
-    base = await replaceBlocks(page, slot, cleaned.blocks);
+    base = newStamp(payload.saveId);
+    await replaceBlocks(page, slot, cleaned.blocks, base);
+    // With every section removed there is no draft row to hold the stamp.
+    if (!cleaned.blocks.length) base = await currentStamp('page', page);
     notes = cleaned.notes;
   } catch (err) {
     console.error('admin/blocks: save failed', err);

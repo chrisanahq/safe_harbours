@@ -7,7 +7,7 @@ import { getBlocksStrict, kindAndBody, replaceStatements } from './content';
 import { requireDb } from './db';
 import { getPageStrict, invalidatePageCache, pageStatement, type Page, type PageBlock } from './landing-pages';
 import { findPage } from './pages';
-import { emptyOldTrashStatement, getVersion, keepStatements, removeStatement, type ItemKind } from './versions';
+import { emptyOldTrash, fileVersions, getVersion, keepFirstStatement, keepStatements, removeStatement, storedAt, TABLE, type ItemKind } from './versions';
 
 export type Outcome = { ok: true; item?: string } | { ok: false; error: string };
 const no = (error: string): Outcome => ({ ok: false, error });
@@ -56,55 +56,82 @@ function draftStatements(kind: ItemKind, item: string, body: unknown): D1Prepare
   return [articleStatement('draft', { ...articleFrom(body), slug: item })];
 }
 
-const TABLE = {
-  page: { from: 'content_blocks', where: "page = ? AND slot = 'main'" },
-  campaign: { from: 'pages', where: 'slug = ?' },
-  article: { from: 'articles', where: 'slug = ?' },
-} as const;
+// ---------------------------------------------------------------------------
+// Two people on one page
+// ---------------------------------------------------------------------------
 
 /**
- * When the draft was last saved, or '' when there is none. An editor sends back
- * the one it opened with, or got from its last save, so a save can be refused
- * when someone else has changed the page since.
+ * What an editor is looking at: when the draft was last saved, or, with no draft,
+ * when the page was last published; '' when it is gone. An editor sends back the
+ * stamp it opened with or got from its last save, so a change made elsewhere in
+ * between is noticed: a save, a publish, a draft thrown away, a delete.
  */
-export async function draftStamp(kind: ItemKind, item: string): Promise<string> {
-  const { from, where } = TABLE[kind];
-  const r = await requireDb().prepare(`SELECT MAX(updated_at) AS at FROM ${from} WHERE ${where} AND state = 'draft'`).bind(item).first<{ at: string | null }>();
-  return r?.at ?? '';
+export async function currentStamp(kind: ItemKind, item: string): Promise<string> {
+  return (await storedAt(kind, item, 'draft')) || storedAt(kind, item, 'published');
 }
 
-export const CHANGED_ELSEWHERE = 'Someone else, or another tab, changed this since you opened it, so your last changes are not saved. Copy anything you want to keep, then reload the page to see the latest.';
+/** A save's own mark, made up by the editor's script, so it can tell its own saves from someone else's. */
+const SAVE_ID = /^[0-9a-f-]{36}$/;
 
-/** True when a save based on `base` would overwrite a change its editor has not seen. */
-export async function changedSince(kind: ItemKind, item: string, base: unknown): Promise<boolean> {
-  if (typeof base !== 'string') return false; // an editor opened before this check existed
-  const now = await draftStamp(kind, item);
-  return now !== '' && now !== base;
+/** The stamp to store a save under: its time, and the mark its editor gave it. */
+export const newStamp = (saveId: unknown): string => new Date().toISOString() + (typeof saveId === 'string' && SAVE_ID.test(saveId) ? ` ${saveId}` : '');
+
+export const CHANGED_ELSEWHERE = 'Someone else, or another tab, changed this since you opened it, so your last changes are not saved. Copy anything you want to keep, then reload to see the latest.';
+export const DELETED_ELSEWHERE = 'This was deleted since you opened it, so your last changes are not saved. Copy anything you want to keep. You can bring it back from “Recently deleted” on the list.';
+
+/**
+ * Why a change based on `base` may not be made, or null when it may: the page is
+ * not as its editor last saw it. `mine` are the marks of that editor's saves whose
+ * answer never came (a dropped connection, a closing tab); one of those being the
+ * latest is not someone else.
+ */
+export async function changedElsewhere(kind: ItemKind, item: string, { base, mine }: { base?: unknown; mine?: unknown }): Promise<string | null> {
+  if (typeof base !== 'string') return null; // an editor opened before this check existed
+  const now = await currentStamp(kind, item);
+  if (now === base) return null;
+  if (now === '') return DELETED_ELSEWHERE;
+  const mark = now.split(' ')[1] as string | undefined;
+  return mark && Array.isArray(mine) && mine.includes(mark) ? null : CHANGED_ELSEWHERE;
 }
+
+// ---------------------------------------------------------------------------
+// Old versions and the trash
+// ---------------------------------------------------------------------------
 
 /** The copy of the draft to keep before it is replaced: none when there is no draft, or it is what is live. */
 const keepDraft = (kind: ItemKind, item: string, { draft, live }: Item, by: string) =>
   draft && !same(draft, live) ? keepStatements({ kind, item, reason: 'draft', ...draft, by }) : [];
 
+/** What the editor's script knows of the page when it asks (changedElsewhere). */
+export interface Seen { base?: unknown; mine?: unknown }
+
 /** Put an old version back as the draft. */
-export async function restoreVersion(id: number, by: string): Promise<Outcome> {
+export async function restoreVersion(id: number, by: string, seen: Seen = {}): Promise<Outcome> {
   const v = await getVersion(id);
   if (!v || v.reason === 'deleted') return no('That version is no longer kept. Close the list and open it again.');
+  const changed = await changedElsewhere(v.kind, v.item, seen);
+  if (changed) return no(changed);
   const now = await readItem(v.kind, v.item);
   const current = now.draft ?? now.live;
-  if (!current) return no('This page was deleted. Bring it back from “Recently deleted” first.');
+  if (!current) return no(DELETED_ELSEWHERE);
   let { body } = v;
   if (v.kind === 'article') {
     // Where an article stands on the Resources page is not part of its text.
     const { indexOrder, featured } = current.body as Article;
     body = { ...(body as Article), indexOrder, featured };
+  } else if (v.kind === 'campaign') {
+    // Nor is whether search engines may list a page part of its content.
+    const { noindex, inNav } = current.body as Page;
+    body = { ...(body as Page), noindex, inNav };
   }
   await requireDb().batch([...keepDraft(v.kind, v.item, now, by), ...draftStatements(v.kind, v.item, body)]);
   return { ok: true, item: v.item };
 }
 
 /** Throw the draft away, so the editor goes back to what is live. */
-export async function discardDraft(kind: ItemKind, item: string, by: string): Promise<Outcome> {
+export async function discardDraft(kind: ItemKind, item: string, by: string, seen: Seen = {}): Promise<Outcome> {
+  const changed = await changedElsewhere(kind, item, seen);
+  if (changed) return no(changed);
   const now = await readItem(kind, item);
   if (!now.live) return no('This was never published, so there is no live version to go back to.');
   const { from, where } = TABLE[kind];
@@ -112,16 +139,20 @@ export async function discardDraft(kind: ItemKind, item: string, by: string): Pr
   return { ok: true, item };
 }
 
-/** Take a campaign page or an article off the site and into the trash. */
+/** Take a campaign page or an article off the site and into the trash, with its old versions. */
 export async function deleteItem(kind: 'campaign' | 'article', item: string, by: string): Promise<void> {
   const { draft, live } = await readItem(kind, item);
   const { from, where } = TABLE[kind];
   const d = requireDb();
   const last = draft ?? live;
+  const at = new Date().toISOString();
   await d.batch([
-    ...(last ? keepStatements({ kind, item, reason: 'deleted', title: last.title, body: { draft: draft?.body ?? null, live: live?.body ?? null }, by }) : []),
+    // What visitors were reading is kept as a version of its own, so bringing the
+    // draft back never loses it (a publish keeps one, but not before that existed).
+    ...(live ? [keepFirstStatement({ kind, item, reason: 'published', ...live, by: '', at: await storedAt(kind, item, 'published') })] : []),
+    ...(last ? [fileVersions(kind, item, at, 'trash'), ...keepStatements({ kind, item, reason: 'deleted', title: last.title, body: last.body, by, at })] : []),
     d.prepare(`DELETE FROM ${from} WHERE ${where}`).bind(item),
-    emptyOldTrashStatement(),
+    ...emptyOldTrash(),
   ]);
   if (kind === 'campaign') invalidatePageCache(item);
 }
@@ -132,7 +163,8 @@ export async function bringBack(id: number): Promise<Outcome> {
   if (v?.reason !== 'deleted') return no('That is no longer in the trash. Reload the page to see what is.');
   const now = await readItem(v.kind, v.item);
   if (now.draft ?? now.live) return no('Its web address is in use by a newer page. Delete that one first, or copy the text you need.');
-  const { draft, live } = v.body as { draft: unknown; live: unknown };
-  await requireDb().batch([...draftStatements(v.kind, v.item, draft ?? live), removeStatement(id)]);
+  // Another article may have been given the Featured place since.
+  const body = v.kind === 'article' ? { ...(v.body as Article), featured: false } : v.body;
+  await requireDb().batch([...draftStatements(v.kind, v.item, body), fileVersions(v.kind, v.item, v.at, 'item'), removeStatement(id)]);
   return { ok: true, item: v.item };
 }

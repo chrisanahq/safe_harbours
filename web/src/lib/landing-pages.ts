@@ -6,7 +6,7 @@
 // the `…Strict` reads, the writes and the delete report a failure.
 import { db, requireDb } from './db';
 import { JOB_KIND } from './job-pages';
-import { keepFirstStatement, keepStatements, publishKeeping } from './versions';
+import { keepFirstStatement, keepStatements, publishKeeping, storedAt } from './versions';
 
 export type State = 'draft' | 'published';
 
@@ -210,11 +210,9 @@ export function pageStatement(state: State, p: Page, now = new Date().toISOStrin
     .bind(p.slug, state, p.title, p.description, JSON.stringify(p.blocks), p.noindex ? 1 : 0, p.inNav ? 1 : 0, now);
 }
 
-/** Save the editing draft for a page (creates it if new). Returns when it was saved. */
-export async function savePageDraft(p: Page): Promise<string> {
-  const now = new Date().toISOString();
+/** Save the editing draft for a page (creates it if new), under a stamp from lib/history.ts newStamp. */
+export async function savePageDraft(p: Page, now?: string): Promise<void> {
   await pageStatement('draft', p, now).run();
-  return now;
 }
 
 /** Promote the draft to published, keeping a copy (lib/versions.ts). Caller flushes the edge cache. */
@@ -225,7 +223,7 @@ export async function publishPage(slug: string, by: string): Promise<boolean> {
   const copy = { kind: 'campaign', item: slug, reason: 'published' } as const;
   await publishKeeping(
     [
-      ...(live ? [keepFirstStatement({ ...copy, title: live.title, body: live, by: '' })] : []),
+      ...(live ? [keepFirstStatement({ ...copy, title: live.title, body: live, by: '', at: await storedAt('campaign', slug, 'published') })] : []),
       ...keepStatements({ ...copy, title: draft.title, body: draft, by }),
     ],
     [pageStatement('published', draft)],

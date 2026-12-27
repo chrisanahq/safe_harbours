@@ -6,7 +6,7 @@ import { testDb } from '../../test/d1';
 import { POST as saveBlocks } from '../pages/api/admin/blocks';
 import { getArticleStrict, publishArticle, saveArticleDraft, type Article } from './articles';
 import { getBlocksStrict, kindAndBody, publish, replaceBlocks } from './content';
-import { bringBack, changedSince, deleteItem, discardDraft, draftStamp, restoreVersion } from './history';
+import { bringBack, changedElsewhere, CHANGED_ELSEWHERE, currentStamp, DELETED_ELSEWHERE, deleteItem, discardDraft, restoreVersion } from './history';
 import { getPageStrict, publishPage, savePageDraft, type Page } from './landing-pages';
 import { getVersion, listTrash, listVersions } from './versions';
 
@@ -48,7 +48,8 @@ describe('keeping versions', () => {
     db.sqlite.exec('DELETE FROM versions');
     await publishStory('New');
     const versions = await kept('page', 'our-story');
-    expect(versions.map((v) => v.by)).toEqual([BY, '']);
+    // With the day it really went live, not the day of this publish.
+    expect(versions.map((v) => [v.by, v.at])).toEqual([[BY, '2026-12-27T15:00:04.000Z'], ['', '2026-12-27T15:00:02.000Z']]);
     expect((await getVersion(versions[1].id))?.body).toEqual(text('Old site'));
   });
 
@@ -96,6 +97,16 @@ describe('putting a version back', () => {
     expect(await getArticleStrict('a', 'draft')).toEqual(article({ indexOrder: 9, featured: false }));
   });
 
+  it('leaves "hide from search engines" as it is now', async () => {
+    await savePageDraft(campaign({ noindex: true }));
+    await publishPage('spring', BY);
+    await savePageDraft(campaign({ title: 'Two', noindex: false }));
+    await publishPage('spring', BY);
+    const [, first] = await kept('campaign', 'spring');
+    await restoreVersion(first.id, BY);
+    expect(await getPageStrict('spring', 'draft')).toEqual(campaign({ noindex: false }));
+  });
+
   it('refuses a version that is gone', async () => {
     expect(await restoreVersion(999, BY)).toMatchObject({ ok: false });
   });
@@ -134,6 +145,40 @@ describe('the trash', () => {
     expect(await kept('campaign', 'spring')).toHaveLength(1);
   });
 
+  it('never loses what visitors were reading, even if it was published before versions were kept', async () => {
+    await saveArticleDraft(article({ body: '<p>Live since October</p>' }));
+    await publishArticle('a', BY);
+    db.sqlite.exec('DELETE FROM versions');
+    await saveArticleDraft(article({ body: '<p>Half a sentence</p>' }));
+    await deleteItem('article', 'a', BY);
+    const [item] = await listTrash('article');
+    await bringBack(item.id);
+    expect((await getArticleStrict('a', 'draft'))?.body).toBe('<p>Half a sentence</p>');
+    const [was] = await kept('article', 'a');
+    expect((await getVersion(was.id))?.body).toMatchObject({ body: '<p>Live since October</p>' });
+  });
+
+  it('keeps a deleted page’s old versions apart from a new page at its address, and gives them back', async () => {
+    await savePageDraft(campaign({ title: 'Spring 2025' }));
+    await publishPage('spring', BY);
+    await deleteItem('campaign', 'spring', BY);
+    await savePageDraft(campaign({ title: 'Spring 2026' }));
+    expect(await kept('campaign', 'spring')).toEqual([]);
+    tick();
+    await deleteItem('campaign', 'spring', BY);
+    const old = (await listTrash('campaign')).find((v) => v.title === 'Spring 2025');
+    await bringBack(old?.id ?? 0);
+    expect((await kept('campaign', 'spring')).map((v) => v.title)).toEqual(['Spring 2025']);
+  });
+
+  it('does not take the Featured place back from another article', async () => {
+    await saveArticleDraft(article({ featured: true }));
+    await deleteItem('article', 'a', BY);
+    const [item] = await listTrash('article');
+    await bringBack(item.id);
+    expect((await getArticleStrict('a', 'draft'))?.featured).toBe(false);
+  });
+
   it('does not replace a newer page at the same address', async () => {
     await saveArticleDraft(article());
     await deleteItem('article', 'a', BY);
@@ -145,12 +190,13 @@ describe('the trash', () => {
 
   it('empties itself after 30 days', async () => {
     await saveArticleDraft(article());
+    await publishArticle('a', BY);
     await deleteItem('article', 'a', BY);
     vi.advanceTimersByTime(31 * 24 * 60 * 60_000);
     expect(await listTrash('article')).toEqual([]);
     await saveArticleDraft(article({ slug: 'z' }));
     await deleteItem('article', 'z', BY);
-    expect(db.sqlite.prepare("SELECT item FROM versions WHERE reason = 'deleted'").all()).toEqual([{ item: 'z' }]);
+    expect(db.sqlite.prepare('SELECT item FROM versions').all()).toEqual([{ item: 'z' }]); // nothing of the first is left
   });
 
   it('deletes nothing it could not keep', async () => {
@@ -162,31 +208,57 @@ describe('the trash', () => {
 });
 
 describe('a page someone else has changed', () => {
-  it('is noticed from when the draft was last saved', async () => {
-    const mine = await draftPage('One');
-    expect(await draftStamp('page', 'our-story')).toBe(mine);
-    expect(await changedSince('page', 'our-story', mine)).toBe(false);
+  const story_ = ['page', 'our-story'] as const;
+  const check = (base: unknown, mine?: string[]) => changedElsewhere(...story_, { base, mine });
+
+  it('is noticed after a save, a publish, a discarded draft and a delete elsewhere', async () => {
+    await publishStory('v1');
+    await discardDraft('page', 'our-story', BY);
+    const opened = await currentStamp(...story_);
+    expect(await check(opened)).toBeNull();
     await draftPage('Theirs');
-    expect(await changedSince('page', 'our-story', mine)).toBe(true);
-    expect(await changedSince('page', 'our-story', '')).toBe(true);
-    expect(await changedSince('page', 'our-story', undefined)).toBe(false);
-    expect(await changedSince('page', 'contact-us', '')).toBe(false);
+    expect(await check(opened)).toBe(CHANGED_ELSEWHERE);
+    tick();
+    await publish('our-story', 'main', 'Our Story', BY);
+    await draftPage('Another idea');
+    await discardDraft('page', 'our-story', BY);
+    expect(await story('draft')).toEqual([]);
+    expect(await check(opened)).toBe(CHANGED_ELSEWHERE);
+    expect(await check(undefined)).toBeNull();
+    await savePageDraft(campaign());
+    const spring = await currentStamp('campaign', 'spring');
+    await deleteItem('campaign', 'spring', BY);
+    expect(await changedElsewhere('campaign', 'spring', { base: spring })).toBe(DELETED_ELSEWHERE);
   });
 
-  it('is not overwritten by a save, and a save says what to send next time', async () => {
+  it('also guards putting a version back and throwing a draft away', async () => {
+    await publishStory('v1');
+    const base = await currentStamp(...story_);
+    await draftPage('An hour of their work');
+    const [v] = await kept(...story_);
+    expect(await restoreVersion(v.id, BY, { base })).toEqual({ ok: false, error: CHANGED_ELSEWHERE });
+    expect(await discardDraft('page', 'our-story', BY, { base })).toEqual({ ok: false, error: CHANGED_ELSEWHERE });
+    expect(await story('draft')).toEqual(['An hour of their work']);
+  });
+
+  it('is not overwritten by a save, while an editor’s own unanswered save is let through', async () => {
     env.ADMIN_TOKEN = 'pw';
-    const save = async (t: string, base: string) => {
+    const save = async (blocks: ReturnType<typeof text>, about: { base: string; saveId?: string; mine?: string[] }) => {
       tick();
-      const request = new Request('https://x.example/api/admin/blocks', { method: 'POST', headers: { cookie: 'sh_admin=pw' }, body: JSON.stringify({ page: 'our-story', slot: 'main', blocks: text(t), base }) });
+      const request = new Request('https://x.example/api/admin/blocks', { method: 'POST', headers: { cookie: 'sh_admin=pw' }, body: JSON.stringify({ page: 'our-story', slot: 'main', blocks, ...about }) });
       const res = await saveBlocks({ request } as Parameters<typeof saveBlocks>[0]);
-      return { status: res.status, body: await res.json<{ base: string; error: string }>() };
+      return { status: res.status, ...(await res.json<{ base: string; error: string }>()) };
     };
-    const first = await save('Mine', '');
+    const id = crypto.randomUUID();
+    const first = await save(text('Mine'), { base: '', saveId: id });
     expect(first.status).toBe(200);
-    expect((await save('Mine again', first.body.base)).status).toBe(200);
-    const late = await save('Late', first.body.base);
-    expect(late.status).toBe(409);
-    expect(late.body.error).toContain('changed this since you opened it');
+    // Its answer was lost, so the next one still says the old base, and names it.
+    const again = await save(text('Mine again'), { base: '', saveId: crypto.randomUUID(), mine: [id] });
+    expect(again.status).toBe(200);
+    expect(await save(text('Late'), { base: first.base })).toMatchObject({ status: 409, error: CHANGED_ELSEWHERE });
     expect(await story('draft')).toEqual(['Mine again']);
+    // Every section removed: no draft row is left, and the next save still goes through.
+    const empty = await save([], { base: again.base });
+    expect((await save(text('Back'), { base: empty.base })).status).toBe(200);
   });
 });

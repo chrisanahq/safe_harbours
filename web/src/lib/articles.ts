@@ -5,7 +5,7 @@
 // 500; the `…Strict` reads, the writes and the delete report a failure.
 import { isoDate } from './dates';
 import { db, requireDb } from './db';
-import { keepFirstStatement, keepStatements, publishKeeping } from './versions';
+import { keepFirstStatement, keepStatements, publishKeeping, storedAt } from './versions';
 
 export type State = 'draft' | 'published';
 
@@ -194,11 +194,9 @@ export function articleStatement(state: State, a: Article, now = new Date().toIS
     );
 }
 
-/** Save the editing draft for an article (creates it if new). Returns when it was saved. */
-export async function saveArticleDraft(a: Article): Promise<string> {
-  const now = new Date().toISOString();
+/** Save the editing draft for an article (creates it if new), under a stamp from lib/history.ts newStamp. */
+export async function saveArticleDraft(a: Article, now?: string): Promise<void> {
   await articleStatement('draft', a, now).run();
-  return now;
 }
 
 /** An article as it is kept: its day as text, as the table stores it. */
@@ -215,7 +213,7 @@ export async function publishArticle(slug: string, by: string): Promise<boolean>
   const copy = { kind: 'article', item: slug, reason: 'published' } as const;
   await publishKeeping(
     [
-      ...(live ? [keepFirstStatement({ ...copy, title: live.title, body: articleCopy(live), by: '' })] : []),
+      ...(live ? [keepFirstStatement({ ...copy, title: live.title, body: articleCopy(live), by: '', at: await storedAt('article', slug, 'published') })] : []),
       ...keepStatements({ ...copy, title: draft.title, body: articleCopy(draft), by }),
     ],
     [

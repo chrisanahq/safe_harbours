@@ -19,7 +19,7 @@ const day = (at: string) => new Date(at).toLocaleDateString('en-CA', { timeZone:
       {items.map((v) => (
         <li>
           <span><strong>{v.title || v.item}</strong> <span class="muted">Deleted {day(v.at)}{v.by && ` by ${v.by}`}</span></span>
-          <button type="button" class="btn btn--ghost" data-bring-back={v.id}>Bring back</button>
+          <button type="button" class="btn btn--ghost" data-bring-back={v.id} aria-label={`Bring back ${v.title || v.item}`}>Bring back</button>
         </li>
       ))}
     </ul>
@@ -44,15 +44,10 @@ const day = (at: string) => new Date(at).toLocaleDateString('en-CA', { timeZone:
     const box = e.currentTarget;
     const error = box.querySelector('.trash__error');
     btn.disabled = true;
-    let why = 'Couldn’t reach the server. Check your connection and that you are still signed in.';
-    try {
-      const res = await fetch('/api/admin/versions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'bring-back', id: Number(btn.dataset.bringBack) }), redirect: 'manual' });
-      const data = await res.json();
-      if (data.ok) { location.href = box.dataset.editor + data.item; return; }
-      why = data.error || why;
-    } catch {}
+    const r = await window.shRequest('/api/admin/versions', { json: { action: 'bring-back', id: Number(btn.dataset.bringBack) } });
+    if (r.ok) { location.href = box.dataset.editor + r.data.item; return; }
     btn.disabled = false;
-    error.textContent = why;
+    error.textContent = r.error;
     error.hidden = false;
   });
 </script>

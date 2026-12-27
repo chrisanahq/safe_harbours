@@ -87,13 +87,18 @@ if it predates the check.
 
 - **Kept:** every publish (the last 50 of each page or article), every draft that
   is replaced or thrown away (the last 10), and everything deleted (30 days).
-  The first publish also keeps what was live before.
+  The first publish also keeps what was live before. A deleted item's old versions
+  go to the trash with it, and come back or are emptied with it, so a new page at
+  the same address starts with none.
 - **Putting back** only ever writes the draft. An article keeps its present place
-  on the Resources page.
+  on the Resources page, and a campaign page its "hide from search engines".
 - **Publishing never depends on it:** without the `versions` table a publish goes
   through and logs an error. Deleting does depend on it, and refuses.
-- **Two people on one page:** a save sends `base`, when the draft it was opened with
-  was last saved. If the draft has been saved since, the save is refused (409).
+- **Two people on one page:** a save sends `base`, the stamp of what its editor last
+  saw (`currentStamp`). If the page has been saved, published, thrown away or
+  deleted elsewhere since, the save is refused (409). Each save also carries a mark
+  of its own, stored after the time in a draft's `updated_at`, so an editor whose
+  answer got lost is not told that someone else was there.
 
 Write endpoints follow one pattern: validate input → `try/catch` the D1/R2 write →
 `console.error` + a friendly error JSON. A write never throws uncaught.

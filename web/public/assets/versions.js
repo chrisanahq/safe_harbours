@@ -1,6 +1,7 @@
 /* The "Old versions" panel in the three admin editors (components/OldVersions.astro).
    Uses /assets/editor-save.js for saving first (shSaveNow), for holding saves while
-   the draft is replaced (shStopSaving), and for the preview frame (shLook). */
+   the draft is replaced (shStopSaving), for what this editor has seen (shSeen) and
+   for the preview frame (shLook), and /assets/admin-request.js for the server. */
 (function () {
   const dialog = document.getElementById('versions');
   if (!dialog) return;
@@ -9,27 +10,29 @@
   const error = dialog.querySelector('.versions__error');
   const confirmBox = dialog.querySelector('.versions__confirm');
   const discard = dialog.querySelector('[data-discard]');
+  const status = dialog.querySelector('.versions__status');
   const API = '/api/admin/versions';
-  const SIGNED_OUT = 'You’ve been signed out. Sign in again in another tab, then try again.';
 
   const el = (tag, props, ...children) => { const n = Object.assign(document.createElement(tag), props); n.append(...children); return n; };
   const when = (at) => new Date(at).toLocaleString('en-CA', { timeZone: 'America/Toronto', dateStyle: 'medium', timeStyle: 'short' });
   const fail = (msg) => { error.textContent = msg; error.hidden = false; };
 
-  async function call(url, init) {
-    try {
-      const res = await fetch(url, { redirect: 'manual', ...init });
-      if (res.type === 'opaqueredirect' || res.status === 401) return { ok: false, error: SIGNED_OUT };
-      return await res.json();
-    } catch { return { ok: false, error: 'Couldn’t reach the server. Check your connection and try again.' }; }
+  // While the draft is being replaced nothing here can be pressed or closed: saving
+  // is off, and closing would not stop it.
+  let busy = false;
+  function setBusy(on) {
+    busy = on;
+    for (const b of dialog.querySelectorAll('button')) b.disabled = on;
+    const yes = confirmBox.querySelector('[data-yes]');
+    if (on) yes.textContent = 'One moment…';
   }
+  dialog.addEventListener('cancel', (e) => { if (busy) e.preventDefault(); });
 
   function ask(question, yes, act) {
     confirmBox.querySelector('p').textContent = question;
     const btn = confirmBox.querySelector('[data-yes]');
     btn.textContent = yes;
-    btn.disabled = false;
-    btn.onclick = () => { btn.disabled = true; void act(); };
+    btn.onclick = () => void act();
     confirmBox.hidden = false;
     btn.focus();
   }
@@ -38,13 +41,14 @@
   // copies; hold further saves; then open the editor afresh on the new draft.
   async function replaceDraft(body) {
     error.hidden = true;
-    if (!(await window.shSaveNow())) { confirmBox.hidden = true; fail('Your latest changes couldn’t be saved first, so nothing was replaced.'); return; }
+    setBusy(true);
+    const stop = (msg) => { setBusy(false); confirmBox.hidden = true; fail(msg); };
+    if (!(await window.shSaveNow())) { stop('Your latest changes couldn’t be saved first, so nothing was replaced. Close this to see why.'); return; }
     const resume = await window.shStopSaving();
-    const r = await call(API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await window.shRequest(API, { json: { ...body, ...window.shSeen() } });
     if (r.ok) { window.location.reload(); return; }
     resume();
-    confirmBox.hidden = true;
-    fail(r.error || 'That didn’t work, and nothing was changed.');
+    stop(r.offline ? 'No answer came back, so it may or may not have been replaced. Reload the page to see.' : r.error);
   }
   const putBack = (v) => { if (!dialog.open) dialog.showModal(); ask(`Put the version from ${when(v.at)} in your draft? What is in your draft now is kept in this list.`, 'Put it back', () => replaceDraft({ action: 'restore', id: v.id })); };
 
@@ -64,14 +68,15 @@
     document.querySelector('.preview__bar').after(bar);
     window.shLook(`/admin/versions/${v.id}`);
     bar.scrollIntoView({ block: 'nearest' });
+    back.focus();
   }
 
   function row(v, isLive) {
     const who = v.by ? ` by ${v.by}` : '';
     const what = v.reason === 'draft' ? `Unpublished draft, replaced${who}` : `Published${who}`;
-    const lookBtn = el('button', { type: 'button', className: 'btn btn--ghost', textContent: 'Look' });
+    const lookBtn = el('button', { type: 'button', className: 'btn btn--ghost', textContent: 'Look', ariaLabel: `Look at the version from ${when(v.at)}` });
     lookBtn.addEventListener('click', () => look(v));
-    const putBtn = el('button', { type: 'button', className: 'btn btn--ghost', textContent: 'Put it back' });
+    const putBtn = el('button', { type: 'button', className: 'btn btn--ghost', textContent: 'Put it back', ariaLabel: `Put back the version from ${when(v.at)}` });
     putBtn.addEventListener('click', () => putBack(v));
     return el('li', {}, el('span', { className: 'versions__what' }, el('strong', { textContent: when(v.at) + (isLive ? ' (live now)' : '') }), el('span', { className: 'muted', textContent: what })), el('span', { className: 'versions__do' }, lookBtn, putBtn));
   }
@@ -80,17 +85,20 @@
     error.hidden = true;
     confirmBox.hidden = true;
     discard.hidden = true;
-    list.replaceChildren(el('li', { textContent: 'Loading…' }));
-    dialog.showModal();
-    const r = await call(`${API}?${new URLSearchParams({ kind, item })}`);
     list.replaceChildren();
-    if (!r.ok) { fail(r.error || 'Couldn’t load the old versions.'); return; }
+    status.textContent = 'Loading…';
+    dialog.showModal();
+    const r = await window.shRequest(`${API}?${new URLSearchParams({ kind, item })}`);
+    list.replaceChildren();
+    if (!r.ok) { status.textContent = ''; fail(r.error); return; }
+    const { versions } = r.data;
+    status.textContent = versions.length === 1 ? '1 old version' : `${versions.length} old versions`;
     // The newest published copy is what visitors see, unless the page is not live at
-    // all (one brought back from the trash). Fixed pages always are.
-    const isLive = document.getElementById('open-live')?.hidden !== true;
-    const live = isLive && r.versions.find((v) => v.reason === 'published');
-    list.append(...r.versions.map((v) => row(v, v === live)));
-    if (!r.versions.length) list.append(el('li', { className: 'muted', textContent: `Nothing kept yet. The first copy is made the next time you publish this ${noun}.` }));
+    // all (one brought back from the trash) and was not published since it was opened.
+    const isLive = dialog.dataset.live === 'true' || document.getElementById('open-live')?.hidden === false;
+    const live = isLive && versions.find((v) => v.reason === 'published');
+    list.append(...versions.map((v) => row(v, v === live)));
+    if (!versions.length) list.append(el('li', { className: 'muted', textContent: `Nothing kept yet. The first copy is made the next time you publish this ${noun}.` }));
     // Only with something unpublished, and something live to go back to.
     discard.hidden = document.getElementById('livenote').dataset.pending !== 'true' || !isLive;
   });

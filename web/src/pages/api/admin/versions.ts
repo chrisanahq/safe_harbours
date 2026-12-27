@@ -35,9 +35,9 @@ export const POST: APIRoute = async ({ request }) => {
   try {
     const by = await editorOf(request);
     let outcome: Outcome;
-    if (action === 'restore' && id) outcome = await restoreVersion(id, by);
+    if (action === 'restore' && id) outcome = await restoreVersion(id, by, payload);
     else if (action === 'bring-back' && id) outcome = await bringBack(id);
-    else if (action === 'discard' && isKind(kind) && typeof item === 'string' && item) outcome = await discardDraft(kind, item, by);
+    else if (action === 'discard' && isKind(kind) && typeof item === 'string' && item) outcome = await discardDraft(kind, item, by, payload);
     else return json({ ok: false, error: 'Unknown action' }, 400);
     return json(outcome, outcome.ok ? 200 : 409);
   } catch (err) {

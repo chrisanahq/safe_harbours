@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { editorOf, isAuthed } from '../../../lib/admin';
 import { saveArticleDraft, getArticleStrict, firstIndexOrder, uniqueSlug, slugify, type Article } from '../../../lib/articles';
 import { sanitizeRich, toPlainText, sanitizeUrl } from '../../../lib/sanitize';
-import { CHANGED_ELSEWHERE, changedSince, deleteItem } from '../../../lib/history';
+import { changedElsewhere, deleteItem, newStamp } from '../../../lib/history';
 import { flushPublicPages } from '../../../lib/cache';
 import { todayInOrg } from '../../../lib/dates';
 import { json } from '../../../lib/json-response';
@@ -86,14 +86,15 @@ export const POST: APIRoute = async ({ request }) => {
   if (action === 'save') {
     const slug = str(payload.slug);
     if (!slug) return json({ ok: false, error: 'Missing slug' }, 400);
-    let base: string;
+    const base = newStamp(payload.saveId);
     try {
-      if (await changedSince('article', slug, payload.base)) return json({ ok: false, error: CHANGED_ELSEWHERE }, 409);
+      const changed = await changedElsewhere('article', slug, payload);
+      if (changed) return json({ ok: false, error: changed }, 409);
       // Strict reads: if the stored text cannot be read the save is refused, rather
       // than cleaning an untouched article as if it were new.
       const [draft, published] = await Promise.all([getArticleStrict(slug, 'draft'), getArticleStrict(slug, 'published')]);
       const storedBodies = [draft?.body, published?.body].filter((b): b is string => typeof b === 'string');
-      base = await saveArticleDraft(cleanArticle(slug, payload, storedBodies));
+      await saveArticleDraft(cleanArticle(slug, payload, storedBodies), base);
     } catch (err) {
       console.error('admin/articles: save failed', err);
       return json({ ok: false, error: 'Could not save. Please try again.' }, 500);

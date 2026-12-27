@@ -21,7 +21,7 @@ export interface Copy {
   body: unknown;
   /** The editor's sign-in email, or ''. */
   by: string;
-  /** When it was made; now, unless it is older than that. */
+  /** When it was made; now, when not given or ''. */
   at?: string;
 }
 
@@ -35,9 +35,23 @@ export interface VersionInfo {
   by: string;
 }
 
+/** Where the live and draft rows of each kind are. */
+export const TABLE = {
+  page: { from: 'content_blocks', where: "page = ? AND slot = 'main'" },
+  campaign: { from: 'pages', where: 'slug = ?' },
+  article: { from: 'articles', where: 'slug = ?' },
+} as const;
+
+/** When a page or article was last stored in one state (its `updated_at`), or '' when it isn't there. */
+export async function storedAt(kind: ItemKind, item: string, state: 'draft' | 'published'): Promise<string> {
+  const { from, where } = TABLE[kind];
+  const r = await requireDb().prepare(`SELECT MAX(updated_at) AS at FROM ${from} WHERE ${where} AND state = ?`).bind(item, state).first<{ at: string | null }>();
+  return r?.at ?? '';
+}
+
 const INFO = 'id, kind, item, reason, title, made_at AS at, made_by AS "by"';
 const INSERT = 'INSERT INTO versions (kind, item, reason, title, body, made_at, made_by)';
-const values = (c: Copy) => [c.kind, c.item, c.reason, c.title, JSON.stringify(c.body), c.at ?? new Date().toISOString(), c.by];
+const values = (c: Copy) => [c.kind, c.item, c.reason, c.title, JSON.stringify(c.body), c.at === undefined || c.at === '' ? new Date().toISOString() : c.at, c.by];
 
 /** The writes that keep a copy, and drop the oldest past the limit. Run them in one batch with the change they record. */
 export function keepStatements(c: Copy): D1PreparedStatement[] {
@@ -72,7 +86,7 @@ const isMissingTable = (err: unknown) => /no such table: versions/i.test(String(
 export async function publishKeeping(copies: D1PreparedStatement[], publish: D1PreparedStatement[]): Promise<void> {
   const d = requireDb();
   try {
-    await d.batch([...copies, ...publish]);
+    await d.batch([...copies, ...emptyOldTrash(), ...publish]);
   } catch (err) {
     if (!isMissingTable(err)) throw err;
     console.error('versions: the table is missing (db/versions-schema.sql); published without keeping a copy');
@@ -116,9 +130,25 @@ export async function listTrash(kind: ItemKind): Promise<VersionInfo[]> {
   }
 }
 
-/** The write that empties the trash of what is older than 30 days. */
-export const emptyOldTrashStatement = (): D1PreparedStatement =>
-  requireDb().prepare("DELETE FROM versions WHERE reason = 'deleted' AND made_at <= ?").bind(trashCutoff());
+// While something is in the trash, its old versions are filed under its address
+// and the time it was deleted, so a new page at that address starts with none of
+// them, and they can be given back or emptied with it. No address holds a "#".
+const inTrash = (item: string, deletedAt: string) => `${item}#${deletedAt}`;
+
+/** The write that files an item's old versions with its trash row (deleted at `deletedAt`), or takes them out again. */
+export const fileVersions = (kind: ItemKind, item: string, deletedAt: string, to: 'trash' | 'item'): D1PreparedStatement => {
+  const [from, into] = to === 'trash' ? [item, inTrash(item, deletedAt)] : [inTrash(item, deletedAt), item];
+  return requireDb().prepare("UPDATE versions SET item = ? WHERE kind = ? AND item = ? AND reason != 'deleted'").bind(into, kind, from);
+};
+
+/** The writes that empty the trash of what was deleted more than 30 days ago, old versions included. */
+export const emptyOldTrash = (): D1PreparedStatement[] => {
+  const d = requireDb();
+  return [
+    d.prepare("DELETE FROM versions WHERE reason = 'deleted' AND made_at <= ?").bind(trashCutoff()),
+    d.prepare("DELETE FROM versions WHERE instr(item, '#') > 0 AND substr(item, instr(item, '#') + 1) <= ?").bind(trashCutoff()),
+  ];
+};
 
 /** The write that takes one copy out (a trashed item that was brought back). */
 export const removeStatement = (id: number): D1PreparedStatement => requireDb().prepare('DELETE FROM versions WHERE id = ?').bind(id);

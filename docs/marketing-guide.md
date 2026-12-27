@@ -197,7 +197,7 @@ want to compare two approaches now, the practical way is:
 - **I deleted a campaign page or an article.** It is under **Recently deleted** at the
   bottom of the list for 30 days. **Bring back** makes it a draft again.
 - **It says someone else changed this.** Two people, or two tabs, had the same page
-  open. Copy anything you want to keep, then reload the page.
+  open. Copy anything you want to keep, then click **Reload and see the latest**.
 - **My change isn't showing.** Did you click **Publish changes**? Drafts are
   private until published. After publishing, give it a few seconds and refresh.
 - **Can I link to a campaign page from the menu?** Not yet — campaign pages are

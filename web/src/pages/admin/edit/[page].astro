@@ -12,7 +12,7 @@ export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import OldVersions from '../../../components/OldVersions.astro';
-import { draftStamp } from '../../../lib/history';
+import { currentStamp } from '../../../lib/history';
 import { isAuthed } from '../../../lib/admin';
 import { getBlocksForEditing, hasUnpublishedChanges, type Block } from '../../../lib/content';
 import { findPage } from '../../../lib/pages';
@@ -30,9 +30,9 @@ if (!page) return Astro.redirect('/admin');
 // A failed read must not open an empty form: the first keystroke would save that
 // emptiness as the whole draft. Refuse to open the editor instead.
 let stored: Block[];
-let base: string; // when the draft was last saved: a save is refused if that has changed
+let base: string; // what this editor is looking at: a save is refused if that has changed (lib/history.ts)
 try {
-  base = await draftStamp('page', page.key);
+  base = await currentStamp('page', page.key);
   stored = await getBlocksForEditing(page.key, page.slot);
 } catch (err) {
   console.error('admin/edit: load failed', err);
@@ -82,7 +82,7 @@ const composerConfig = {
           ? 'You have unpublished changes. Click “Publish changes” to put them on the live site.'
           : 'This page is up to date with the live site.'}
       </p>
-      <OldVersions kind="page" item={page.key} noun="page" />
+      <OldVersions kind="page" item={page.key} noun="page" live={true} />
       <p class="muted hint">
         {single
           ? 'Edit the content below — it saves automatically. Click “Publish changes” to put it on the live site.'

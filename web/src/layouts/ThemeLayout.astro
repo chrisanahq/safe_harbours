@@ -23,14 +23,16 @@ import { ver } from '../lib/asset-version';
 // through the validators — a malformed/unsafe stored value is dropped here rather
 // than injected (stored-XSS guard, paired with the write-time check in settings).
 const settings = await getSettings();
-const ga4Id = safeGa4Id(settings.ga4_id);
-const gtmId = safeGtmId(settings.gtm_id);
+// An editor looking at a draft or an old version is not a visit: no Google tag, no pixel.
+const counted = !Astro.props.uncounted && !Astro.url.searchParams.has('preview');
+const ga4Id = counted ? safeGa4Id(settings.ga4_id) : '';
+const gtmId = counted ? safeGtmId(settings.gtm_id) : '';
 
 // Marketing pixels (Meta / TikTok / LinkedIn / Google Ads), preset-only. Each ID
 // is re-validated here at inject time, so only a well-formed value reaches the
 // page — a malformed/unsafe stored value is dropped, never injected. The pixels
 // load behind the consent banner (see the consent-gated loader in <body>).
-const pixels = safeMarketingPixels(settings.marketing_pixels);
+const pixels = counted ? safeMarketingPixels(settings.marketing_pixels) : {};
 
 // Per-form conversion config (custom event name per form) for forms.js. Validated
 // here so only well-formed values are injected; the thank-you redirect is returned
@@ -53,6 +55,7 @@ interface Props {
   title?: string;
   description?: string;
   noindex?: boolean;       // emit <meta robots noindex> (campaign pages default to this)
+  uncounted?: boolean;     // leave out analytics and pixels (an old version shown in /admin)
 }
 const { name, title, description, noindex } = Astro.props;
 

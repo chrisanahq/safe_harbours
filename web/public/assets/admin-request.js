@@ -1,0 +1,31 @@
+/* One way for every admin screen to ask the server for something (loaded by
+   AdminLayout). It never throws and never waits for ever:
+
+     const r = await window.shRequest(url, { json, method, body, timeout });
+
+   r.ok is true when the server said so; r.data is its answer. Otherwise r.error
+   says what to tell the editor, and one of these may be set: r.signedOut,
+   r.offline (no answer: it may or may not have been done), r.status. */
+(function () {
+  const NO_ANSWER_MS = 30000;
+  window.shRequest = async function (url, { json, method, body, timeout = NO_ANSWER_MS } = {}) {
+    try {
+      const res = await fetch(url, {
+        method: method || (json === undefined && body === undefined ? 'GET' : 'POST'),
+        ...(json === undefined ? { body } : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(json) }),
+        // An expired Cloudflare sign-in answers with a redirect to its sign-in page,
+        // on another domain. Followed, that fails like a lost connection; not
+        // followed, it can be told apart.
+        redirect: 'manual',
+        signal: AbortSignal.timeout ? AbortSignal.timeout(timeout) : undefined,
+      });
+      if (res.type === 'opaqueredirect' || res.status === 401) {
+        return { ok: false, signedOut: true, error: 'You’ve been signed out. Sign in again in another tab, then try again.' };
+      }
+      const data = await res.json();
+      return { ok: data.ok === true, status: res.status, error: data.error || 'That didn’t work. Please try again.', data };
+    } catch {
+      return { ok: false, offline: true, error: 'Couldn’t reach the server. Check your connection and try again.' };
+    }
+  };
+})();

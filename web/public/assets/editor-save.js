@@ -12,7 +12,7 @@
    Use: const editor = window.shEditor({
           noun,                       // 'page' or 'article', for the messages
           delay,                      // ms of quiet before a save
-          base,                       // when the draft was last saved; sent with a save, which is refused if someone else has saved since
+          base,                       // what this editor is looking at (lib/history.ts currentStamp); a save is refused if someone else has changed it since
           save:    { url, body() },   // body() is read when the save is sent
           publish: { url, body() },
           onSaved(data),              // the server's answer to a save
@@ -20,10 +20,9 @@
           onPreviewLoad(doc, newer),  // newer: something changed since the save it shows
         });
         editor.changed({ reload });   // something changed; reload: redraw the preview
-   Loaded before the editor's own script, as a plain browser script. */
+   Loaded before the editor's own script, as a plain browser script. Talks to the
+   server through /assets/admin-request.js. */
 (function () {
-  const NO_ANSWER_MS = 30000; // a save nobody answers counts as failed, so the next one can go
-
   window.shEditor = function (opts) {
     const byId = (id) => document.getElementById(id);
     const saveEl = byId('save');
@@ -39,7 +38,16 @@
     let running = null, timer, reloadDue = false, failed = false, publishing = false, stopped = false;
     let retry = () => flush();
     let base = opts.base;
-    const saveBody = () => JSON.stringify({ ...opts.save.body(), base });
+    // Each save carries a mark of its own, and the marks of earlier ones whose answer
+    // never came, so the server can tell this editor's own saves from someone else's.
+    let unanswered = [];
+    const saveBody = () => {
+      const saveId = crypto.randomUUID();
+      const body = { ...opts.save.body(), base, saveId, mine: unanswered };
+      unanswered = [...unanswered, saveId];
+      return body;
+    };
+    let refused = false; // someone else changed the page: nothing more is saved from here
 
     const setState = (s) => {
       saveEl.dataset.state = s;
@@ -56,32 +64,25 @@
     // The way back in after a sign-in runs out: a new tab, so nothing typed here is lost.
     const signIn = document.createElement('a');
     signIn.href = '/admin'; signIn.target = '_blank'; signIn.rel = 'noopener'; signIn.textContent = 'Sign in'; signIn.hidden = true;
-    retryBtn.before(signIn);
-    function show(msg, { again = false, signedOut = false } = {}) {
+    // The way on after someone else changed the page.
+    const reloadBtn = document.createElement('button');
+    reloadBtn.type = 'button'; reloadBtn.textContent = 'Reload and see the latest'; reloadBtn.hidden = true;
+    reloadBtn.addEventListener('click', () => window.location.reload());
+    retryBtn.before(signIn, reloadBtn);
+    function show(msg, { again = false, signedOut = false, reload = false } = {}) {
       errmsg.textContent = msg;
       retryBtn.hidden = !again;
       signIn.hidden = !signedOut;
+      reloadBtn.hidden = !reload;
       errbar.hidden = false;
     }
     const hide = () => { errbar.hidden = true; };
     function showFailure(r, doing) {
       if (r.signedOut) show('You’ve been signed out, so this isn’t saved yet. Open “Sign in”, then come back here and click “Try again”.', { again: true, signedOut: true });
       else if (r.offline) show(`Couldn’t ${doing} your changes — check your connection.`, { again: true });
+      else if (r.status === 409) show(r.error, { reload: true });
       // A request the server refused would be refused again: no "Try again".
       else show(r.error || `Couldn’t ${doing} your changes.`, { again: r.status >= 500 });
-    }
-
-    // Post JSON and say what happened. Never throws.
-    async function post(target, body) {
-      try {
-        // An expired Cloudflare sign-in answers with a redirect to its sign-in page,
-        // on another domain. Followed, that fails like a lost connection; not
-        // followed, it can be told apart.
-        const res = await fetch(target.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body, redirect: 'manual', signal: AbortSignal.timeout ? AbortSignal.timeout(NO_ANSWER_MS) : undefined });
-        if (res.type === 'opaqueredirect' || res.status === 401) return { ok: false, signedOut: true };
-        const data = await res.json();
-        return { ok: data.ok === true, error: data.error, status: res.status, data };
-      } catch { return { ok: false, offline: true }; }
     }
 
     const reloadPreview = () => { try { preview.contentWindow.location.reload(); } catch { preview.src = preview.getAttribute('src'); } };
@@ -93,10 +94,14 @@
         const reload = reloadDue;
         reloadDue = false;
         retry = () => flush();
-        const r = await post(opts.save, saveBody());
+        const r = await window.shRequest(opts.save.url, { json: saveBody() });
+        if (!r.offline) unanswered = [];
         if (!r.ok) {
           reloadDue = reloadDue || reload;
           failed = true;
+          // Nothing from here can be saved any more: say so once, and let links and the
+          // reload go without asking.
+          if (r.status === 409) { refused = true; stopped = true; }
           setState('error'); showFailure(r, 'save');
           return false;
         }
@@ -120,6 +125,7 @@
     }
     function changed({ reload = false } = {}) {
       window.shLook(null); // typing goes into the draft, so show that
+      if (refused) { rev++; setState('error'); return; }
       rev++;
       if (reload) reloadDue = true;
       setState('saving');
@@ -129,7 +135,7 @@
     }
 
     async function publish() {
-      if (publishing) return;
+      if (publishing || refused) return;
       publishing = true;
       publishBtn.disabled = true; publishBtn.textContent = 'Publishing…';
       const done = (pending) => { publishing = false; publishBtn.textContent = 'Publish changes'; markPending(pending); };
@@ -138,7 +144,7 @@
       rev++;
       if (!(await flush())) { done(true); return; }
       const at = rev;
-      const r = await post(opts.publish, JSON.stringify(opts.publish.body()));
+      const r = await window.shRequest(opts.publish.url, { json: opts.publish.body() });
       if (!r.ok) { done(true); retry = publish; showFailure(r, 'publish'); return; }
       done(rev !== at); // typed on while it was publishing
       const live = byId('open-live'); // its first publish: there is a live page to open now
@@ -174,7 +180,7 @@
     });
     window.addEventListener('pagehide', () => {
       if (!waiting() || failed) return;
-      try { void fetch(opts.save.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: saveBody(), keepalive: true }).catch(() => {}); } catch { /* too big to send while closing: the browser asked before leaving */ }
+      try { void fetch(opts.save.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(saveBody()), keepalive: true }).catch(() => {}); } catch { /* too big to send while closing: the browser asked before leaving */ }
     });
     // Before the page is deleted: a save that lands after that would bring it back.
     // Resolves once nothing is on its way, to a function that turns saving on again
@@ -183,11 +189,13 @@
       clearTimeout(timer);
       stopped = true;
       if (running) await running;
-      return () => { stopped = false; if (waiting()) void flush(); };
+      return () => { stopped = refused; if (waiting()) void flush(); };
     };
 
     /** Save now whatever is waiting (the "Old versions" panel). */
-    window.shSaveNow = () => (waiting() ? flush() : Promise.resolve(running ?? true));
+    window.shSaveNow = () => (refused ? Promise.resolve(false) : waiting() ? flush() : Promise.resolve(running ?? true));
+    /** What this editor is looking at, to send with a request that replaces the draft. */
+    window.shSeen = () => ({ base, mine: unanswered });
 
     // --- the preview frame ----------------------------------------------------------
     // Show something else in it (an old version), or the draft again with null.
@@ -196,7 +204,8 @@
     window.shLook = (src) => {
       if (!src && !looking) return;
       looking = Boolean(src);
-      preview.src = src || draftSrc;
+      // replace(): the browser's Back button leaves the editor, not the old version.
+      try { preview.contentWindow.location.replace(src || draftSrc); } catch { preview.src = src || draftSrc; }
       if (!src) document.dispatchEvent(new Event('sh-look-ended'));
     };
     preview.addEventListener('load', () => {

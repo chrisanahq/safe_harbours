@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { editorOf, isAuthed } from '../../../lib/admin';
 import { getPageStrict, savePageDraft, type Page } from '../../../lib/landing-pages';
 import { isValidCampaignSlug, normalizeSlug } from '../../../lib/reserved-slugs';
-import { CHANGED_ELSEWHERE, changedSince, deleteItem } from '../../../lib/history';
+import { changedElsewhere, deleteItem, newStamp } from '../../../lib/history';
 import { cleanBlocks, storedValues } from '../../../lib/blocks';
 import { toPlainText } from '../../../lib/sanitize';
 import { flushPublicPages } from '../../../lib/cache';
@@ -17,7 +17,7 @@ export const prerender = false;
 export const POST: APIRoute = async ({ request }) => {
   if (!(await isAuthed(request))) return json({ ok: false, error: 'Unauthorized' }, 401);
 
-  let payload: { slug?: string; title?: string; description?: string; noindex?: boolean; in_nav?: boolean; blocks?: unknown; base?: unknown };
+  let payload: { slug?: string; title?: string; description?: string; noindex?: boolean; in_nav?: boolean; blocks?: unknown; base?: unknown; mine?: unknown; saveId?: unknown };
   try {
     payload = await request.json();
   } catch {
@@ -41,7 +41,8 @@ export const POST: APIRoute = async ({ request }) => {
   let draft: Page | null;
   let published: Page | null;
   try {
-    if (await changedSince('campaign', slug, payload.base)) return json({ ok: false, error: CHANGED_ELSEWHERE }, 409);
+    const changed = await changedElsewhere('campaign', slug, payload);
+    if (changed) return json({ ok: false, error: changed }, 409);
     [draft, published] = await Promise.all([getPageStrict(slug, 'draft'), getPageStrict(slug, 'published')]);
   } catch (err) {
     console.error('admin/pages: read existing failed', err);
@@ -72,9 +73,9 @@ export const POST: APIRoute = async ({ request }) => {
     blocks: blocks ?? existing?.blocks ?? [],
   };
 
-  let base: string;
+  const base = newStamp(payload.saveId);
   try {
-    base = await savePageDraft(merged);
+    await savePageDraft(merged, base);
   } catch (err) {
     console.error('admin/pages: save failed', err);
     return json({ ok: false, error: 'Could not save. Please try again.' }, 500);

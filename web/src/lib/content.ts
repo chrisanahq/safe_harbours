@@ -7,7 +7,7 @@
 // affecting the live site, then hit Publish (copies draft → published).
 import { requireDb } from './db';
 import { safeFormConversions, conversionFor } from './form-conversions';
-import { keepFirstStatement, keepStatements, publishKeeping } from './versions';
+import { keepFirstStatement, keepStatements, publishKeeping, storedAt } from './versions';
 
 export type State = 'draft' | 'published';
 
@@ -354,13 +354,10 @@ export function replaceStatements(
 
 /**
  * Save a page's draft: every block, in order (positions come from the array
- * index). Returns when it was saved, which is how the next save shows that
- * nobody else changed the page in between (lib/history.ts draftStamp).
+ * index), under a stamp from lib/history.ts newStamp.
  */
-export async function replaceBlocks(page: string, slot: string, blocks: { kind: string; body: string }[]): Promise<string> {
-  const now = new Date().toISOString();
+export async function replaceBlocks(page: string, slot: string, blocks: { kind: string; body: string }[], now?: string): Promise<void> {
   await requireDb().batch(replaceStatements(page, slot, blocks, 'draft', now));
-  return now;
 }
 
 /**
@@ -375,7 +372,7 @@ export async function publish(page: string, slot: string, title: string, by: str
   if (!draft.length) return false;
   const copy = { kind: 'page', item: page, reason: 'published', title } as const;
   await publishKeeping(
-    [...(live.length ? [keepFirstStatement({ ...copy, body: live, by: '' })] : []), ...keepStatements({ ...copy, body: draft, by })],
+    [...(live.length ? [keepFirstStatement({ ...copy, body: live, by: '', at: await storedAt('page', page, 'published') })] : []), ...keepStatements({ ...copy, body: draft, by })],
     replaceStatements(page, slot, draft, 'published'),
   );
   return true;

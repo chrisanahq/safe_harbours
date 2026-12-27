@@ -4,12 +4,14 @@
 export const prerender = false;
 
 import BlockRenderer from '../../../components/BlockRenderer.astro';
+import JobApplication from '../../../components/JobApplication.astro';
 import ResourceArticle from '../../../components/ResourceArticle.astro';
 import ThemeLayout from '../../../layouts/ThemeLayout.astro';
 import { isAuthed } from '../../../lib/admin';
 import { notLoaded } from '../../../lib/admin-load-error';
 import { readingMinutes, withContents } from '../../../lib/article-contents';
 import { articleFrom } from '../../../lib/history';
+import { JOB_KIND, jobOf, jobTitle } from '../../../lib/job-pages';
 import type { Page, PageBlock } from '../../../lib/landing-pages';
 import { getVersion } from '../../../lib/versions';
 
@@ -27,10 +29,12 @@ if (!version || version.reason === 'deleted') return new Response('That version 
 const article = version.kind === 'article' ? articleFrom(version.body) : null;
 const text = article && withContents(article.body);
 const blocks = version.kind === 'page' ? (version.body as PageBlock[]) : version.kind === 'campaign' ? (version.body as Page).blocks : [];
+// A job page has a layout of its own (pages/careers/[slug].astro).
+const job = version.kind === 'campaign' ? jobOf(blocks) : null;
 // Which page's theme settings to draw it with (_mirror/); Our Impact uses Our Story's.
 const layout = article ? 'resources' : version.kind === 'campaign' ? 'landing' : version.item === 'our-impact' ? 'our-story' : version.item;
 ---
-<ThemeLayout name={layout} title={version.title} noindex>
+<ThemeLayout name={layout} title={version.title} noindex uncounted>
   {article && text ? (
     <ResourceArticle
       slug={article.slug}
@@ -43,6 +47,10 @@ const layout = article ? 'resources' : version.kind === 'campaign' ? 'landing' :
     >
       <Fragment set:html={text.body} />
     </ResourceArticle>
+  ) : job ? (
+    <JobApplication {...job} title={jobTitle(job, version.title)} index={blocks.findIndex((b) => b.kind === JOB_KIND)}>
+      {blocks.map((b, i) => b.kind !== JOB_KIND && <BlockRenderer block={b} index={i} jobDetail />)}
+    </JobApplication>
   ) : (
     blocks.map((b, i) => <BlockRenderer block={b} index={i} />)
   )}
