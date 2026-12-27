@@ -159,8 +159,8 @@ const live = all.some((a) => a.slug === slug && a.published);
             <button type="button" data-vp="tablet" aria-pressed="false" title="Tablet">Tablet</button>
             <button type="button" data-vp="mobile" aria-pressed="false" title="Mobile">Mobile</button>
           </div>
-          <a href={previewSrc} target="_blank" rel="noopener">Open draft ↗</a>
-          {live && <a href={`/resources/${slug}`} target="_blank" rel="noopener">Open live page ↗</a>}
+          <a id="open-draft" href={previewSrc} target="_blank" rel="noopener">Open draft ↗</a>
+          <a id="open-live" href={`/resources/${slug}`} target="_blank" rel="noopener" hidden={!live}>Open live page ↗</a>
         </div>
       </div>
       <iframe id="preview" src={previewSrc} title="Article preview"></iframe>

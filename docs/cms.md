@@ -186,7 +186,7 @@ so treat the password as a stopgap for local work, not as production sign-in.
 
 - **A/B testing.** At this traffic the binding constraint is statistical power, not
   tooling, and a variant-keyed edge cache adds correctness risk for little near-term
-  value. Use two campaign pages + distinct form event names and compare conversion
-  trends instead. Revisit when traffic justifies the formal framework.
+  value. Use two campaign pages and compare them in Google Analytics by the page each
+  form was sent from (event names are per kind of form, not per page). Revisit when traffic justifies the formal framework.
 - **Campaign pages in the main nav.** They're standalone + out-of-nav by default
   (`in_nav` column exists but isn't wired into navigation yet).

@@ -17,6 +17,30 @@ describe('lists pasted from Word', () => {
     expect(convert(`<p>Before</p>${item('·', 'One')}${item('·', 'Two')}<p>Between</p>${item('1.', 'First')}${item('2.', 'Second')}`)).toBe('p:Before ul:One|Two p:Between ol:First|Second');
   });
 
+  const body = (html: string) => {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    convertWordLists(doc);
+    return doc.body.innerHTML.replace(/<!--.*?-->/g, ''); // Word's conditional comments, which the text box skips
+  };
+
+  it('keep their numbers when other text comes between the steps', () => {
+    expect(body(`${item('1.', 'Call')}<p>We answer.</p>${item('2.', 'Meet')}<p>Here.</p>${item('3.', 'Apply')}`))
+      .toBe('<ol><li>Call</li></ol><p>We answer.</p><ol start="2"><li>Meet</li></ol><p>Here.</p><ol start="3"><li>Apply</li></ol>');
+  });
+
+  it('put sub-items inside their step, so the steps still count on', () => {
+    expect(body(`${item('1.', 'Apply')}${item('·', 'Form', 2)}${item('(a)', 'References', 3)}${item('2.', 'Meet us')}`))
+      .toBe('<ol><li>Apply<ul><li>Form<ol><li>References</li></ol></li></ul></li><li>Meet us</li></ol>');
+  });
+
+  it('leave a numbered heading a heading, with its number', () => {
+    expect(body(item('1.', 'Purpose').replace(/^<p/, '<h1').replace(/<\/p>$/, '</h1>')).replace(/ style="[^"]*"| class="[^"]*"/g, '')).toBe('<h1>1. Purpose</h1>');
+  });
+
+  it('leave a paragraph whose numbering was switched off alone', () => {
+    expect(hasWordList('<p style="mso-list:none">x</p>')).toBe(false);
+  });
+
   it('keep bold text and links inside an item', () => {
     const doc = new DOMParser().parseFromString(item('·', '<b>Bold</b> and <a href="/x">link</a>'), 'text/html');
     convertWordLists(doc);

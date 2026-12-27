@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { completeUrl, sanitizeRich, sanitizeUrl, toPlainText } from './sanitize';
+import { completeUrl, phoneHref, sanitizeRich, sanitizeUrl, toPlainText } from './sanitize';
 import { jsonForScript } from './script-json';
 
 describe('sanitizeRich', () => {
@@ -80,12 +80,18 @@ describe('sanitizeUrl and toPlainText', () => {
     ['www.example.org/a?b=1', 'https://www.example.org/a?b=1'],
     ['info@example.org', 'mailto:info@example.org'],
     ['1-905-555-0100', 'tel:+19055550100'],
+    ['Https://Example.org/A', 'https://Example.org/A'],
     ['contact-us', '/contact-us'],
     ['/contact-us', '/contact-us'],
     ['https://example.org', 'https://example.org'],
     ['', ''],
   ])('completes the address %j to %j', (typed, full) => {
     expect(completeUrl(typed)).toBe(full);
+  });
+
+  it('dials only text that is one phone number', () => {
+    expect(phoneHref('905-555-0100')).toBe('tel:+19055550100');
+    for (const text of ['905-555-0100 ext. 5', '905-555-0100 / 289-555-0100', '', 'Call us']) expect(phoneHref(text)).toBe('');
   });
 
   it('never completes an unsafe address into a usable one', () => {

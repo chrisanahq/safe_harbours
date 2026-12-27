@@ -121,8 +121,8 @@ const composerConfig = {
             <button type="button" data-vp="tablet" aria-pressed="false" title="Tablet">Tablet</button>
             <button type="button" data-vp="mobile" aria-pressed="false" title="Mobile">Mobile</button>
           </div>
-          <a href={previewSrc} target="_blank" rel="noopener">Open draft ↗</a>
-          {live && !hiddenJob && <a href={path} target="_blank" rel="noopener">Open live page ↗</a>}
+          <a id="open-draft" href={previewSrc} target="_blank" rel="noopener">Open draft ↗</a>
+          {!hiddenJob && <a id="open-live" href={path} target="_blank" rel="noopener" hidden={!live}>Open live page ↗</a>}
         </div>
       </div>
       <iframe id="preview" src={previewSrc} title={`Preview of ${page.title || slug}`}></iframe>
@@ -180,7 +180,7 @@ const composerConfig = {
           method: 'DELETE', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ slug }),
         });
-        if ((await res.json()).ok) { window.location.href = '/admin/pages'; return; }
+        if ((await res.json()).ok) { document.dispatchEvent(new Event('sh-deleted')); window.location.href = '/admin/pages'; return; }
       } catch {}
       btn.disabled = false; btn.textContent = 'Delete failed — try again';
     });

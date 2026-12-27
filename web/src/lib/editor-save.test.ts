@@ -79,17 +79,46 @@ describe('saving in the admin editors', () => {
     expect(isHidden('errbar')).toBe(true);
   });
 
-  it('sends what is waiting when the tab closes, and asks first when a save has failed', async () => {
+  it('asks before closing or reloading while anything is unsaved, and still sends it', async () => {
     const { calls, type } = start();
     const leave = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; };
     expect(leave()).toBe(false);
     type('last words');
-    expect(leave()).toBe(false);
+    expect(leave()).toBe(true);
     window.dispatchEvent(new Event('pagehide'));
     expect(calls[0]).toMatchObject({ body: '{"text":"last words"}', keepalive: true });
     await vi.advanceTimersByTimeAsync(700);
-    await calls[1].answer(new Error('offline'));
-    expect(leave()).toBe(true);
+    await calls[1].answer(ok());
+    expect(leave()).toBe(false);
+  });
+
+  it('stays put when a link in the text being edited is clicked', () => {
+    const { calls, type } = start();
+    document.body.insertAdjacentHTML('beforeend', '<div class="rt-editor" contenteditable="true"><a id="inside" href="/contact-us">contact us</a></div>');
+    type('x');
+    document.getElementById('inside')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(calls).toHaveLength(0);
+  });
+
+  it('opens the draft in its own tab once it holds the last words', async () => {
+    const { calls, type } = start();
+    document.body.insertAdjacentHTML('beforeend', '<a id="open-draft" target="_blank" href="/x?preview=1">Open draft</a>');
+    const tab = { opener: window, location: { href: '' } };
+    vi.stubGlobal('open', () => tab);
+    type('last words');
+    document.getElementById('open-draft')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(tab.location.href).toBe('');
+    await calls[0].answer(ok());
+    expect(tab.location.href).toContain('/x?preview=1');
+  });
+
+  it('does not bring back a page that was just deleted', async () => {
+    const { calls, type } = start();
+    type('x');
+    document.dispatchEvent(new Event('sh-deleted'));
+    window.dispatchEvent(new Event('pagehide'));
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(calls).toHaveLength(0);
   });
 
   it('finishes the save before following a link out of the editor', () => {

@@ -4,6 +4,7 @@
 // it writes back to the form.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initRichText } from './rich-text-client';
+import { sanitizeRich } from './sanitize';
 
 // Things a browser has and jsdom lacks: the text box tells pastes and drops apart
 // by their event types, and measures the selection to keep it in view.
@@ -88,6 +89,38 @@ describe('the formatted text box', () => {
     expect(box.value.value).toContain('href="/contact-us"');
   });
 
+  it('can undo a new address given to one word of a link', async () => {
+    const stored = '<p>Please <a href="https://old.example.org/form">fill in the form</a> today.</p>';
+    const box = await open(stored);
+    vi.mocked(prompt).mockReturnValue('/contact-us');
+    await box.select('form');
+    await box.press('link');
+    expect(box.value.value).toContain('/contact-us');
+    await box.press('undo');
+    expect(box.value.value).toBe(stored);
+  });
+
+  it('finds a link in the middle of the selection, and a blank answer to a new link changes nothing', async () => {
+    const stored = '<p>Call <a href="tel:+19055550100">us</a> today</p>';
+    const box = await open(stored);
+    const [first, last] = [box.surface.querySelector('span')?.firstChild, [...box.surface.querySelectorAll('span')].at(-1)?.firstChild];
+    if (!first || !last) throw new Error('text not found');
+    const range = document.createRange();
+    range.setStart(first, 0);
+    range.setEnd(last, 3);
+    getSelection()?.removeAllRanges();
+    getSelection()?.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+    await settle();
+    vi.mocked(prompt).mockReturnValue(null);
+    await box.press('link');
+    expect(vi.mocked(prompt).mock.calls[0][1]).toBe('tel:+19055550100');
+    vi.mocked(prompt).mockReturnValue('');
+    await box.select('Call');
+    await box.press('link');
+    expect(box.value.value).toBe(stored);
+  });
+
   it('asks for words first, and refuses an address it cannot use', async () => {
     const box = await open('<p>Plain words</p>');
     await box.select('Plain', true);
@@ -110,5 +143,13 @@ describe('the formatted text box', () => {
     await box.select('Text');
     await box.paste("<p style='mso-list:l0 level1 lfo1'><span style='mso-list:Ignore'>·&nbsp;</span>One</p><p style='mso-list:l0 level1 lfo1'><span style='mso-list:Ignore'>·&nbsp;</span>Two</p>");
     expect(box.value.value.match(/<li/g)).toHaveLength(2);
+  });
+
+  it('keeps the numbers of steps pasted from Word through the save', async () => {
+    const box = await open('<p>Start</p>');
+    await box.select('Start');
+    const step = (n: number, text: string) => `<p style='mso-list:l0 level1 lfo1'><span style='mso-list:Ignore'>${n}.&nbsp;</span>${text}</p>`;
+    await box.paste(`${step(1, 'Call')}<p>We answer.</p>${step(2, 'Meet')}`);
+    expect(sanitizeRich(box.value.value)).toMatch(/<ol>.*Call.*<\/ol><p>We answer\.<\/p><ol start="2">.*Meet/);
   });
 });

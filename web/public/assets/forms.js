@@ -23,10 +23,12 @@
   // ---- validation helpers ----
   function isValidEmail(s) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '')); }
   function digits(s) { return String(s || '').replace(/\D/g, ''); }
-  function isValidPhone(s) { return phoneDigits(s).length === 10; }
+  // Ten digits; no area code here starts with 0 or 1.
+  function isValidPhone(s) { return /^[2-9]\d{9}$/.test(phoneDigits(s)); }
   // The number without the country code: "+1 905…" and "1-905…" are the same
-  // number as "905…" (no area code here starts with 1).
-  function phoneDigits(s) { return digits(s).replace(/^1/, ''); }
+  // number as "905…". Only a complete number has one: "16…" is a 416 number whose
+  // first digit is being corrected (lib/sanitize.ts phoneDigits is the same rule).
+  function phoneDigits(s) { return digits(s).replace(/^1(?=\d{10}$)/, ''); }
   // A file box's limits come from the markup: data-max-bytes and the endings in `accept`.
   function fileProblem(el) {
     var f = el.files && el.files[0];
@@ -177,11 +179,11 @@
     });
 
     // Format the number, keeping the cursor after the same digit, so a digit can
-    // be corrected in the middle. While a country code is being typed the box is
-    // left alone; it is tidied when the visitor leaves the box or sends the form.
+    // be corrected in the middle. While the number starts with a country code, or a
+    // 1 left by a correction, the box is left alone; it is tidied when the visitor leaves the box or sends the form.
     function tidyPhone(done) {
       var was = phoneInput.value;
-      if (!done && /^\s*(\+|1)/.test(was)) return;
+      if (!done && (/^\s*\+/.test(was) || digits(was).charAt(0) === '1')) return;
       var now = formatPhone(was);
       if (now === was) return;
       var caret = phoneInput.selectionStart;

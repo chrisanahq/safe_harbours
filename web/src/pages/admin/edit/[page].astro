@@ -114,7 +114,8 @@ const composerConfig = {
             <button type="button" data-vp="tablet" aria-pressed="false" title="Tablet">Tablet</button>
             <button type="button" data-vp="mobile" aria-pressed="false" title="Mobile">Mobile</button>
           </div>
-          <a href={previewSrc} target="_blank" rel="noopener">Open draft ↗</a>
+          <a id="open-draft" href={previewSrc} target="_blank" rel="noopener">Open draft ↗</a>
+          <a href={page.path} target="_blank" rel="noopener">Open live page ↗</a>
         </div>
       </div>
       <iframe id="preview" src={previewSrc} title={`Preview of ${page.name}`}></iframe>

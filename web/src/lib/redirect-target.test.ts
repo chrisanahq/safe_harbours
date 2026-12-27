@@ -143,6 +143,9 @@ describe('refusing a redirect that would loop', () => {
   it('refuses a page redirecting to itself, and a chain that comes back', () => {
     expect(createsRedirectCycle([], '/old', '/old')).toBe(true);
     expect(createsRedirectCycle([], '/old', '/old?x=1')).toBe(true);
+    // One typed with capitals goes on to its lower-case address (middleware.ts).
+    expect(createsRedirectCycle([], '/old', '/Old')).toBe(true);
+    expect(createsRedirectCycle([], '/Old', '/old')).toBe(false);
     expect(createsRedirectCycle(existing, '/c', '/a')).toBe(true);
     expect(createsRedirectCycle([{ from: '/b', to: '/a' }], '/a', '/b')).toBe(true);
   });

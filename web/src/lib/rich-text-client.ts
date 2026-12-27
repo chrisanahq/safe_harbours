@@ -6,7 +6,7 @@
 // Bridges via the hidden input so the two scripts stay decoupled.
 import {
   createEditor, $getRoot, $getSelection, $isRangeSelection, $insertNodes, $createParagraphNode, FORMAT_TEXT_COMMAND,
-  COMMAND_PRIORITY_LOW, PASTE_COMMAND, REDO_COMMAND, UNDO_COMMAND,
+  COMMAND_PRIORITY_LOW, HISTORY_PUSH_TAG, PASTE_COMMAND, REDO_COMMAND, UNDO_COMMAND,
 } from 'lexical';
 import { registerRichText, HeadingNode, QuoteNode, $createHeadingNode } from '@lexical/rich-text';
 import { ListNode, ListItemNode, registerList, INSERT_UNORDERED_LIST_COMMAND, INSERT_ORDERED_LIST_COMMAND } from '@lexical/list';
@@ -153,7 +153,8 @@ function attach(rt: Element) {
     const { selected, current } = editor.read(() => {
       const sel = $getSelection();
       if (!$isRangeSelection(sel)) return { selected: false, current: '' };
-      const link = $findMatchingParent(sel.anchor.getNode(), $isLinkNode) ?? $findMatchingParent(sel.focus.getNode(), $isLinkNode);
+      // The first link anywhere in the selection, not only at its ends.
+      const link = sel.getNodes().map((n) => $findMatchingParent(n, $isLinkNode)).find((l) => l !== null);
       return { selected: !sel.isCollapsed(), current: link?.getURL() ?? '' };
     });
     if (!selected && !current) {
@@ -164,15 +165,17 @@ function attach(rt: Element) {
       current ? 'Where should this link go? Clear the box to remove the link.' : 'Where should this link go? For example /contact-us or https://example.org',
       current,
     );
-    if (typed === null) return;
+    if (typed === null || (typed.trim() === '' && !current)) return;
     const url = completeUrl(typed);
     if (url && !sanitizeUrl(url)) {
       alert('That isn’t an address this site can link to, so nothing was changed. Use a page here, such as /contact-us, or a full address, such as https://example.org.');
       return;
     }
+    // Its own undo step: changing part of a link changes no words, which the history
+    // would otherwise fold into the step before, losing the old address.
     editor.update(() => {
       if ($isRangeSelection($getSelection())) $toggleLink(url || null);
-    });
+    }, { tag: HISTORY_PUSH_TAG });
   };
 
   // Toolbar: Lexical commands instead of execCommand. preventDefault on mousedown

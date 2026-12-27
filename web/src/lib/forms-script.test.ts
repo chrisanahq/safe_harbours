@@ -117,6 +117,17 @@ describe('the phone box', () => {
     expect(box.closest('.sh-field')?.querySelector('.sh-err')?.textContent).toContain('extension');
   });
 
+  it('lets the first digit of a 416 number be corrected', () => {
+    // "(516) 555-0100" with the wrong 5 deleted, then a 4 typed there.
+    const { box } = typed('(16) 555-0100', 1);
+    expect(box.value).toBe('(16) 555-0100');
+    box.value = '(416) 555-0100';
+    box.setSelectionRange(2, 2);
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(box.value).toBe('(416) 555-0100');
+    expect(box.selectionStart).toBe(2);
+  });
+
   it('keeps the cursor in place when a digit is corrected in the middle', () => {
     // "(905) 555-0100" with the last 5 deleted: the cursor stays after the second 5.
     const { box } = typed('(905) 55-0100', 8);

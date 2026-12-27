@@ -30,7 +30,7 @@ const filter = new FilterXSS({
     h4: ALIGN,
     blockquote: ALIGN,
     ul: [],
-    ol: [],
+    ol: ['start'],
     li: ALIGN,
     table: [],
     thead: [],
@@ -45,6 +45,8 @@ const filter = new FilterXSS({
     if (!isWhiteAttr) return undefined;
     // A cell may span a few rows or columns; anything else is dropped.
     if (name === 'colspan' || name === 'rowspan') return /^[1-9]\d?$/.test(value) ? `${name}="${value}"` : '';
+    // A numbered list may go on from an earlier one.
+    if (name === 'start') return /^[1-9]\d{0,2}$/.test(value) ? `start="${value}"` : '';
     if (name !== 'style') return undefined;
     const align = /(?:^|;)\s*text-align\s*:\s*(center|right|justify)\s*(?:;|$)/i.exec(value);
     return align ? `style="text-align:${align[1].toLowerCase()};"` : '';
@@ -81,6 +83,16 @@ export function sanitizeUrl(url = ''): string {
   return safeHref(url) ? url.trim() : '';
 }
 
+/** The digits of a phone number, without the country code: "+1 905…" and "905…" are the same number. */
+export function phoneDigits(text: string): string {
+  return text.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+}
+
+/** The link that dials a phone number, or '' when the text isn't exactly one 10-digit number (an extension, two numbers, words). */
+export function phoneHref(text: string): string {
+  return /^\s*\+?[\d\s().-]+$/.test(text) && phoneDigits(text).length === 10 ? `tel:+1${phoneDigits(text)}` : '';
+}
+
 /**
  * A link as people type it, completed to a full address: "example.org" gets
  * https://, "info@example.org" mailto:, a phone number tel:, and "contact-us" its
@@ -88,13 +100,11 @@ export function sanitizeUrl(url = ''): string {
  * whether it may be used.
  */
 export function completeUrl(typed: string): string {
-  const s = typed.trim();
+  // A scheme in capitals ("Https://") passes the check below, but the text cleaner would empty it.
+  const s = typed.trim().replace(/^[a-z]+:/i, (scheme) => scheme.toLowerCase());
   if (s === '' || safeHref(s)) return s;
   if (/^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$/.test(s)) return `mailto:${s}`;
-  if (/^\+?[\d\s().-]+$/.test(s)) {
-    const digits = s.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
-    return digits.length === 10 ? `tel:+1${digits}` : s;
-  }
+  if (/^\+?[\d\s().-]+$/.test(s)) return phoneHref(s) || s;
   if (/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i.test(s)) return `https://${s}`;
   if (/^[a-z0-9-]+(?:\/[a-z0-9-]+)*\/?(?:[?#]\S*)?$/i.test(s)) return `/${s}`;
   return s;

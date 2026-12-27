@@ -3,9 +3,9 @@
 
    - Saves run one at a time. A change made while one is on its way is sent
      after it, so an older save can never land on top of a newer one.
-   - Nothing typed is lost by leaving: a link in the editor waits for the save,
-     closing the tab sends what is waiting, and the browser asks first when that
-     can't work (a failed save, or a page too big to send while closing).
+   - Nothing typed is lost by leaving: a link in the editor waits for the save, and
+     while anything is unsaved the browser asks before closing or reloading (a
+     reload would open the older draft). Left anyway, the last change is still sent.
    - A sign-in that has run out is named as that, not as a connection problem.
    - The preview only shows the page being edited: its links and forms are off.
 
@@ -21,7 +21,7 @@
         editor.changed({ reload });   // something changed; reload: redraw the preview
    Loaded before the editor's own script, as a plain browser script. */
 (function () {
-  const KEEPALIVE_MAX = 60000; // bytes a browser will still send for a page that is closing (its limit is 64 KB)
+  const NO_ANSWER_MS = 30000; // a save nobody answers counts as failed, so the next one can go
 
   window.shEditor = function (opts) {
     const byId = (id) => document.getElementById(id);
@@ -74,7 +74,7 @@
         // An expired Cloudflare sign-in answers with a redirect to its sign-in page,
         // on another domain. Followed, that fails like a lost connection; not
         // followed, it can be told apart.
-        const res = await fetch(target.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body, redirect: 'manual' });
+        const res = await fetch(target.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body, redirect: 'manual', signal: AbortSignal.timeout ? AbortSignal.timeout(NO_ANSWER_MS) : undefined });
         if (res.type === 'opaqueredirect' || res.status === 401) return { ok: false, signedOut: true };
         const data = await res.json();
         return { ok: data.ok === true, error: data.error, status: res.status, data };
@@ -136,6 +136,8 @@
       const r = await post(opts.publish, JSON.stringify(opts.publish.body()));
       if (!r.ok) { done(true); retry = publish; showFailure(r, 'publish'); return; }
       done(rev !== at); // typed on while it was publishing
+      const live = byId('open-live'); // its first publish: there is a live page to open now
+      if (live) live.hidden = false;
       if (opts.onPublished) opts.onPublished();
     }
     publishBtn.addEventListener('click', publish);
@@ -148,17 +150,30 @@
     // saved, stay, with the reason on screen.
     document.addEventListener('click', (e) => {
       const a = e.target.closest && e.target.closest('a[href]');
-      if (!a || !waiting() || a.target || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      // Not a link in the text being edited: a click there only moves the cursor.
+      if (!a || a.closest('.rt-editor') || !waiting() || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      // The draft in its own tab: open the tab now, while the click allows it, and
+      // show the draft once it holds the last words. Other new tabs are unaffected.
+      if (a.target) {
+        const tab = a.id === 'open-draft' ? window.open('', '_blank') : null;
+        if (!tab) return;
+        e.preventDefault();
+        tab.opener = null;
+        void flush().then(() => { tab.location.href = a.href; });
+        return;
+      }
       e.preventDefault();
       void flush().then((ok) => { if (ok) window.location.assign(a.href); });
     });
     window.addEventListener('beforeunload', (e) => {
-      if (waiting() && (failed || new Blob([last()]).size > KEEPALIVE_MAX)) e.preventDefault();
+      if (waiting()) e.preventDefault();
     });
     window.addEventListener('pagehide', () => {
       if (!waiting() || failed) return;
-      try { void fetch(opts.save.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: last(), keepalive: true }).catch(() => {}); } catch { /* too big: the browser asked before leaving */ }
+      try { void fetch(opts.save.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: last(), keepalive: true }).catch(() => {}); } catch { /* too big to send while closing: the browser asked before leaving */ }
     });
+    // The page was just deleted: a save now would bring it back.
+    document.addEventListener('sh-deleted', () => { clearTimeout(timer); saved = rev; });
 
     // --- the preview frame ----------------------------------------------------------
     preview.addEventListener('load', () => {
