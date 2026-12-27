@@ -112,13 +112,23 @@ describe('saving in the admin editors', () => {
     expect(tab.location.href).toContain('/x?preview=1');
   });
 
-  it('does not bring back a page that was just deleted', async () => {
+  it('saves nothing while a page is being deleted, and goes on if the delete fails', async () => {
     const { calls, type } = start();
-    type('x');
-    document.dispatchEvent(new Event('sh-deleted'));
+    const stop = (window as unknown as { shStopSaving: () => Promise<() => void> }).shStopSaving;
+    type('one');
+    await vi.advanceTimersByTimeAsync(700);
+    let resume: (() => void) | undefined;
+    void stop().then((r) => { resume = r; });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resume).toBeUndefined(); // a save is still on its way
+    await calls[0].answer(ok());
+    expect(resume).toBeDefined();
+    type('two');
     window.dispatchEvent(new Event('pagehide'));
     await vi.advanceTimersByTimeAsync(2000);
-    expect(calls).toHaveLength(0);
+    expect(calls).toHaveLength(1);
+    resume?.();
+    expect(calls[1].body).toBe('{"text":"two"}');
   });
 
   it('finishes the save before following a link out of the editor', () => {

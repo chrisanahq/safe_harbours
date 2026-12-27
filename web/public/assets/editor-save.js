@@ -35,7 +35,7 @@
 
     // `rev` counts changes; `saved` is the count the last good save held.
     let rev = 0, saved = 0, previewRev = 0;
-    let running = null, timer, reloadDue = false, failed = false, publishing = false;
+    let running = null, timer, reloadDue = false, failed = false, publishing = false, stopped = false;
     let retry = () => flush();
 
     const setState = (s) => {
@@ -85,7 +85,7 @@
 
     async function run() {
       setState('saving');
-      while (saved !== rev) {
+      while (waiting()) {
         const at = rev;
         const reload = reloadDue;
         reloadDue = false;
@@ -120,7 +120,7 @@
       setState('saving');
       markPending(true);
       clearTimeout(timer);
-      timer = setTimeout(flush, opts.delay);
+      if (!stopped) timer = setTimeout(flush, opts.delay);
     }
 
     async function publish() {
@@ -144,7 +144,7 @@
     retryBtn.addEventListener('click', () => { hide(); void retry(); });
 
     // --- leaving -----------------------------------------------------------------
-    const waiting = () => saved !== rev;
+    const waiting = () => !stopped && saved !== rev;
     const last = () => JSON.stringify(opts.save.body());
     // A link in the editor's own chrome: finish the save, then go. If it can't be
     // saved, stay, with the reason on screen.
@@ -172,8 +172,15 @@
       if (!waiting() || failed) return;
       try { void fetch(opts.save.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: last(), keepalive: true }).catch(() => {}); } catch { /* too big to send while closing: the browser asked before leaving */ }
     });
-    // The page was just deleted: a save now would bring it back.
-    document.addEventListener('sh-deleted', () => { clearTimeout(timer); saved = rev; });
+    // Before the page is deleted: a save that lands after that would bring it back.
+    // Resolves once nothing is on its way, to a function that turns saving on again
+    // (for a delete that failed).
+    window.shStopSaving = async () => {
+      clearTimeout(timer);
+      stopped = true;
+      if (running) await running;
+      return () => { stopped = false; if (waiting()) void flush(); };
+    };
 
     // --- the preview frame ----------------------------------------------------------
     preview.addEventListener('load', () => {

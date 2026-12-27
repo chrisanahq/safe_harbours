@@ -7,8 +7,9 @@
 
 const LIST_STYLE = /mso-list\s*:\s*l\d+\s+level(\d+)/i;
 const MARKER_STYLE = /mso-list\s*:\s*ignore/i;
-// "1." "2)" "(a)" "iv.": a numbered list. Anything else (·, o, §, –) is a bullet.
-const NUMBERED = /^\s*\(?(\d+|[a-z]|[ivxlc]+)\s*[.)]/i;
+// "1." "2)" "(a)" "iv." "2.1": a numbered list, whose number is the last one in it.
+// Anything else (·, o, §, –) is a bullet.
+const NUMBERED = /^\(?(?:(?:\d+\.)*(\d+)[.)]?|(?:[a-z]|[ivxlc]+)[.)])$/i;
 
 const styleOf = (el: Element) => el.getAttribute('style') ?? '';
 
@@ -44,8 +45,9 @@ export function convertWordLists(doc: Document): void {
     if (!style) continue;
     const level = Number(style[1]);
     const marker = takeMarker(p);
-    const number = NUMBERED.exec(marker)?.[1];
-    const tag = number === undefined ? 'ul' : 'ol';
+    const numbered = NUMBERED.exec(marker);
+    const tag = numbered ? 'ol' : 'ul';
+    const start = Number(numbered?.[1] ?? 1);
     const item = doc.createElement('li');
     while (p.firstChild) item.appendChild(p.firstChild);
 
@@ -60,7 +62,7 @@ export function convertWordLists(doc: Document): void {
     }
     if (last?.level === level) open.pop(); // another kind of list at the same level
     const list = doc.createElement(tag);
-    if (number !== undefined && /^\d+$/.test(number) && Number(number) > 1) list.setAttribute('start', String(Number(number)));
+    if (start > 1) list.setAttribute('start', String(start));
     list.appendChild(item);
     const parent = open.at(-1)?.list.lastElementChild;
     if (parent) {

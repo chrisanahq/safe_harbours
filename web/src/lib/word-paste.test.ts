@@ -33,6 +33,11 @@ describe('lists pasted from Word', () => {
       .toBe('<ol><li>Apply<ul><li>Form<ol><li>References</li></ol></li></ul></li><li>Meet us</li></ol>');
   });
 
+  it('count sub-steps numbered 2.1, 2.2 from one', () => {
+    expect(body(`${item('1.', 'Apply')}${item('2.', 'Meet')}${item('2.1.', 'At home', 2)}${item('2.2', 'At the office', 2)}<p>Then</p>${item('2.3', 'By phone', 2)}`))
+      .toBe('<ol><li>Apply</li><li>Meet<ol><li>At home</li><li>At the office</li></ol></li></ol><p>Then</p><ol start="3"><li>By phone</li></ol>');
+  });
+
   it('leave a numbered heading a heading, with its number', () => {
     expect(body(item('1.', 'Purpose').replace(/^<p/, '<h1').replace(/<\/p>$/, '</h1>')).replace(/ style="[^"]*"| class="[^"]*"/g, '')).toBe('<h1>1. Purpose</h1>');
   });

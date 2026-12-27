@@ -69,6 +69,7 @@
 .pane--edit .rt-toolbar button[aria-pressed='true'] { background: var(--control-active); color: var(--brand-deep); }
 .pane--edit .rt-toolbar button:hover { background: #e6e8ee; }
 .pane--edit .rt-toolbar button:disabled { opacity: 0.35; cursor: default; background: transparent; }
+.rt-editor .rt-nested { list-style: none; }
 .rt-editor .rt-bold { font-weight: 700; }
 .rt-editor .rt-italic { font-style: italic; }
 .rt-editor .rt-underline { text-decoration: underline; }

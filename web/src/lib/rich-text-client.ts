@@ -34,8 +34,9 @@ function attach(rt: Element) {
   const editor = createEditor({
     namespace: 'sh-rich',
     // Without a class for it, a selection dragged across table cells is invisible,
-    // and so are underline and bold with italic.
-    theme: { tableCellSelected: 'rt-cell-selected', text: { bold: 'rt-bold', italic: 'rt-italic', underline: 'rt-underline' } },
+    // and so are underline and bold with italic. A list inside a list sits in an item
+    // of its own here, which would show a number or bullet of its own.
+    theme: { tableCellSelected: 'rt-cell-selected', list: { nested: { listitem: 'rt-nested' } }, text: { bold: 'rt-bold', italic: 'rt-italic', underline: 'rt-underline' } },
     // Table nodes are registered only where the widget asks for them
     // (data-rt-tables: the article body), so an article that already holds a
     // table survives being opened and edited; without them the editor flattens

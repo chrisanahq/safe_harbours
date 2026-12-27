@@ -175,13 +175,15 @@ const composerConfig = {
         return;
       }
       btn.disabled = true;
+      const resumeSaving = await window.shStopSaving();
       try {
         const res = await fetch('/api/admin/pages', {
           method: 'DELETE', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ slug }),
         });
-        if ((await res.json()).ok) { document.dispatchEvent(new Event('sh-deleted')); window.location.href = '/admin/pages'; return; }
+        if ((await res.json()).ok) { window.location.href = '/admin/pages'; return; }
       } catch {}
+      resumeSaving();
       btn.disabled = false; btn.textContent = 'Delete failed — try again';
     });
   </script>
