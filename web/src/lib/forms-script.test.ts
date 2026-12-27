@@ -90,6 +90,52 @@ describe('the foster-parent form script', () => {
   });
 });
 
+describe('the phone box', () => {
+  /** Type into the phone box as a browser reports it: the whole value, and where the cursor is. */
+  function typed(value: string, caret = value.length) {
+    const { form, sent, submit } = openForm();
+    form.querySelectorAll('.sh-choice').forEach((q) => { q.remove(); });
+    const box = form.querySelector<HTMLInputElement>('[name="phone"]');
+    if (!box) throw new Error('the phone box is missing');
+    box.value = value;
+    box.setSelectionRange(caret, caret);
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    return { box, sent, submit };
+  }
+
+  it.each(['+1 905 555 0100', '1-905-555-0100', '19055550100', '905.555.0100'])('sends %s as the same number', async (value) => {
+    const { sent, submit } = typed(value);
+    await submit();
+    expect(sent[0]).toMatchObject({ phone: '(905) 555-0100' });
+  });
+
+  it('asks about a number with too many digits instead of cutting it', async () => {
+    const { box, sent, submit } = typed('905-555-0100 x12');
+    await submit();
+    expect(sent).toHaveLength(0);
+    expect(box.value).toBe('905-555-0100 x12');
+    expect(box.closest('.sh-field')?.querySelector('.sh-err')?.textContent).toContain('extension');
+  });
+
+  it('lets the first digit of a 416 number be corrected', () => {
+    // "(516) 555-0100" with the wrong 5 deleted, then a 4 typed there.
+    const { box } = typed('(16) 555-0100', 1);
+    expect(box.value).toBe('(16) 555-0100');
+    box.value = '(416) 555-0100';
+    box.setSelectionRange(2, 2);
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(box.value).toBe('(416) 555-0100');
+    expect(box.selectionStart).toBe(2);
+  });
+
+  it('keeps the cursor in place when a digit is corrected in the middle', () => {
+    // "(905) 555-0100" with the last 5 deleted: the cursor stays after the second 5.
+    const { box } = typed('(905) 55-0100', 8);
+    expect(box.value).toBe('(905) 550-100');
+    expect(box.selectionStart).toBe(8);
+  });
+});
+
 describe('the job form script', () => {
   /** The job form's file box and a few of its questions, with the chosen file. */
   function openJobForm(file: { name: string; size: number }) {

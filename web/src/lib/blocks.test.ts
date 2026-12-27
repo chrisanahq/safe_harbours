@@ -194,6 +194,9 @@ describe('saving a page', () => {
     expect(embed('https://www.google.ca/maps/embed?pb=abc')).toBe('https://www.google.ca/maps/embed?pb=abc');
     expect(embed('https://evil.example/frame')).toBe('');
     expect(embed('http://www.google.com/maps/embed')).toBe('');
+    // What "Copy HTML" gives, and an address-bar link, which Google won't let a page show.
+    expect(embed('<iframe src="https://www.google.com/maps/embed?pb=a&amp;b=c" width="600"></iframe>')).toBe('https://www.google.com/maps/embed?pb=a&b=c');
+    expect(embed('https://www.google.com/maps/place/Hamilton')).toBe('');
     expect(embed('/admin')).toBe('');
     const calendly = (url: string) => clean([{ kind: 'eventSection', body: JSON.stringify({ eyebrow: '', heading: 'H', body: '', calendlyUrl: url }) }])[0].calendlyUrl;
     expect(calendly('https://calendly.com/safe-harbours/intro')).toBe('https://calendly.com/safe-harbours/intro');
@@ -210,7 +213,7 @@ describe('saving a page', () => {
       { kind: 'hero', body: '[]' },
     ];
     const kept = cleanBlocks(stored, storedValues(stored));
-    expect(kept).toEqual({ ok: true, blocks: stored });
+    expect(kept).toEqual({ ok: true, blocks: stored, notes: [] });
     expect(cleanBlocks([{ kind: 'retiredKind', body: '{"x": 2}' }], storedValues(stored)).ok).toBe(false);
     expect(cleanBlocks([{ kind: 'textBlock', body: '{broken' }], storedValues(stored)).ok).toBe(false);
   });
@@ -247,5 +250,21 @@ describe('a date field', () => {
   it('is cleaned when an editor saves the job section', () => {
     const [job] = clean([{ kind: 'jobApplication', body: JSON.stringify({ ...BLOCK_SPECS.jobApplication.defaults, posted: '2026-12-08', closes: '<b>soon</b>' }) }]);
     expect(job).toMatchObject({ posted: '2026-12-08', closes: '' });
+  });
+});
+
+describe('a link the site cannot use', () => {
+  const save = (href: string) => cleanBlocks([{ kind: 'cta', body: JSON.stringify({ heading: 'H', body: '', label: 'Go', href }) }], new Set());
+
+  it('is completed when it was only typed short', () => {
+    const r = save('example.org/start');
+    expect(r.ok && (JSON.parse(r.blocks[0].body) as { href: string }).href).toBe('https://example.org/start');
+    expect(r.ok && r.notes).toEqual([]);
+  });
+
+  it('is left out, and the editor is told which one', () => {
+    const r = save('see our website');
+    expect(r.ok && (JSON.parse(r.blocks[0].body) as { href: string }).href).toBe('');
+    expect(r.ok && r.notes).toEqual(['“Button link” in “Call to action” isn’t an address this site can use, so it was left out: see our website']);
   });
 });

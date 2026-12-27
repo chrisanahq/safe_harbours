@@ -6,14 +6,19 @@ export const prerender = false;
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../lib/admin';
 import { EDITABLE_PAGES } from '../../lib/pages';
+import { usesJobFeed } from '../../lib/careers';
 
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
 
 // Pages that cannot be edited here yet (shown greyed so the list feels complete).
-// The careers page's own text is fixed in code; its openings are job pages,
-// which are campaign pages (lib/job-pages.ts).
+// The careers page's own text is fixed in code; its openings come from FileDrop, or
+// are job pages, which are campaign pages (lib/careers.ts).
+const JOBS = usesJobFeed()
+  ? 'Its jobs come from FileDrop: post and change them there.'
+  : 'Jobs are campaign pages: add a “Job details and application form” section.';
 const MANAGED_ELSEWHERE = [
-  { name: 'Careers', where: 'Its text is fixed for now. Jobs are campaign pages: add a “Job details and application form” section.' },
+  { name: 'Careers', where: `Its text is fixed for now. ${JOBS}` },
+  { name: 'Resources page', where: 'Its heading and introduction are fixed for now. The articles on it are under “Resources” at the top.' },
 ];
 ---
 <AdminLayout title="Pages" active="pages">

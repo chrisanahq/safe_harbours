@@ -36,7 +36,9 @@
     try {
       var fd = new FormData();
       fd.append('file', await shrink(file));
-      var res = await fetch('/api/admin/upload', { method: 'POST', body: fd });
+      // Not followed: an expired sign-in answers with a redirect to another site (editor-save.js).
+      var res = await fetch('/api/admin/upload', { method: 'POST', body: fd, redirect: 'manual' });
+      if (res.type === 'opaqueredirect' || res.status === 401) return { ok: false, error: 'You’ve been signed out. Sign in again in another tab, then choose the picture again.' };
       var d = await res.json();
       if (d && d.ok) return { ok: true, img: d.img };
       return { ok: false, error: (d && d.error) || 'Upload failed' };

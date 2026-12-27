@@ -4,6 +4,7 @@
 // person as the headline, tappable email/phone, and the message as a serif
 // pull-quote. Table-based + inline styles for broad client support
 // (Outlook/Gmail/Apple Mail); all interpolated values are HTML-escaped.
+import { phoneHref } from './sanitize';
 
 const esc = (s: string | number | null | undefined) =>
   String(s ?? '')
@@ -11,11 +12,6 @@ const esc = (s: string | number | null | undefined) =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
-
-const telHref = (phone: string) => {
-  const d = phone.replace(/\D/g, '');
-  return d.length === 10 ? `+1${d}` : d;
-};
 
 const HEAD = "Montserrat,'Segoe UI','Helvetica Neue',Helvetica,Arial,sans-serif";
 const BODY = "'Source Sans 3','Segoe UI','Helvetica Neue',Helvetica,Arial,sans-serif";
@@ -52,7 +48,7 @@ export function renderEmail(m: EmailModel): string {
       ? `<tr>${labelCell('Email')}<td style="padding:14px 0 0;font-family:${BODY};font-size:17px;line-height:1.4;"><a href="mailto:${esc(m.email)}" style="color:#c0392b;text-decoration:none;font-weight:600;">${esc(m.email)}</a></td></tr>`
       : '') +
     (m.phone
-      ? `<tr>${labelCell('Phone')}<td style="padding:10px 0 0;font-family:${BODY};font-size:17px;line-height:1.4;"><a href="tel:${esc(telHref(m.phone))}" style="color:${SLATE};text-decoration:none;font-weight:600;">${esc(m.phone)}</a></td></tr>`
+      ? `<tr>${labelCell('Phone')}<td style="padding:10px 0 0;font-family:${BODY};font-size:17px;line-height:1.4;"><a href="${esc(phoneHref(m.phone) || `tel:${m.phone.replace(/\D/g, '')}`)}" style="color:${SLATE};text-decoration:none;font-weight:600;">${esc(m.phone)}</a></td></tr>`
       : '') +
     (m.rows ?? [])
       .map(

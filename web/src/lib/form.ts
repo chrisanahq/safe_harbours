@@ -1,4 +1,5 @@
 // Reading and validating what the site's public forms send (api/contact, api/subscribe).
+import { phoneDigits } from './sanitize';
 
 /**
  * One text field from a submitted form: trimmed and cut to `max` characters.
@@ -22,7 +23,7 @@ export function oneLine(value: unknown, max: number): string {
  * matches what forms.js itself validates.
  */
 export function isValidPhone(value: string): boolean {
-  return value.replace(/\D/g, '').length === 10;
+  return phoneDigits(value).length === 10;
 }
 
 /**

@@ -45,6 +45,7 @@ const fmt = (d: Date) => (Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(
             <span class="row__meta muted">{[fmt(a.date), a.category].filter(Boolean).join(' · ')}</span>
           </a>
           <span class:list={['badge', a.published ? 'badge--live' : 'badge--draft']}>{a.published ? 'Live' : 'Draft'}</span>
+          {a.unpublishedEdits && <span class="badge badge--draft">Unpublished edits</span>}
           <a class="btn btn--ghost row__edit" href={`/admin/articles/${a.slug}`}>Edit</a>
           <button type="button" class="btn btn--quiet row__del" data-slug={a.slug} data-title={a.title || a.slug}>Delete</button>
         </li>
@@ -59,8 +60,8 @@ const fmt = (d: Date) => (Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(
     .intro { margin: 0.4rem 0 1.75rem; }
     .empty { padding: 2rem 0; }
     .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
-    .row { display: flex; align-items: center; gap: 0.85rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.75rem 1rem; box-shadow: var(--shadow); }
-    .row__main { flex: 1; min-width: 0; text-decoration: none; color: inherit; display: grid; gap: 0.15rem; }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.85rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.75rem 1rem; box-shadow: var(--shadow); }
+    .row__main { flex: 1 1 14rem; min-width: 0; text-decoration: none; color: inherit; display: grid; gap: 0.15rem; }
     .row__title { font-weight: 600; }
     .row__meta { font-size: 0.85rem; }
     .badge { font-size: 0.72rem; font-weight: 700; padding: 0.2rem 0.55rem; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.03em; }

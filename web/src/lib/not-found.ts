@@ -19,3 +19,14 @@ export function isProbe(path: string, { atRoot = false }: { atRoot?: boolean } =
     (atRoot && SYSTEM_PREFIXES.has(parts[0].toLowerCase()))
   );
 }
+
+/**
+ * The lower-case address to try for one that found nothing, or null when it has
+ * no capitals or is not an address a person would type (files, the site's own
+ * folders, anything but plain letters, digits, dashes and slashes).
+ */
+export function lowercasePath(pathname: string): string | null {
+  const lower = pathname.toLowerCase();
+  if (lower === pathname || !/^(?:\/[a-z0-9-]+)+\/?$/.test(lower)) return null;
+  return isProbe(lower.slice(1), { atRoot: true }) ? null : lower;
+}

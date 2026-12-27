@@ -9,8 +9,8 @@ already in the repo.
 > **Marketing/editor docs:** see [`marketing-guide.md`](marketing-guide.md)
 > for the plain-language, task-oriented guide. This file is the engineering view.
 
-> **Status:** built, not live. The live domain is still WordPress; this console
-> has never been used on real content. File paths below are under `web/src/`,
+> **Status:** live since 9 December 2026: what is published here is what visitors
+> see. File paths below are under `web/src/`,
 > except `db/…` and `public/…`, which are under `web/`.
 
 ## What an editor can do (`/admin`, behind Cloudflare Access)
@@ -53,7 +53,9 @@ R2 (`MEDIA`) stores editor-uploaded images, resized in the Worker (`/api/admin/u
 | Block render engine | `components/BlockRenderer.astro` + the per-kind components |
 | Catch-all for campaign pages | `pages/[...slug].astro` |
 | Job pages: the route, the job section, Current Openings, the application form and its endpoint | `pages/careers/[slug].astro`, `lib/job-pages.ts`, `components/JobApplication.astro`, `components/CareersOpenings.astro`, `lib/job-application.ts`, `pages/api/apply.ts` (FileDrop: `lib/filedrop.ts`) |
-| Shared live-preview composer (both editors) | `public/assets/composer.js` |
+| Shared live-preview composer (both page editors) | `public/assets/composer.js` |
+| Saving, publishing, leaving and the preview frame (all three editors) | `public/assets/editor-save.js` (tests: `lib/editor-save.test.ts`). Saves run one at a time; leaving waits for them |
+| The formatted text box | `lib/rich-text-client.ts` (Lexical; undo, links, dividing lines), `lib/word-paste.ts` |
 | Admin shell / editors | `layouts/AdminLayout.astro`, `pages/admin/**` |
 | Write endpoints | `pages/api/admin/{blocks,publish,settings,upload,pages,pages/publish,redirects,articles,articles/publish}.ts` (plus `login.ts` and `logout.ts` for the local password sign-in) |
 | Tag / pixel / conversion injection | `layouts/ThemeLayout.astro` |
@@ -99,7 +101,9 @@ Saving follows these rules (`cleanBlocks`, with the editor script for rule 4):
 
 1. A field whose value is identical to what the page already stores (draft or
    published) is kept exactly. Re-saving a page cannot change content nobody touched.
-2. A field an editor changed is cleaned by its kind.
+2. A field an editor changed is cleaned by its kind. A link typed short
+   (`example.org`, `contact-us`) is completed; one that can't be used is left out,
+   and the save's `notes` tell the editor which.
 3. A value that is not one of the type's fields (a background, a variant class)
    is a layout setting: it is kept only while it matches what is stored, or what
    a new section starts with. It can never be introduced by a save.
@@ -165,7 +169,7 @@ so treat the password as a stopgap for local work, not as production sign-in.
 ## Deploying changes
 
 - **Worker code** deploys on a push to `main` that changes `web/` (`.github/workflows/deploy.yml`),
-  when deploys are on. They are currently off; see the root README.
+  which reaches visitors within minutes.
 - **New D1 tables/columns are NOT applied by CI** — apply the migration to
   production manually (additive `CREATE TABLE IF NOT EXISTS`, so it's idempotent
   and won't touch existing data):
@@ -182,7 +186,7 @@ so treat the password as a stopgap for local work, not as production sign-in.
 
 - **A/B testing.** At this traffic the binding constraint is statistical power, not
   tooling, and a variant-keyed edge cache adds correctness risk for little near-term
-  value. Use two campaign pages + distinct form event names and compare conversion
-  trends instead. Revisit when traffic justifies the formal framework.
+  value. Use two campaign pages and compare them in Google Analytics by the page each
+  form was sent from (event names are per kind of form, not per page). Revisit when traffic justifies the formal framework.
 - **Campaign pages in the main nav.** They're standalone + out-of-nav by default
   (`in_nav` column exists but isn't wired into navigation yet).

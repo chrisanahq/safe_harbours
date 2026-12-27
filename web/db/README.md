@@ -110,9 +110,8 @@ Running it again downloads only new pictures and replaces the drafts (see
 above). Run it once more just before go-live to pick up what was published since.
 Pointing it at the deployed database (`--remote`) needs the owner's word.
 
-## Going live
+## The live database
 
-Not yet. The seed files hold a copy captured in June 2026, and the WordPress
-site has moved on since. Do not seed a database that will serve visitors from
-this capture: bring the articles over with the import above, and the pages'
-small wording changes by hand in the editing console.
+Live since 9 December 2026. The seed files hold a copy captured in June 2026, and
+editors have changed the live content since. **Never seed or import into the
+deployed database now**: both would replace what editors wrote.

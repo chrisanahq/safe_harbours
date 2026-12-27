@@ -114,7 +114,8 @@ const composerConfig = {
             <button type="button" data-vp="tablet" aria-pressed="false" title="Tablet">Tablet</button>
             <button type="button" data-vp="mobile" aria-pressed="false" title="Mobile">Mobile</button>
           </div>
-          <a href={page.path} target="_blank" rel="noopener">Open ↗</a>
+          <a id="open-draft" href={previewSrc} target="_blank" rel="noopener">Open draft ↗</a>
+          <a href={page.path} target="_blank" rel="noopener">Open live page ↗</a>
         </div>
       </div>
       <iframe id="preview" src={previewSrc} title={`Preview of ${page.name}`}></iframe>
@@ -143,5 +144,6 @@ const composerConfig = {
   </script>
   <script type="application/json" id="cms-composer-config" is:inline set:html={jsonForScript(composerConfig)}></script>
   <script src="/assets/upload-image.js" is:inline></script>
+  <script src="/assets/editor-save.js" is:inline></script>
   <script src="/assets/composer.js" is:inline></script>
 </AdminLayout>

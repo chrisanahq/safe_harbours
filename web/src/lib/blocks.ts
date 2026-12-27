@@ -12,14 +12,15 @@
 //
 // This module must stay free of `cloudflare:workers` so it can be unit-tested.
 import { isRecord } from './plain-object';
-import { sanitizeRich, sanitizeUrl, toPlainText } from './sanitize';
+import { completeUrl, sanitizeRich, sanitizeUrl, toPlainText } from './sanitize';
 
 /**
  * What a field holds, and so how it is cleaned when an editor changes it:
  *   plain    one line of text            → text only
  *   text     a longer piece of text      → text only (a taller box; line breaks are not kept)
  *   rich     formatted text (the editor) → the allowed tags (lib/sanitize.ts)
- *   url      a link address              → http(s), mailto, tel, or a site path; with `hosts`, https on those sites only
+ *   url      a link address              → http(s), mailto, tel, or a site path; with `hosts`, https on those sites only.
+ *                                          One that can't be used is left out and reported back to the editor.
  *   toggle   on / off                    → true or false
  *   date     a day (the browser's date box) → YYYY-MM-DD, or '' when blank or not a real day
  *   select   one of `opts`               → one of `opts`
@@ -40,6 +41,8 @@ export interface FieldSpec {
   opts?: [string, string][];
   /** url: the only sites the address may point at (an embedded map or scheduler). */
   hosts?: string[];
+  /** url with `hosts`: the address must start with this path (Google only lets its embed addresses be shown in a page). */
+  path?: string;
   /** rich: also offer a bullet-list button. */
   lists?: boolean;
   /** repeater: the word after "+ Add". */
@@ -296,7 +299,7 @@ export const BLOCK_SPECS = {
   },
   map: {
     label: 'Map',
-    fields: [{ n: 'embed', t: 'url', l: 'Google Maps embed URL', hosts: ['www.google.com', 'maps.google.com', 'www.google.ca', 'maps.google.ca'] }],
+    fields: [{ n: 'embed', t: 'url', l: 'Map (in Google Maps: Share, then “Embed a map”, then “Copy HTML”, and paste it here)', path: '/maps/embed', hosts: ['www.google.com', 'maps.google.com', 'www.google.ca', 'maps.google.ca'] }],
     defaults: { embed: '' },
   },
   eventSection: {
@@ -439,7 +442,8 @@ export interface KindAndBody {
   body: string;
 }
 
-export type CleanBlocksResult = { ok: true; blocks: KindAndBody[] } | { ok: false; error: string };
+/** `notes`: what was left out of an accepted save, in words for the editor. */
+export type CleanBlocksResult = { ok: true; blocks: KindAndBody[]; notes: string[] } | { ok: false; error: string };
 
 /** Shown to the editor when a save is refused. */
 export const UNREADABLE_SAVE = 'One of the sections could not be read, so nothing was saved. Reload the page and try again.';
@@ -554,12 +558,14 @@ function cleanImage(v: unknown): Record<string, unknown> {
 const BG_IMAGE = /^url\('\/(?!\/)[\w\-./%+@~]+'\)$/;
 
 /** A link address; with `hosts`, an https address on one of those sites (an embed), else nothing. */
-function cleanUrl(v: string, hosts: string[] | undefined): string {
-  const url = sanitizeUrl(v);
+function cleanUrl(v: string, { hosts, path }: FieldSpec): string {
+  // Google Maps hands out a whole <iframe …>: take the address out of it.
+  const embed = hosts ? /<iframe\b[^>]*?\ssrc=(["'])(.*?)\1/i.exec(v)?.[2].replace(/&amp;/g, '&') : undefined;
+  const url = sanitizeUrl(completeUrl(embed ?? v));
   if (!hosts || !url) return url;
   try {
     const u = new URL(url);
-    return u.protocol === 'https:' && hosts.includes(u.hostname) ? url : '';
+    return u.protocol === 'https:' && hosts.includes(u.hostname) && (!path || u.pathname.startsWith(path)) ? url : '';
   } catch {
     return '';
   }
@@ -582,7 +588,7 @@ function cleanValue(field: FieldSpec, v: unknown): unknown {
     case 'rich':
       return typeof v === 'string' ? sanitizeRich(v) : '';
     case 'url':
-      return typeof v === 'string' ? cleanUrl(v, field.hosts) : '';
+      return typeof v === 'string' ? cleanUrl(v, field) : '';
     case 'toggle':
       return v === true;
     case 'date':
@@ -607,6 +613,7 @@ function cleanRecord(
   prefix: string,
   stored: Set<string>,
   defaults: Record<string, unknown> | undefined,
+  notes: string[],
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [name, value] of Object.entries(data)) {
@@ -622,11 +629,17 @@ function cleanRecord(
     }
     if (field.t === 'repeater') {
       const items = Array.isArray(value) ? value.slice(0, MAX_ITEMS).filter(isRecord) : [];
-      out[name] = items.map((item) => cleanRecord(kind, field.item ?? [], item, `${path}[].`, stored, undefined));
+      out[name] = items.map((item) => cleanRecord(kind, field.item ?? [], item, `${path}[].`, stored, undefined, notes));
       continue;
     }
     // Unchanged since it was stored → keep exactly. Changed → clean by its kind.
-    out[name] = stored.has(valueKey(kind, path, value)) ? value : cleanValue(field, value);
+    const kept = stored.has(valueKey(kind, path, value)) ? value : cleanValue(field, value);
+    out[name] = kept;
+    if (field.t === 'url' && kept === '' && typeof value === 'string' && value.trim() !== '') {
+      notes.push(field.hosts
+        ? `The address in “${SPECS[kind].label}” can’t be shown on this site, so it was left out. ${field.path ? 'Paste the “Embed a map” code from Google Maps.' : `It must be an https:// address on ${field.hosts[0]}.`}`
+        : `“${field.l}” in “${SPECS[kind].label}” isn’t an address this site can use, so it was left out: ${value.trim().slice(0, 80)}`);
+    }
   }
   return out;
 }
@@ -640,6 +653,7 @@ function cleanRecord(
 export function cleanBlocks(input: unknown, stored: Set<string>): CleanBlocksResult {
   if (!Array.isArray(input)) return { ok: false, error: UNREADABLE_SAVE };
   const blocks: KindAndBody[] = [];
+  const notes: string[] = [];
   for (const entry of input) {
     if (!isRecord(entry) || typeof entry.kind !== 'string' || typeof entry.body !== 'string') {
       return { ok: false, error: UNREADABLE_SAVE };
@@ -661,7 +675,7 @@ export function cleanBlocks(input: unknown, stored: Set<string>): CleanBlocksRes
       continue;
     }
     const spec = SPECS[kind];
-    blocks.push({ kind, body: JSON.stringify(cleanRecord(kind, spec.fields, data, '', stored, spec.defaults)) });
+    blocks.push({ kind, body: JSON.stringify(cleanRecord(kind, spec.fields, data, '', stored, spec.defaults, notes)) });
   }
-  return { ok: true, blocks };
+  return { ok: true, blocks, notes };
 }

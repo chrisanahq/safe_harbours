@@ -43,6 +43,8 @@ Foster Parent, Contact, etc.).
    - **Remove a section:** click **Remove**, then confirm.
    - **Add a picture:** in sections that take an image, click **Upload image…**
      and choose a JPEG or PNG. It's resized for you automatically.
+   - **Links:** select the words, click **Link**, and type a page here
+     (`/contact-us`) or a full address. If an address can't be used, the editor says so.
 4. The status pill at the top shows **Saving… / Saved** — your draft is safe.
 5. When you're happy, click **Publish changes**. The live site updates within a
    few seconds.
@@ -159,8 +161,15 @@ analytics / Google Tag Manager (so you can count it as a conversion), and which
 ## 6. Resources (blog articles)
 
 Top bar → **Resources** to write and publish articles. Same idea as the pages:
-edit, save as a draft, **Publish** when ready. New articles appear on `/resources`
-immediately.
+edit, save as a draft, **Publish** when ready. A new article goes to the top of the
+list on `/resources` as soon as it is published. **Place in the list** decides the
+order: the smallest number comes first, and leaving it blank keeps the article off
+that page.
+
+**Undo** (↶, or Ctrl+Z) works in the text box until you leave the page. Bulleted and
+numbered lists can be pasted from Word.
+
+**Jobs** are not written here. They come from FileDrop: post and change them there.
 
 ---
 
@@ -171,8 +180,8 @@ months to get a trustworthy result, so it isn't worth the complexity yet. If you
 want to compare two approaches now, the practical way is:
 
 1. Build **two campaign pages** (e.g. `/join-a` and `/join-b`).
-2. Give each form a **different event name** (Settings → Form conversions) so you
-   can tell their conversions apart.
+2. Compare them in Google Analytics by the **page** the form was sent from. (Event
+   names are set per kind of form, so both pages send the same one.)
 3. Split your ad spend between the two links and compare the conversion numbers
    over a few weeks as a directional guide.
 

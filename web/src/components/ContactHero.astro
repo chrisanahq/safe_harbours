@@ -3,7 +3,8 @@
 // + phone/email/address are editable; the form (wired by the site-wide forms.js)
 // and the decorative image/circles are fixed furniture. Markup copied from mirror.
 import type { ContactHeroData } from '../lib/content';
-import { toPlainText } from '../lib/sanitize';
+import { phoneHref, toPlainText } from '../lib/sanitize';
+import { isValidEmail } from '../lib/form';
 import { MAX_MESSAGE, MAX_TEXT } from '../lib/enquiry';
 type Props = ContactHeroData;
 const { heading = '', phone = '', email = '', address = '', bg = '', variant = '', description = '', showImage = true } = Astro.props;
@@ -24,9 +25,9 @@ const hasIntro = toPlainText(description) !== '';
             <div class="description" data-cms-field="description" set:html={description}></div>
           ) : (
             <ul class="hero-contact-info">
-              <li><span class="label">Phone:</span><p data-cms-field="phone">{phone}</p></li>
-              <li><span class="label">Email:</span><p data-cms-field="email">{email}</p></li>
-              <li><span class="label">Address:</span><p data-cms-field="address" set:html={address}></p></li>
+              {phone && <li><span class="label">Phone:</span><p>{phoneHref(phone) ? <a class="hero-contact-link" href={phoneHref(phone)} data-cms-field="phone">{phone}</a> : <span data-cms-field="phone">{phone}</span>}</p></li>}
+              {email && <li><span class="label">Email:</span><p>{isValidEmail(email) ? <a class="hero-contact-link" href={`mailto:${email.trim()}`} data-cms-field="email">{email}</a> : <span data-cms-field="email">{email}</span>}</p></li>}
+              <li><span class="label">Address:</span><div class="hero-contact-address" data-cms-field="address" set:html={address}></div></li>
             </ul>
           )}
           {showImage && (
@@ -91,3 +92,13 @@ const hasIntro = toPlainText(description) !== '';
     </div>
   </div>
 </div>
+
+<style>
+  /* The theme colours links for a white page; these sit on the dark photo. */
+  .hero-contact-link { color: inherit; text-decoration: underline; text-underline-offset: 4px; }
+  .hero-contact-link:hover, .hero-contact-link:focus { color: #ffc700; }
+
+  /* As the theme spaces the paragraphs beside it, whether or not the address holds any. */
+  .hero-contact-address { line-height: 1.6; }
+  .hero-contact-address :global(p) { margin: 0; line-height: inherit; }
+</style>

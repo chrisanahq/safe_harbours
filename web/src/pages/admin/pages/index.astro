@@ -11,6 +11,7 @@ import { listAdminPagesStrict, savePageDraft, uniquePageSlug, type AdminPage } f
 import { notLoaded } from '../../../lib/admin-load-error';
 import { isValidCampaignSlug, normalizeSlug } from '../../../lib/reserved-slugs';
 import { slugify } from '../../../lib/articles';
+import { usesJobFeed } from '../../../lib/careers';
 
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
 
@@ -39,6 +40,7 @@ if (Astro.request.method === 'POST') {
   }
 }
 
+const jobsElsewhere = usesJobFeed();
 let pages: AdminPage[];
 try {
   pages = await listAdminPagesStrict();
@@ -55,11 +57,17 @@ try {
       rest of the site, live the moment you publish. New pages are hidden from search and the
       menu until you’re ready.
     </p>
+    {jobsElsewhere ? (
+    <p class="lede muted">
+      Jobs are posted in <strong>FileDrop</strong>, not here. The Careers page shows whatever is open there.
+    </p>
+    ) : (
     <p class="lede muted">
       To post a job, add a <strong>Job details and application form</strong> section to a page. The page
       then lives at <code>/careers/</code> plus its address, and is listed under Current Openings on the
       Careers page while it is open.
     </p>
+    )}
 
     <form class="create" method="POST">
       <h2 class="grouphead">Create a new page</h2>
@@ -88,9 +96,11 @@ try {
               <span class="page__name">{p.title || p.slug}</span>
               <span class="page__path muted">{p.job ? `/careers/${p.slug}` : `/${p.slug}`}</span>
               <span class="page__status">
-                {p.published ? <span class="tag tag--live">Live</span> : <span class="tag tag--draft">Draft</span>}
+                {p.job && jobsElsewhere
+                  ? <span class="tag tag--draft">Not shown: jobs come from FileDrop</span>
+                  : p.published ? <span class="tag tag--live">Live</span> : <span class="tag tag--draft">Draft</span>}
                 {p.job && <span class="tag tag--muted">Job</span>}
-                {p.hasDraft && p.published && <span class="tag tag--draft">Unpublished edits</span>}
+                {p.unpublishedEdits && <span class="tag tag--draft">Unpublished edits</span>}
                 {p.noindex && <span class="tag tag--muted">Hidden from search</span>}
               </span>
               <span class="page__go" aria-hidden="true">Edit →</span>

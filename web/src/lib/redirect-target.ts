@@ -170,7 +170,9 @@ export function createsRedirectCycle(existing: { from: string; to: string }[], f
     if (cur === from) return true; // chain leads back to the source
     if (seen.has(cur)) return true; // a loop elsewhere in the chain
     seen.add(cur);
-    const next = graph.get(cur);
+    // An address with capitals that finds nothing goes on to its lower-case form (middleware.ts).
+    const lower = cur.toLowerCase();
+    const next = graph.get(cur) ?? (lower === cur ? undefined : lower);
     if (next === undefined) return false; // chain ends at a page that is not redirected
     cur = next;
   }

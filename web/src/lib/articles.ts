@@ -30,7 +30,8 @@ export interface AdminArticle {
   date: Date;
   category: string;
   published: boolean;
-  hasDraft: boolean;
+  /** Live, with a draft that differs from what is live. */
+  unpublishedEdits: boolean;
 }
 
 interface Row {
@@ -91,13 +92,13 @@ export async function listArticles(state: State = 'published'): Promise<Article[
 
 /**
  * What the Resources page lists: the featured article (the one flagged, else the
- * newest) and the grid (every other article with a list position, in that
+ * newest with a list position) and the grid (every other article with a list position, in that
  * order). An article without a position, and not featured, is hidden. The feed
  * uses the same rule.
  */
 export function resourcesListing(all: Article[]): { featured: Article | undefined; grid: Article[] } {
   // `.at(0)`: with no articles there is no featured one.
-  const featured = all.find((a) => a.featured) ?? [...all].sort((a, b) => b.date.getTime() - a.date.getTime()).at(0);
+  const featured = all.find((a) => a.featured) ?? all.filter((a) => a.indexOrder !== null).sort((a, b) => b.date.getTime() - a.date.getTime()).at(0);
   const grid = all.filter((a) => a.indexOrder !== null && a.slug !== featured?.slug).sort((a, b) => (a.indexOrder ?? 0) - (b.indexOrder ?? 0));
   return { featured, grid };
 }
@@ -128,18 +129,32 @@ export async function getArticleForView(slug: string, preview: boolean): Promise
   return getArticle(slug, 'published');
 }
 
+// A draft (a) against the live copy (p), field by field, as hasUnpublishedChanges compares them.
+const SAME_AS_LIVE = ['title', 'hero_image', 'thumbnail', 'excerpt', 'author', 'date', 'category', 'related', 'index_order', 'featured', 'body']
+  .map((c) => `a.${c} IS p.${c}`)
+  .join(' AND ');
+
+/** The list position that puts a new article first on the Resources page: one before the lowest in use. */
+export async function firstIndexOrder(): Promise<number> {
+  const r = await requireDb().prepare('SELECT MIN(index_order) AS lowest FROM articles').first<{ lowest: number | null }>();
+  return (r?.lowest ?? 1) - 1;
+}
+
 /** One entry per article for the admin, newest first, with status flags. Throws on a failed read. */
 export async function listAdminArticlesStrict(): Promise<AdminArticle[]> {
   const d = requireDb();
   // 'published' before 'draft' so draft fields (the latest edit) win on display.
   const { results } = await d
-    .prepare('SELECT slug, state, title, date, category FROM articles ORDER BY state DESC')
-    .all<{ slug: string; state: string; title: string; date: string; category: string }>();
+    .prepare(
+      `SELECT a.slug, a.state, a.title, a.date, a.category, p.id IS NOT NULL AND NOT (${SAME_AS_LIVE}) AS edited
+       FROM articles a LEFT JOIN articles p ON p.slug = a.slug AND p.state = 'published' ORDER BY a.state DESC`,
+    )
+    .all<{ slug: string; state: string; title: string; date: string; category: string; edited: number }>();
   const map = new Map<string, AdminArticle>();
   for (const r of results) {
-    const cur: AdminArticle = map.get(r.slug) ?? { slug: r.slug, title: '', date: new Date(0), category: '', published: false, hasDraft: false };
+    const cur: AdminArticle = map.get(r.slug) ?? { slug: r.slug, title: '', date: new Date(0), category: '', published: false, unpublishedEdits: false };
     if (r.state === 'published') cur.published = true;
-    if (r.state === 'draft') cur.hasDraft = true;
+    if (r.state === 'draft') cur.unpublishedEdits = r.edited === 1;
     cur.title = r.title;
     cur.date = new Date(r.date);
     cur.category = r.category;
