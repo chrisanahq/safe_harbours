@@ -85,7 +85,7 @@ moment you publish, no developer needed.
 fine — they won't break anything.
 
 **Delete a page:** open it and click **Delete this page** at the bottom (you'll
-be asked to confirm).
+be asked to confirm). You can bring it back for 30 days.
 
 > New campaign pages are **hidden from search** and **not added to the site menu**
 > by default, so a half-built page never leaks out before you're ready.
@@ -189,8 +189,15 @@ want to compare two approaches now, the practical way is:
 
 ## Quick answers
 
-- **I published something by mistake.** Edit it back and publish again — changes
-  are reversible. Nothing is permanent except deleting a campaign page or article.
+- **I published something by mistake.** Click **Old versions**, then **Put it back**
+  on the version you want, and publish. A copy is kept each time you publish (the
+  last 50), with the date and who did it.
+- **I want to start my changes over.** Click **Old versions**, then **Throw away my
+  unpublished changes**.
+- **I deleted a campaign page or an article.** It is under **Recently deleted** at the
+  bottom of the list for 30 days. **Bring back** makes it a draft again.
+- **It says someone else changed this.** Two people, or two tabs, had the same page
+  open. Copy anything you want to keep, then click **Reload and see the latest**.
 - **My change isn't showing.** Did you click **Publish changes**? Drafts are
   private until published. After publishing, give it a few seconds and refresh.
 - **Can I link to a campaign page from the menu?** Not yet — campaign pages are

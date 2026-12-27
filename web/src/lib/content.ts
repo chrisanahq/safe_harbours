@@ -7,6 +7,7 @@
 // affecting the live site, then hit Publish (copies draft → published).
 import { requireDb } from './db';
 import { safeFormConversions, conversionFor } from './form-conversions';
+import { keepFirstStatement, keepStatements, publishKeeping } from './versions';
 
 export type State = 'draft' | 'published';
 
@@ -331,18 +332,15 @@ export async function getBlocksForView(page: string, slot: string, preview: bool
   return getBlocks(page, slot, 'published');
 }
 
-/**
- * Replace every block in a (page, slot, state) with the supplied list, in order.
- * Positions come from array index. The admin always writes the 'draft' state.
- */
-export async function replaceBlocks(
+/** The writes that replace every block in a (page, slot, state) with the supplied list, in order. */
+export function replaceStatements(
   page: string,
   slot: string,
   blocks: { kind: string; body: string }[],
-  state: State = 'draft',
-): Promise<void> {
+  state: State,
+  now = new Date().toISOString(),
+): D1PreparedStatement[] {
   const d = requireDb();
-  const now = new Date().toISOString();
   const stmts = [d.prepare('DELETE FROM content_blocks WHERE page = ? AND slot = ? AND state = ?').bind(page, slot, state)];
   blocks.forEach((b, i) => {
     stmts.push(
@@ -351,21 +349,37 @@ export async function replaceBlocks(
         .bind(page, slot, b.kind || 'text', b.body || '', i, state, now),
     );
   });
-  await d.batch(stmts);
+  return stmts;
+}
+
+/**
+ * Save a page's draft: every block, in order (positions come from the array
+ * index), under a stamp from lib/history.ts newStamp.
+ */
+export async function replaceBlocks(page: string, slot: string, blocks: { kind: string; body: string }[], now?: string): Promise<void> {
+  await requireDb().batch(replaceStatements(page, slot, blocks, 'draft', now));
 }
 
 /**
  * Promote the current draft to published (copies draft rows over published).
  * Throws if the draft cannot be read, and publishes nothing when there is no
  * draft, so a failed read or a stray call can never replace the live page with
- * nothing. Returns whether anything was published.
+ * nothing. Keeps a copy of what it publishes (lib/versions.ts). Returns whether
+ * anything was published.
  */
-export async function publish(page: string, slot: string): Promise<boolean> {
-  const draft = await getBlocksStrict(page, slot, 'draft');
+export async function publish(page: string, slot: string, title: string, by: string): Promise<boolean> {
+  const [draft, live] = (await Promise.all([getBlocksStrict(page, slot, 'draft'), getBlocksStrict(page, slot, 'published')])).map(kindAndBody);
   if (!draft.length) return false;
-  await replaceBlocks(page, slot, draft.map((b) => ({ kind: b.kind, body: b.body })), 'published');
+  const copy = { kind: 'page', item: page, reason: 'published', title } as const;
+  await publishKeeping(
+    [...(live.length ? [await keepFirstStatement({ ...copy, body: live })] : []), ...keepStatements({ ...copy, body: draft, by })],
+    replaceStatements(page, slot, draft, 'published'),
+  );
   return true;
 }
+
+/** Blocks as they are kept and compared: their type and data, without the row's own details. */
+export const kindAndBody = (blocks: Block[]) => blocks.map((b) => ({ kind: b.kind, body: b.body }));
 
 /** True if the draft differs from the published version (there's something to publish). */
 export async function hasUnpublishedChanges(page: string, slot: string): Promise<boolean> {

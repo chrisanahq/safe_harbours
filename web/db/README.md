@@ -13,9 +13,10 @@ its `/api/admin/*` endpoints) **writes** them.
 | `articles`       | Resource articles. One row per `(slug, state)`.                      | `content-schema.sql` |
 | `settings`       | Site-wide key/values (tag ids, pixels, form conversions).            | `content-schema.sql` |
 | `pages`          | Campaign pages. One row per `(slug, state)`.                         | `content-schema.sql`, `pages-schema.sql` |
+| `versions`       | Old versions and the 30-day trash.                                   | `content-schema.sql`, `versions-schema.sql` |
 | `redirects`      | Old address → new address.                                           | `content-schema.sql`, `redirects-schema.sql` |
 
-(`pages` and `redirects` are defined in two files; both use `CREATE TABLE IF NOT
+(`pages`, `redirects` and `versions` are defined in two files; both use `CREATE TABLE IF NOT
 EXISTS`, so applying either is safe. A deployed database may also still hold
 `postings` and `sync_meta`, left by the retired SharePoint job sync. Nothing
 reads them. Dropping them is a structure change and needs the owner's sign-off.)

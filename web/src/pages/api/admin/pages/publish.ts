@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { isAuthed } from '../../../../lib/admin';
+import { editorOf, isAuthed } from '../../../../lib/admin';
 import { publishPage } from '../../../../lib/landing-pages';
 import { flushPublicPages } from '../../../../lib/cache';
 import { json } from '../../../../lib/json-response';
@@ -21,7 +21,7 @@ export const POST: APIRoute = async ({ request }) => {
   if (!slug) return json({ ok: false, error: 'slug required' }, 400);
 
   try {
-    if (!(await publishPage(slug))) return json({ ok: false, error: 'There is no draft to publish.' }, 400);
+    if (!(await publishPage(slug, await editorOf(request)))) return json({ ok: false, error: 'There is no draft to publish.' }, 400);
     // A job page lives under /careers and is listed on /careers; flush those too
     // (the page may have just become, or stopped being, a job page).
     await flushPublicPages(new URL(request.url).origin, [`/${slug}`, `/careers/${slug}`, '/careers']);

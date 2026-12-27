@@ -9,7 +9,7 @@ import { BLOCK_KINDS, cleanBlocks, specsForEditor, storedValues, type KindAndBod
 import { readWeb, seededPages } from './seed-rows';
 
 // The page loads the shared save code first, then the editor.
-const composerSource = readWeb('public/assets/editor-save.js') + readWeb('public/assets/composer.js');
+const composerSource = readWeb('public/assets/admin-request.js') + readWeb('public/assets/editor-save.js') + readWeb('public/assets/composer.js');
 
 interface SavePayload {
   blocks: KindAndBody[];

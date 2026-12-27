@@ -1,0 +1,56 @@
+---
+// The "Old versions" button and panel in the three editors: look at a kept copy in
+// the preview, put it back as the draft, or throw the draft away. The behaviour is
+// in /assets/versions.js; the rules are in lib/history.ts.
+import type { ItemKind } from '../lib/versions';
+
+interface Props {
+  kind: ItemKind;
+  item: string;
+  noun: 'page' | 'article';
+  /** Visitors can see it now. */
+  live: boolean;
+}
+const { kind, item, noun, live } = Astro.props;
+---
+<button type="button" class="btn btn--ghost" id="versions-open" aria-haspopup="dialog">Old versions</button>
+<dialog id="versions" class="versions" aria-labelledby="versions-title" data-kind={kind} data-item={item} data-noun={noun} data-live={String(live)}>
+  <div class="versions__head">
+    <h2 id="versions-title">Old versions</h2>
+    <button type="button" class="btn btn--quiet" data-close>Close</button>
+  </div>
+  <p class="muted">
+    A copy is kept every time this {noun} is published (the last 50). Putting one back only changes your
+    draft: visitors see nothing new until you publish.
+  </p>
+  <p class="versions__error" role="alert" hidden></p>
+  <div class="versions__confirm" hidden>
+    <p></p>
+    <button type="button" class="btn btn--primary" data-yes></button>
+    <button type="button" class="btn btn--ghost" data-no>Cancel</button>
+  </div>
+  <button type="button" class="btn btn--ghost versions__discard" data-discard hidden>Throw away my unpublished changes…</button>
+  <p class="versions__status muted" role="status"></p>
+  <ol class="versions__list" role="list"></ol>
+</dialog>
+
+<style is:global>
+  #versions-open { padding: 0.3rem 0.75rem; font-size: 0.85rem; margin: -0.75rem 0 1.25rem; }
+  .versions { width: min(34rem, calc(100vw - 2rem)); max-height: min(44rem, calc(100dvh - 2rem)); padding: 1.25rem; border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); background: var(--panel); }
+  .versions::backdrop { background: rgb(42 47 58 / 45%); }
+  .versions__head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+  .versions__head h2 { margin: 0; font-size: 1.2rem; }
+  .versions__error, .versions__confirm { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 0.75rem 1rem; }
+  .versions__confirm p { margin: 0 0 0.75rem; }
+  .versions__discard { margin-bottom: 0.75rem; }
+  .versions__status { margin: 0 0 0.35rem; font-size: 0.9rem; }
+  .versions__list { list-style: none; margin: 0; padding: 0; }
+  .versions__list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.5rem; padding: 0.7rem 0; border-top: 1px solid var(--line); }
+  .versions__what { flex: 1 1 14rem; min-width: 0; }
+  .versions__what strong { display: block; }
+  .versions__do { display: flex; gap: 0.5rem; }
+  .versions__list .btn { padding: 0.3rem 0.7rem; font-size: 0.85rem; }
+  .looking { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0.6rem 1rem; background: var(--warn-bg); color: var(--warn); font-weight: 600; font-size: 0.9rem; }
+  .looking .btn { padding: 0.3rem 0.7rem; font-size: 0.85rem; }
+</style>
+<script src="/assets/versions.js" is:inline defer></script>

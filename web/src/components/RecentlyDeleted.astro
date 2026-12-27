@@ -1,0 +1,53 @@
+---
+// "Recently deleted" under a list screen: what was deleted in the last 30 days, and
+// a button that brings it back as a draft (lib/history.ts bringBack).
+import { TRASH_DAYS, type VersionInfo } from '../lib/versions';
+
+interface Props {
+  items: VersionInfo[];
+  /** Where the editor for a brought-back item is, before its address. */
+  editor: string;
+}
+const { items, editor } = Astro.props;
+const day = (at: string) => new Date(at).toLocaleDateString('en-CA', { timeZone: 'America/Toronto', month: 'short', day: 'numeric' });
+---
+{items.length > 0 && (
+  <section class="trash" data-editor={editor}>
+    <h2>Recently deleted</h2>
+    <p class="muted">Kept for {TRASH_DAYS} days. Bringing one back makes it a draft, so nothing is live until you publish it.</p>
+    <ul role="list">
+      {items.map((v) => (
+        <li>
+          <span><strong>{v.title || v.item}</strong> <span class="muted">Deleted {day(v.at)}{v.by && ` by ${v.by}`}</span></span>
+          <button type="button" class="btn btn--ghost" data-bring-back={v.id} aria-label={`Bring back ${v.title || v.item}`}>Bring back</button>
+        </li>
+      ))}
+    </ul>
+    <p class="trash__error" role="alert" hidden></p>
+  </section>
+)}
+
+<style>
+  .trash { margin-top: 2.5rem; }
+  .trash h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 0.4rem; }
+  .trash ul { list-style: none; margin: 0; padding: 0; }
+  .trash li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem 1rem; padding: 0.6rem 0; border-top: 1px solid var(--line); }
+  .trash li strong { display: block; }
+  .trash .btn { padding: 0.35rem 0.8rem; }
+  .trash__error { color: var(--danger); font-weight: 600; }
+</style>
+
+<script is:inline>
+  document.querySelector('.trash')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-bring-back]');
+    if (!btn) return;
+    const box = e.currentTarget;
+    const error = box.querySelector('.trash__error');
+    btn.disabled = true;
+    const r = await window.shRequest('/api/admin/versions', { json: { action: 'bring-back', id: Number(btn.dataset.bringBack) } });
+    if (r.ok) { location.href = box.dataset.editor + r.data.item; return; }
+    btn.disabled = false;
+    error.textContent = r.error;
+    error.hidden = false;
+  });
+</script>

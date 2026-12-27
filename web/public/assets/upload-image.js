@@ -36,12 +36,9 @@
     try {
       var fd = new FormData();
       fd.append('file', await shrink(file));
-      // Not followed: an expired sign-in answers with a redirect to another site (editor-save.js).
-      var res = await fetch('/api/admin/upload', { method: 'POST', body: fd, redirect: 'manual' });
-      if (res.type === 'opaqueredirect' || res.status === 401) return { ok: false, error: 'You’ve been signed out. Sign in again in another tab, then choose the picture again.' };
-      var d = await res.json();
-      if (d && d.ok) return { ok: true, img: d.img };
-      return { ok: false, error: (d && d.error) || 'Upload failed' };
+      var r = await window.shRequest('/api/admin/upload', { body: fd, timeout: 120000 });
+      if (r.ok) return { ok: true, img: r.data.img };
+      return { ok: false, error: r.signedOut ? 'You’ve been signed out. Sign in again in another tab, then choose the picture again.' : r.offline ? 'Upload failed' : r.error };
     } catch (e) {
       return { ok: false, error: 'Upload failed' };
     }

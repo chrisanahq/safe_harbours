@@ -8,6 +8,8 @@ export const prerender = false;
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../../lib/admin';
 import { listAdminPagesStrict, savePageDraft, uniquePageSlug, type AdminPage } from '../../../lib/landing-pages';
+import RecentlyDeleted from '../../../components/RecentlyDeleted.astro';
+import { listTrash, type VersionInfo } from '../../../lib/versions';
 import { notLoaded } from '../../../lib/admin-load-error';
 import { isValidCampaignSlug, normalizeSlug } from '../../../lib/reserved-slugs';
 import { slugify } from '../../../lib/articles';
@@ -42,8 +44,9 @@ if (Astro.request.method === 'POST') {
 
 const jobsElsewhere = usesJobFeed();
 let pages: AdminPage[];
+let deleted: VersionInfo[];
 try {
-  pages = await listAdminPagesStrict();
+  [pages, deleted] = await Promise.all([listAdminPagesStrict(), listTrash('campaign')]);
 } catch (err) {
   console.error('admin/pages: list failed', err);
   return notLoaded('The list of pages');
@@ -109,6 +112,7 @@ try {
         ))}
       </ul>
     )}
+    <RecentlyDeleted items={deleted} editor="/admin/pages/" />
   </main>
 
   <style>

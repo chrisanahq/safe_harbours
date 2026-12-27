@@ -1,14 +1,15 @@
 import type { APIRoute } from 'astro';
-import { isAuthed } from '../../../lib/admin';
-import { getPageStrict, savePageDraft, deletePage, type Page } from '../../../lib/landing-pages';
+import { editorOf, isAuthed } from '../../../lib/admin';
+import { getPageStrict, savePageDraft, type Page } from '../../../lib/landing-pages';
 import { isValidCampaignSlug, normalizeSlug } from '../../../lib/reserved-slugs';
+import { changedElsewhere, deleteItem, newStamp } from '../../../lib/history';
 import { cleanBlocks, storedValues } from '../../../lib/blocks';
 import { toPlainText } from '../../../lib/sanitize';
 import { flushPublicPages } from '../../../lib/cache';
 import { json } from '../../../lib/json-response';
 
 // On-demand write API for DB-driven campaign pages. POST saves the DRAFT (create
-// or update — metadata and/or blocks); DELETE removes the page entirely. Mirrors
+// or update — metadata and/or blocks); DELETE moves the page to the 30-day trash. Mirrors
 // the admin-write hardening: validate every editor-authored value that gets
 // rendered/injected, and never let a D1 write throw uncaught.
 export const prerender = false;
@@ -16,7 +17,7 @@ export const prerender = false;
 export const POST: APIRoute = async ({ request }) => {
   if (!(await isAuthed(request))) return json({ ok: false, error: 'Unauthorized' }, 401);
 
-  let payload: { slug?: string; title?: string; description?: string; noindex?: boolean; in_nav?: boolean; blocks?: unknown };
+  let payload: { slug?: string; title?: string; description?: string; noindex?: boolean; in_nav?: boolean; blocks?: unknown; base?: unknown; mine?: unknown; saveId?: unknown };
   try {
     payload = await request.json();
   } catch {
@@ -40,6 +41,8 @@ export const POST: APIRoute = async ({ request }) => {
   let draft: Page | null;
   let published: Page | null;
   try {
+    const changed = await changedElsewhere('campaign', slug, payload);
+    if (changed) return json({ ok: false, error: changed }, 409);
     [draft, published] = await Promise.all([getPageStrict(slug, 'draft'), getPageStrict(slug, 'published')]);
   } catch (err) {
     console.error('admin/pages: read existing failed', err);
@@ -70,14 +73,15 @@ export const POST: APIRoute = async ({ request }) => {
     blocks: blocks ?? existing?.blocks ?? [],
   };
 
+  const base = newStamp(payload.saveId);
   try {
-    await savePageDraft(merged);
+    await savePageDraft(merged, base);
   } catch (err) {
     console.error('admin/pages: save failed', err);
     return json({ ok: false, error: 'Could not save. Please try again.' }, 500);
   }
 
-  return json({ ok: true, slug, created: !existing, notes });
+  return json({ ok: true, slug, created: !existing, notes, base });
 };
 
 export const DELETE: APIRoute = async ({ request }) => {
@@ -96,7 +100,7 @@ export const DELETE: APIRoute = async ({ request }) => {
   if (!slug) return json({ ok: false, error: 'slug required' }, 400);
 
   try {
-    await deletePage(slug);
+    await deleteItem('campaign', slug, await editorOf(request));
     // The page is gone — flush any edge-cached copy of its URL (a job page's
     // too, and the careers list that showed it).
     await flushPublicPages(new URL(request.url).origin, [`/${slug}`, `/careers/${slug}`, '/careers']);
