@@ -6,6 +6,7 @@
 // and the former agency's credit and backlink are gone (owner, 2026-12-09).
 import SiteNav from './SiteNav.astro';
 import { footerMenu, socialMenu } from '../data/nav';
+import { todayInOrg } from '../lib/dates';
 
 interface Props { path: string }
 const { path } = Astro.props;
@@ -54,7 +55,7 @@ const { path } = Astro.props;
           <div class="gform_heading">
             <h2 class="gform_title">Subscribe to our newsletter</h2>
           </div>
-          <form class="sh-form" data-endpoint="/api/subscribe" data-source="Newsletter (footer)" data-success="Thanks — you're subscribed!" novalidate>
+          <form class="sh-form" data-endpoint="/api/subscribe" data-source="Newsletter (footer)" data-event="sign_up" data-success="Thanks — you're subscribed!" novalidate>
             <div class="sh-field">
               <label for="nl-name">Your Name</label>
               <input data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other" id="nl-name" name="name" type="text" autocomplete="name" />
@@ -80,7 +81,7 @@ const { path } = Astro.props;
       <div class="grid-container">
         <div class="grid-x grid-padding-x">
           <div class="cell medium-auto text-center medium-text-left">
-            <p class="credits__text">&copy; 2026 Safe Harbours. All Rights Reserved.</p>
+            <p class="credits__text">&copy; {todayInOrg().slice(0, 4)} Safe Harbours. All Rights Reserved.</p>
           </div>
         </div>
       </div>

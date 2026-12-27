@@ -5,6 +5,7 @@ import { lookupRedirect } from './lib/redirects';
 import { locationFor, normalizePath } from './lib/redirect-target';
 import { isAuthed } from './lib/admin';
 import { adminGateFor, carriesSignIn } from './lib/admin-gate';
+import { lowercasePath } from './lib/not-found';
 
 // Edge caching for the server-rendered public pages.
 //
@@ -24,6 +25,9 @@ import { adminGateFor, carriesSignIn } from './lib/admin-gate';
 //     (lib/cache.ts); without the optional global purge, a data centre that
 //     still holds a copy serves it for at most EDGE_TTL.
 const EDGE_TTL = 60; // seconds a rendered page stays cached in a data centre
+// max-age=0 → browsers always revalidate (so a published change is never pinned
+// in someone's browser); s-maxage → the edge caches for EDGE_TTL.
+const PUBLIC_PAGE = `public, max-age=0, s-maxage=${EDGE_TTL}`;
 
 // Match the /admin and /api route trees on segment boundaries, so an unrelated
 // public path like /apiary isn't accidentally forced private.
@@ -121,6 +125,9 @@ async function handle(context: APIContext, next: MiddlewareNext): Promise<Respon
     const hit = await cache.match(cacheKey);
     if (hit) {
       const headers = new Headers(hit.headers);
+      // The stored copy comes back with the zone's own browser time on it (4 hours),
+      // which kept showing returning visitors the page from before a publish.
+      headers.set('Cache-Control', PUBLIC_PAGE);
       headers.set('x-edge-cache', 'HIT');
       return new Response(hit.body, { status: hit.status, statusText: hit.statusText, headers });
     }
@@ -141,9 +148,7 @@ async function handle(context: APIContext, next: MiddlewareNext): Promise<Respon
       !res.headers.has('set-cookie');
 
     if (cacheable) {
-      // max-age=0 → browsers always revalidate (so a published change is never
-      // pinned in someone's browser); s-maxage → the edge caches for EDGE_TTL.
-      res.headers.set('Cache-Control', `public, max-age=0, s-maxage=${EDGE_TTL}`);
+      res.headers.set('Cache-Control', PUBLIC_PAGE);
       res.headers.set('x-edge-cache', 'MISS');
       const ctx = (locals as { cfContext?: { waitUntil(p: Promise<unknown>): void } }).cfContext;
       const stored = res.clone();
@@ -173,4 +178,11 @@ function withSecurityHeaders(res: Response): Response {
   return out;
 }
 
-export const onRequest = defineMiddleware(async (context, next) => withSecurityHeaders(await handle(context, next)));
+// Addresses here are all lower case. One typed with capitals ("/Careers", from a
+// sign or a business card) that found nothing is sent to the lower-case address.
+function orLowercase({ request, url }: APIContext, res: Response): Response {
+  const path = res.status === 404 && (request.method === 'GET' || request.method === 'HEAD') ? lowercasePath(url.pathname) : null;
+  return path ? new Response(null, { status: 302, headers: { Location: path + url.search, 'Cache-Control': 'no-store' } }) : res;
+}
+
+export const onRequest = defineMiddleware(async (context, next) => withSecurityHeaders(orLowercase(context, await handle(context, next))));

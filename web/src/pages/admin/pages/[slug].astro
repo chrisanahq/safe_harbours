@@ -9,10 +9,11 @@ export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../../lib/admin';
-import { getPageForEditing, hasUnpublishedChanges, type Page } from '../../../lib/landing-pages';
+import { getPage, getPageForEditing, hasUnpublishedChanges, type Page } from '../../../lib/landing-pages';
 import { ALL_KINDS } from '../../../lib/pages';
 import { specsForEditor } from '../../../lib/blocks';
 import { jobOf } from '../../../lib/job-pages';
+import { usesJobFeed } from '../../../lib/careers';
 import { jsonForScript } from '../../../lib/script-json';
 import { notLoaded } from '../../../lib/admin-load-error';
 import '../../../styles/admin-editor.css';
@@ -31,14 +32,20 @@ try {
 if (!page) return Astro.redirect('/admin/pages');
 
 const unpublished = await hasUnpublishedChanges(slug);
+const live = (await getPage(slug, 'published')) !== null;
 // A job page lives under /careers (lib/job-pages.ts).
 const path = jobOf(page.blocks) ? `/careers/${slug}` : `/${slug}`;
 const previewSrc = `${path}?preview=1`;
 
+// While jobs come from FileDrop, a job made here is never shown to visitors
+// (lib/careers.ts), so the job section is not offered and a page that has one says so.
+const jobsElsewhere = usesJobFeed();
+const hiddenJob = jobsElsewhere && jobOf(page.blocks) !== null;
+
 // Campaign pages get the full general-purpose palette plus a lead-capture hero,
 // the columns of lists a job page uses, and the job section that makes the page
 // a job page.
-const palette = [...ALL_KINDS, 'columnLists', 'heroForm', 'jobApplication'];
+const palette = [...ALL_KINDS, 'columnLists', 'heroForm', ...(jobsElsewhere ? [] : ['jobApplication'])];
 const composerConfig = {
   config: { palette, single: null, numbered: false, addLabel: null },
   specs: specsForEditor(),
@@ -67,6 +74,10 @@ const composerConfig = {
           ? 'You have unpublished changes. Click “Publish changes” to put them on the live site.'
           : 'This page is up to date with the live site.'}
       </p>
+
+      {hiddenJob && (
+        <p class="elsewhere"><strong>Visitors can’t see this job.</strong> Jobs are now posted in FileDrop, and the website shows only those. Post or change the job there.</p>
+      )}
 
       <div class="meta-panel">
         <p class="meta-url">Web address: <code>{path}</code></p>
@@ -110,7 +121,8 @@ const composerConfig = {
             <button type="button" data-vp="tablet" aria-pressed="false" title="Tablet">Tablet</button>
             <button type="button" data-vp="mobile" aria-pressed="false" title="Mobile">Mobile</button>
           </div>
-          <a href={path} target="_blank" rel="noopener">Open ↗</a>
+          <a href={previewSrc} target="_blank" rel="noopener">Open draft ↗</a>
+          {live && !hiddenJob && <a href={path} target="_blank" rel="noopener">Open live page ↗</a>}
         </div>
       </div>
       <iframe id="preview" src={previewSrc} title={`Preview of ${page.title || slug}`}></iframe>
@@ -121,6 +133,8 @@ const composerConfig = {
     .hint { margin: 0 0 1rem; font-size: 0.92rem; }
     .grip-inline { color: var(--muted); }
     .sections { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.85rem; }
+
+    .elsewhere { margin: 0 0 1.25rem; padding: 0.75rem 1rem; background: var(--warn-bg); color: var(--warn); border-radius: 8px; }
 
     .meta-panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; margin: 0 0 1.5rem; display: grid; gap: 0.85rem; }
     .meta-url { margin: 0; font-size: 0.85rem; color: var(--muted); }
@@ -148,6 +162,7 @@ const composerConfig = {
   </script>
   <script type="application/json" id="cms-composer-config" is:inline set:html={jsonForScript(composerConfig)}></script>
   <script src="/assets/upload-image.js" is:inline></script>
+  <script src="/assets/editor-save.js" is:inline></script>
   <script src="/assets/composer.js" is:inline></script>
   <script is:inline define:vars={{ slug }}>
     // Delete (with confirm) → back to the campaign-pages list.

@@ -8,7 +8,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BLOCK_KINDS, cleanBlocks, specsForEditor, storedValues, type KindAndBody } from './blocks';
 import { readWeb, seededPages } from './seed-rows';
 
-const composerSource = readWeb('public/assets/composer.js');
+// The page loads the shared save code first, then the editor.
+const composerSource = readWeb('public/assets/editor-save.js') + readWeb('public/assets/composer.js');
 
 interface SavePayload {
   blocks: KindAndBody[];
@@ -45,11 +46,12 @@ function openEditor(blocks: KindAndBody[]) {
   (new Function(composerSource) as () => void)();
 
   /** What the form posts when asked to save now (Publish flushes a save first). */
-  const save = (): KindAndBody[] => {
+  const save = async (): Promise<KindAndBody[]> => {
     posts.length = 0;
     const publish = document.getElementById('publish') as HTMLButtonElement;
-    publish.disabled = false; // a previous click may still be "publishing"
+    publish.disabled = false; // nothing was changed, so it may be off
     publish.click();
+    await vi.advanceTimersByTimeAsync(0); // let the save and the publish be answered
     const first = posts.find((p) => p.url === '/save');
     if (!first) throw new Error('the editor did not post a save');
     return first.payload.blocks;
@@ -77,56 +79,56 @@ describe('the editor form', () => {
 
   // The whole save path for a page nobody edited: what the real form posts, run
   // through the server's cleaner, must be exactly what was stored.
-  it.each(Object.keys(pages))('saves %s back exactly as stored when nothing was edited', (page) => {
+  it.each(Object.keys(pages))('saves %s back exactly as stored when nothing was edited', async (page) => {
     const stored = pages[page];
-    const posted = openEditor(stored).save();
+    const posted = await openEditor(stored).save();
     expect(posted.map(parse)).toEqual(stored.map(parse));
     const cleaned = cleanBlocks(posted, storedValues(stored));
     expect(cleaned.ok && cleaned.blocks.map(parse)).toEqual(stored.map(parse));
   });
 
-  it('does not send a setting the section never had and the editor never touched', () => {
+  it('does not send a setting the section never had and the editor never touched', async () => {
     const stored = [{ kind: 'banner', body: JSON.stringify({ heading: 'Our Purpose', body: '<p>x</p>' }) }];
     const editor = openEditor(stored);
     editor.change(editor.card(0).querySelector('[data-field="heading"]'), (el) => { el.value = 'Our Purpose, edited'; });
-    expect(parse(editor.save()[0]).data).toEqual({ heading: 'Our Purpose, edited', body: '<p>x</p>' });
+    expect(parse((await editor.save())[0]).data).toEqual({ heading: 'Our Purpose, edited', body: '<p>x</p>' });
   });
 
-  it('sends a setting once the editor changes it, including changing it back', () => {
+  it('sends a setting once the editor changes it, including changing it back', async () => {
     const stored = [{ kind: 'banner', body: JSON.stringify({ heading: 'Our Purpose', body: '<p>x</p>' }) }];
     const editor = openEditor(stored);
     const toggle = editor.card(0).querySelector('[data-field="shorten"]');
     editor.change(toggle, (el) => { el.checked = true; });
-    expect(parse(editor.save()[0]).data.shorten).toBe(true);
+    expect(parse((await editor.save())[0]).data.shorten).toBe(true);
     editor.change(toggle, (el) => { el.checked = false; });
-    expect(parse(editor.save()[0]).data.shorten).toBe(false);
+    expect(parse((await editor.save())[0]).data.shorten).toBe(false);
   });
 
-  it('treats list items the same way, and keeps values in them the form does not show', () => {
+  it('treats list items the same way, and keeps values in them the form does not show', async () => {
     const stored = [{ kind: 'faqs', body: JSON.stringify({ heading: 'FAQ', items: [{ q: 'One?', note: 'kept' }, { q: 'Two?', a: '<p>2</p>' }] }) }];
     const editor = openEditor(stored);
-    expect(parse(editor.save()[0]).data).toEqual({ heading: 'FAQ', items: [{ q: 'One?', note: 'kept' }, { q: 'Two?', a: '<p>2</p>' }] });
+    expect(parse((await editor.save())[0]).data).toEqual({ heading: 'FAQ', items: [{ q: 'One?', note: 'kept' }, { q: 'Two?', a: '<p>2</p>' }] });
     editor.change(editor.card(0).querySelector('[data-rep-item] [data-subfield="q"]'), (el) => { el.value = 'One, edited?'; });
-    expect(parse(editor.save()[0]).data.items).toEqual([{ q: 'One, edited?', note: 'kept' }, { q: 'Two?', a: '<p>2</p>' }]);
+    expect(parse((await editor.save())[0]).data.items).toEqual([{ q: 'One, edited?', note: 'kept' }, { q: 'Two?', a: '<p>2</p>' }]);
   });
 
   // A hand-edited row could hold a list whose items are not objects. The form
   // must not stop half-way through loading: the sections after it would never be
   // drawn, and the next save would store the page without them.
-  it('still draws every section when one holds a list of the wrong shape', () => {
+  it('still draws every section when one holds a list of the wrong shape', async () => {
     const stored = [
       { kind: 'faqs', body: JSON.stringify({ heading: 'FAQ', items: ['just text', 7, { q: 'Real?', a: '<p>yes</p>' }] }) },
       { kind: 'heading', body: JSON.stringify({ text: 'After it' }) },
     ];
     const editor = openEditor(stored);
     expect(document.querySelectorAll('[data-block]').length).toBe(2);
-    const posted = editor.save();
+    const posted = await editor.save();
     expect(posted.length).toBe(2);
     // The entries that are not items drop out, as the server would drop them.
     expect(parse(posted[0]).data.items).toEqual([{ q: 'Real?', a: '<p>yes</p>' }]);
   });
 
-  it('sends a section it cannot interpret back untouched, and shows no fields for it', () => {
+  it('sends a section it cannot interpret back untouched, and shows no fields for it', async () => {
     const stored = [
       { kind: 'textBlock', body: '{"heading": "Privacy", "body": "<p><a href=\\&quot;broken' },
       { kind: 'retiredKind', body: '{"x": 1}' },
@@ -136,9 +138,18 @@ describe('the editor form', () => {
     expect(editor.card(0).querySelectorAll('input, textarea').length).toBe(0);
     expect(editor.card(1).querySelectorAll('input, textarea').length).toBe(0);
     editor.change(editor.card(2).querySelector('[data-field="text"]'), (el) => { el.value = 'Edited'; });
-    const posted = editor.save();
+    const posted = await editor.save();
     expect(posted.slice(0, 2)).toEqual(stored.slice(0, 2));
     const cleaned = cleanBlocks(posted, storedValues(stored));
     expect(cleaned.ok && cleaned.blocks.slice(0, 2)).toEqual(stored.slice(0, 2));
+  });
+
+  it('shows a new heading in the preview without painting over a step’s title', () => {
+    const editor = openEditor([{ kind: 'steps', body: JSON.stringify({ heading: '', steps: [{ heading: 'Apply', body: '<p>x</p>' }] }) }]);
+    const doc = (document.getElementById('preview') as HTMLIFrameElement).contentDocument;
+    if (!doc) throw new Error('no preview');
+    doc.body.innerHTML = '<div data-cms-block="0"><div data-cms-item="0"><h4 data-cms-field="heading">Apply</h4></div></div>';
+    editor.change(editor.card(0).querySelector('[data-field="heading"]'), (el) => { el.value = 'How it works'; });
+    expect(doc.querySelector('h4')?.textContent).toBe('Apply');
   });
 });

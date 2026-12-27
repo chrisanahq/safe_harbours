@@ -26,12 +26,7 @@
   const SAVE = CFG.save || { url: '/api/admin/blocks', body: {} };
   const PUBLISH = CFG.publish || { url: '/api/admin/publish', body: {} };
 
-  const saveEl = document.getElementById('save');
-  const errbar = document.getElementById('errbar');
   const preview = document.getElementById('preview');
-  const publishBtn = document.getElementById('publish');
-  const livenote = document.getElementById('livenote');
-  let timer, lastSave = null, flushSave = null;
 
   // Extra fields persisted with every save — a campaign page's metadata inputs.
   // Empty on the fixed-page editor (no [data-page-meta] elements there).
@@ -44,56 +39,19 @@
     return meta;
   }
 
-  // Keep the preview clean: hide the cookie banner + Astro dev toolbar inside it.
-  preview.addEventListener('load', () => {
-    try {
-      const doc = preview.contentDocument;
-      const s = doc.createElement('style');
-      s.textContent = '#consent, astro-dev-toolbar { display: none !important; }';
-      doc.head.appendChild(s);
-    } catch {}
+  // Saving, publishing, leaving and the preview frame are shared with the article
+  // editor: /assets/editor-save.js, loaded before this file.
+  const editor = window.shEditor({
+    noun: 'page',
+    delay: 700,
+    save: { url: SAVE.url, body: () => ({ ...SAVE.body, ...collectMeta(), blocks: collect() }) },
+    publish: { url: PUBLISH.url, body: () => ({ ...PUBLISH.body }) },
+    // The preview shows the page as of the save that redrew it: put back what was
+    // typed since.
+    onPreviewLoad: (doc, newer) => { if (newer) repaint(); },
   });
-
-  function setState(s) {
-    saveEl.dataset.state = s;
-    saveEl.textContent = s === 'saving' ? 'Saving…' : s === 'error' ? 'Not saved' : 'Saved';
-  }
-  // The bar says why: the server's own message when it refused the save or the
-  // publish (so "Try again" isn't offered as the answer to something a retry
-  // can't fix), otherwise the connection hint.
-  const errmsg = document.getElementById('errmsg');
-  const CONNECTION = 'Couldn’t save your changes — check your connection.';
-  // `retry`: offer "Try again" only when trying again can help (no connection, or
-  // the server failed). A save the server refused would be refused again.
-  const retryBtn = document.getElementById('retry');
-  function showError(msg, retry = true) {
-    if (errmsg) errmsg.textContent = msg || CONNECTION;
-    if (retryBtn) retryBtn.hidden = !retry;
-    errbar.hidden = false;
-  }
-  function hideError() { errbar.hidden = true; }
-  function markPending(p) {
-    publishBtn.disabled = !p;
-    livenote.dataset.pending = String(p);
-    livenote.textContent = p
-      ? 'You have unpublished changes. Click “Publish changes” to put them on the live site.'
-      : 'This page is up to date with the live site.';
-  }
-
-  async function postBlocks(payload) {
-    setState('saving');
-    lastSave = () => postBlocks(payload);
-    try {
-      const res = await fetch(SAVE.url, {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ...SAVE.body, ...collectMeta(), blocks: payload }),
-      });
-      const d = await res.json();
-      if (d.ok) { setState('saved'); hideError(); markPending(true); return true; }
-      setState('error'); showError(d.error, res.status >= 500); return false;
-    } catch { setState('error'); showError(); return false; }
-  }
-  function schedule(fn) { clearTimeout(timer); timer = setTimeout(fn, 700); }
+  const save = () => editor.changed();
+  const saveAndReload = () => editor.changed({ reload: true });
 
   // Shared image-upload wiring. Opens the file dialog on the "Upload image…"
   // button and sends the file to be resized; the returned manifest is written
@@ -121,25 +79,6 @@
       e.target.value = '';
     });
   }
-
-  document.getElementById('retry').addEventListener('click', () => { if (lastSave) lastSave(); });
-  publishBtn.addEventListener('click', async () => {
-    publishBtn.disabled = true; publishBtn.textContent = 'Publishing…';
-    try {
-      clearTimeout(timer);            // cancel any pending autosave so it can't re-flag pending…
-      // …and flush the latest edit into the draft first. If that save is refused or
-      // fails, stop: publishing now would put the older draft live and report success.
-      if (flushSave && !(await flushSave())) { publishBtn.textContent = 'Publish changes'; markPending(true); return; }
-      const res = await fetch(PUBLISH.url, {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ...PUBLISH.body }),
-      });
-      publishBtn.textContent = 'Publish changes';
-      const d = await res.json();
-      markPending(!d.ok);
-      if (d.ok) hideError(); else showError(d.error, false); // "Try again" re-saves; it would not re-publish
-    } catch { publishBtn.textContent = 'Publish changes'; markPending(true); showError(); }
-  });
 
   // (Rich text is handled by Lexical — see lib/rich-text-client. It writes
   // serialized HTML into the hidden .rt-value inputs and fires `input` events.)
@@ -183,7 +122,7 @@
   function fieldHtml(f, v, attr = 'data-field') {
     if (f.t === 'plain' || f.t === 'url') return `<label class="mini">${f.l}</label><input class="field" ${attr}="${f.n}" value="${esc(v)}">`;
     if (f.t === 'text') return `<label class="mini">${f.l}</label><textarea class="field" rows="3" ${attr}="${f.n}">${esc(v)}</textarea>`;
-    if (f.t === 'rich') return `<label class="mini">${f.l}</label><div class="rt" data-rt-label="${esc(f.l)}"><div class="rt-toolbar" role="toolbar" aria-label="Text formatting"><button type="button" data-rt="bold" aria-label="Bold" aria-pressed="false"><b>B</b></button><button type="button" data-rt="italic" aria-label="Italic" aria-pressed="false"><i>I</i></button><button type="button" data-rt="link" aria-label="Add link">Link</button>${f.lists ? '<button type="button" data-rt="ul" aria-label="Bullet list">•</button>' : ''}</div><div class="rt-editor"></div><input type="hidden" class="rt-value" ${attr}="${f.n}" value="${esc(v)}"></div>`;
+    if (f.t === 'rich') return `<label class="mini">${f.l}</label><div class="rt" data-rt-label="${esc(f.l)}"><div class="rt-toolbar" role="toolbar" aria-label="Text formatting"><button type="button" data-rt="bold" aria-label="Bold" aria-pressed="false"><b>B</b></button><button type="button" data-rt="italic" aria-label="Italic" aria-pressed="false"><i>I</i></button><button type="button" data-rt="link" aria-label="Link">Link</button>${f.lists ? '<button type="button" data-rt="ul" aria-label="Bullet list">•</button>' : ''}<button type="button" data-rt="undo" title="Undo" aria-label="Undo" disabled>↶</button><button type="button" data-rt="redo" title="Redo" aria-label="Redo" disabled>↷</button></div><div class="rt-editor"></div><input type="hidden" class="rt-value" ${attr}="${f.n}" value="${esc(v)}"></div>`;
     if (f.t === 'toggle') return `<label class="rev"><input type="checkbox" ${attr}="${f.n}" ${v ? 'checked' : ''}> ${f.l}</label>`;
     if (f.t === 'date') return `<label class="mini">${f.l}</label><input class="field" type="date" ${attr}="${f.n}" value="${esc(v)}">`;
     if (f.t === 'select') return `<label class="mini">${f.l}</label><select class="kind" ${attr}="${f.n}">${f.opts.map((o) => `<option value="${o[0]}" ${v === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>`;
@@ -293,9 +232,6 @@
       return { kind, body: JSON.stringify(body) };
     });
   }
-  const save = () => postBlocks(collect());
-  flushSave = save;
-  const saveAndReload = () => { setState('saving'); clearTimeout(timer); timer = setTimeout(async () => { if (await save()) preview.contentWindow.location.reload(); }, 350); };
 
   // Patch a single field into the preview in place. Returns false if the preview
   // has no matching node yet (e.g. a just-added block) — caller falls back to a reload.
@@ -303,7 +239,9 @@
     const i = cards().indexOf(li);
     const doc = preview.contentDocument;
     const block = doc && doc.querySelector(`[data-cms-block="${i}"]`);
-    const target = block && block.querySelector(`[data-cms-field="${name}"]`);
+    // The section's own field, not one of the same name inside a list item (a step's
+    // title, when the section's heading is empty and so not drawn).
+    const target = block && [...block.querySelectorAll(`[data-cms-field="${name}"]`)].find((el) => !el.closest('[data-cms-item]'));
     const src = li.querySelector(`[data-field="${name}"]`);
     if (!target || !src) return false;
     const f = specOf(li.dataset.kind).fields.find((x) => x.n === name);
@@ -332,17 +270,24 @@
     return true;
   }
 
+  // Every text field again, after the preview was redrawn from an older save.
+  function repaint() {
+    for (const li of cards()) {
+      for (const el of li.querySelectorAll('[data-subfield]')) liveSubText(li, el);
+      for (const f of specOf(li.dataset.kind).fields) if (f.t === 'plain' || f.t === 'text' || f.t === 'rich') liveText(li, f.n);
+    }
+  }
+
   list.addEventListener('input', (e) => {
     const li = e.target.closest('[data-block]'); if (!li) return;
-    setState('saving');
     const subEl = e.target.closest('[data-subfield]');
-    if (subEl) { if (liveSubText(li, subEl)) schedule(save); else schedule(saveAndReload); return; }
+    if (subEl) { if (liveSubText(li, subEl)) save(); else saveAndReload(); return; }
     const fieldEl = e.target.closest('[data-field]'); if (!fieldEl) return;
     const name = fieldEl.getAttribute('data-field');
     const f = specOf(li.dataset.kind).fields.find((x) => x.n === name);
     if (f && (f.t === 'plain' || f.t === 'text' || f.t === 'rich')) {
-      if (liveText(li, name)) schedule(save); else schedule(saveAndReload);
-    } else schedule(saveAndReload); // toggle / select change the layout → reload
+      if (liveText(li, name)) save(); else saveAndReload();
+    } else saveAndReload(); // toggle / select change the layout → reload
   });
   wireUpload(list, saveAndReload);
 
@@ -416,6 +361,9 @@
   });
   list.addEventListener('focusin', (e) => {
     const li = e.target.closest('[data-block]'); if (!li) return;
+    // On a narrow screen the preview sits below the form: bringing its section into
+    // view would scroll the box being clicked out of sight.
+    if (window.matchMedia && window.matchMedia('(width <= 920px)').matches) return;
     const i = cards().indexOf(li);
     const doc = preview.contentDocument; const block = doc && doc.querySelector(`[data-cms-block="${i}"]`);
     if (block) block.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -441,9 +389,8 @@
   // Campaign-page metadata inputs (title / description / noindex / nav) persist
   // through the same autosave — a change schedules a save that carries collectMeta().
   document.querySelectorAll('[data-page-meta]').forEach((el) => {
-    const handler = () => { setState('saving'); schedule(save); };
-    el.addEventListener('input', handler);
-    el.addEventListener('change', handler);
+    el.addEventListener('input', save);
+    el.addEventListener('change', save);
   });
 
   for (const blk of blocks) {

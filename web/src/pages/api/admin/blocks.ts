@@ -29,6 +29,7 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   // Autosave always writes the DRAFT — never the live site.
+  let notes: string[];
   try {
     // What the page already stores, so untouched fields are kept exactly and
     // only changed ones are cleaned. If this read fails the save is refused:
@@ -37,10 +38,11 @@ export const POST: APIRoute = async ({ request }) => {
     const cleaned = cleanBlocks(blocks, storedValues([...draft, ...published]));
     if (!cleaned.ok) return json({ ok: false, error: cleaned.error }, 400);
     await replaceBlocks(page, slot, cleaned.blocks, 'draft');
+    notes = cleaned.notes;
   } catch (err) {
     console.error('admin/blocks: save failed', err);
     return json({ ok: false, error: 'Could not save your changes. Please try again.' }, 500);
   }
 
-  return json({ ok: true, count: blocks.length });
+  return json({ ok: true, count: blocks.length, notes });
 };

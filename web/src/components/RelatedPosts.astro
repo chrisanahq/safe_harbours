@@ -1,21 +1,24 @@
 ---
 // "Related Posts" grid for a resource article — a row of post cards plus a
-// "View All Resources" button. Card data comes from the article registry.
+// "View All Resources" button. An article that was deleted, or is not published,
+// is left out, and with none left there is no heading over an empty space.
 import PostCard from './PostCard.astro';
+import { getArticle, type Article } from '../lib/articles';
 
 interface Props { slugs: string[] }
 const { slugs } = Astro.props;
+const posts = (await Promise.all(slugs.map((slug) => getArticle(slug)))).filter((a): a is Article => a !== null);
 ---
-<aside class="related-posts">
+{posts.length > 0 && <aside class="related-posts">
   <h4 class="text-center" style="margin-bottom: 50px;">Related Posts</h4>
   <div role="list" class="archive-cards grid-x grid-padding-x">
-    {slugs.map((slug) => (
+    {posts.map((article) => (
       <div class="cell medium-6 large-4">
-        <PostCard slug={slug} variant="related" />
+        <PostCard article={article} variant="related" />
       </div>
     ))}
   </div>
-</aside>
+</aside>}
 <div style="margin-top: 50px;" class="cell text-center">
-  <a class="button" href="/resources/">View All Resources</a>
+  <a class="button" href="/resources">View All Resources</a>
 </div>

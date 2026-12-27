@@ -29,7 +29,8 @@ export interface AdminPage {
   slug: string;
   title: string;
   published: boolean;
-  hasDraft: boolean;
+  /** Live, with a draft that differs from what is live. */
+  unpublishedEdits: boolean;
   noindex: boolean;
   inNav: boolean;
   /** A job page (it has a job section), served at /careers/<slug>. */
@@ -136,19 +137,25 @@ export async function getPageForView(slug: string, preview: boolean): Promise<Pa
   return getPage(slug, 'published');
 }
 
+// A draft (a) against the live copy (p), field by field, as hasUnpublishedChanges compares them.
+const SAME_AS_LIVE = ['title', 'description', 'blocks', 'noindex', 'in_nav'].map((c) => `a.${c} IS p.${c}`).join(' AND ');
+
 /** One entry per page for the admin list, with status flags. Throws on a failed read. */
 export async function listAdminPagesStrict(): Promise<AdminPage[]> {
   const d = requireDb();
   // 'published' before 'draft' so the draft's title and settings (the latest edit) show.
   const { results } = await d
-    .prepare('SELECT slug, state, title, noindex, in_nav, instr(blocks, ?) > 0 AS job FROM pages ORDER BY state DESC')
+    .prepare(
+      `SELECT a.slug, a.state, a.title, a.noindex, a.in_nav, instr(a.blocks, ?) > 0 AS job, p.id IS NOT NULL AND NOT (${SAME_AS_LIVE}) AS edited
+       FROM pages a LEFT JOIN pages p ON p.slug = a.slug AND p.state = 'published' ORDER BY a.state DESC`,
+    )
     .bind(JOB_SECTION)
-    .all<{ slug: string; state: string; title: string; noindex: number; in_nav: number; job: number }>();
+    .all<{ slug: string; state: string; title: string; noindex: number; in_nav: number; job: number; edited: number }>();
   const map = new Map<string, AdminPage>();
   for (const r of results) {
-    const cur: AdminPage = map.get(r.slug) ?? { slug: r.slug, title: '', published: false, hasDraft: false, noindex: true, inNav: false, job: false };
+    const cur: AdminPage = map.get(r.slug) ?? { slug: r.slug, title: '', published: false, unpublishedEdits: false, noindex: true, inNav: false, job: false };
     if (r.state === 'published') cur.published = true;
-    if (r.state === 'draft') cur.hasDraft = true;
+    if (r.state === 'draft') cur.unpublishedEdits = r.edited === 1;
     cur.title = r.title;
     cur.noindex = r.noindex === 1;
     cur.inNav = r.in_nav === 1;

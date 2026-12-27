@@ -22,7 +22,7 @@ export function oneLine(value: unknown, max: number): string {
  * matches what forms.js itself validates.
  */
 export function isValidPhone(value: string): boolean {
-  return value.replace(/\D/g, '').length === 10;
+  return value.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '').length === 10;
 }
 
 /**

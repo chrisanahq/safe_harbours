@@ -33,6 +33,7 @@ const categories = [...new Set(all.map((a) => a.category).filter(Boolean))].sort
 const unpublished = await hasUnpublishedChanges(slug);
 const dateStr = isoDate(article.date);
 const previewSrc = `/resources/${slug}?preview=1`;
+const live = all.some((a) => a.slug === slug && a.published);
 ---
 <AdminLayout title={`Editing ${article.title}`} active="articles">
   <div id="errbar" class="errbar" role="alert" hidden>
@@ -110,18 +111,20 @@ const previewSrc = `/resources/${slug}?preview=1`;
 
           <div class="two">
             <div>
-              <label for="f-indexOrder">List position <span class="muted">(blank = hidden)</span></label>
+              <label for="f-indexOrder">Place in the list <span class="muted">— the smallest number comes first; blank leaves it off the Resources page</span></label>
               <input id="f-indexOrder" data-f type="number" value={article.indexOrder ?? ''} />
             </div>
             <label class="check"><input type="checkbox" id="f-featured" data-f checked={article.featured} /> Feature at the top of Resources</label>
           </div>
 
-          <label for="f-related">Related articles</label>
-          <select id="f-related" data-f multiple size="5">
-            {others.map((a) => (
-              <option value={a.slug} selected={article.related.includes(a.slug)}>{a.title || a.slug}</option>
-            ))}
-          </select>
+          <fieldset class="related">
+            <legend>Related articles <span class="muted">— shown under this one</span></legend>
+            <div class="related__list">
+              {others.map((a) => (
+                <label><input type="checkbox" data-related value={a.slug} checked={article.related.includes(a.slug)} /> {a.title || a.slug}{!a.published && <span class="muted"> (not published, so not shown yet)</span>}</label>
+              ))}
+            </div>
+          </fieldset>
         </section>
 
         <section class="group group--content">
@@ -135,7 +138,10 @@ const previewSrc = `/resources/${slug}?preview=1`;
             <button type="button" data-rt="ol" title="Numbered list" aria-label="Numbered list">1.</button>
             <button type="button" data-rt="bold" title="Bold" aria-label="Bold" aria-pressed="false"><b>B</b></button>
             <button type="button" data-rt="italic" title="Italic" aria-label="Italic" aria-pressed="false"><i>I</i></button>
-            <button type="button" data-rt="link" title="Link" aria-label="Add link">Link</button>
+            <button type="button" data-rt="link" title="Link" aria-label="Link">Link</button>
+            <button type="button" data-rt="hr" title="Dividing line" aria-label="Dividing line">―</button>
+            <button type="button" data-rt="undo" title="Undo" aria-label="Undo" disabled>↶</button>
+            <button type="button" data-rt="redo" title="Redo" aria-label="Redo" disabled>↷</button>
           </div>
           <div class="rt-editor"></div>
           <input type="hidden" id="f-body" class="rt-value" data-f value={article.body} />
@@ -153,7 +159,8 @@ const previewSrc = `/resources/${slug}?preview=1`;
             <button type="button" data-vp="tablet" aria-pressed="false" title="Tablet">Tablet</button>
             <button type="button" data-vp="mobile" aria-pressed="false" title="Mobile">Mobile</button>
           </div>
-          <a href={`/resources/${slug}`} target="_blank" rel="noopener">Open ↗</a>
+          <a href={previewSrc} target="_blank" rel="noopener">Open draft ↗</a>
+          {live && <a href={`/resources/${slug}`} target="_blank" rel="noopener">Open live page ↗</a>}
         </div>
       </div>
       <iframe id="preview" src={previewSrc} title="Article preview"></iframe>
@@ -177,13 +184,19 @@ const previewSrc = `/resources/${slug}?preview=1`;
     .two { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: end; }
     .check { display: flex; align-items: center; gap: 0.4rem; font-weight: 600; font-size: 0.85rem; }
     .check input { width: auto; }
+    .related { border: 0; margin: 1rem 0 0; padding: 0; }
+    .related legend { font-weight: 600; font-size: 0.85rem; padding: 0; margin-bottom: 0.35rem; }
+    .related__list { max-height: 14rem; overflow-y: auto; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 0.35rem 0.65rem; }
+    .related__list label { display: flex; gap: 0.5rem; align-items: baseline; margin: 0; padding: 0.3rem 0; font-weight: 400; font-size: 0.95rem; }
+    .related__list input { width: auto; flex: none; }
     .img { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
     .thumb { width: 110px; height: 64px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); background: #f0f1f4; }
     .upmsg { font-size: 0.8rem; }
 
-    .rt { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; margin-top: 0.35rem; }
+    /* clip, not hidden: hidden would stop the toolbar staying in view in a long article */
+    .rt { border: 1px solid var(--line); border-radius: 8px; overflow: clip; background: #fff; margin-top: 0.35rem; }
     .rt:focus-within { outline: 2px solid var(--brand); border-color: var(--brand); }
-    .rt-toolbar { display: flex; gap: 0.15rem; padding: 0.25rem; border-bottom: 1px solid var(--line); background: #f7f8fa; flex-wrap: wrap; }
+    .rt-toolbar { position: sticky; top: -1.25rem; z-index: 1; display: flex; gap: 0.15rem; padding: 0.25rem; border-bottom: 1px solid var(--line); background: #f7f8fa; flex-wrap: wrap; }
     .rt-toolbar button { font: inherit; font-size: 0.85rem; min-width: 2.25rem; min-height: 2rem; padding: 0.25rem 0.55rem; border: 1px solid transparent; background: transparent; border-radius: 5px; cursor: pointer; color: var(--ink); }
     .rt-toolbar button:hover { background: #e6e8ee; }
     .rt-toolbar button[aria-pressed='true'] { background: var(--control-active); color: var(--brand-deep); }
@@ -201,49 +214,10 @@ const previewSrc = `/resources/${slug}?preview=1`;
     initPreviewViewport();
   </script>
   <script src="/assets/upload-image.js" is:inline></script>
+  <script src="/assets/editor-save.js" is:inline></script>
   <script is:inline define:vars={{ slug }}>
-    const saveEl = document.getElementById('save');
-    const errbar = document.getElementById('errbar');
     const preview = document.getElementById('preview');
-    const publishBtn = document.getElementById('publish');
-    const livenote = document.getElementById('livenote');
     const form = document.getElementById('form');
-    let timer, lastSave = null;
-    let edited = false;
-
-    preview.addEventListener('load', () => {
-      try {
-        const doc = preview.contentDocument;
-        const s = doc.createElement('style');
-        s.textContent = '#consent, astro-dev-toolbar { display: none !important; }';
-        doc.head.appendChild(s);
-      } catch {}
-      // A reload shows the article as of the save that carried it: put back what
-      // was typed while that save was on its way (nothing to do before any edit).
-      if (edited && !reloadDue) {
-        patchPreview('[data-cms-field="title"]', val('f-title'), false);
-        patchBody(val('f-body'));
-      }
-    });
-
-    const setState = (s) => { saveEl.dataset.state = s; saveEl.textContent = s === 'saving' ? 'Saving…' : s === 'error' ? 'Not saved' : 'Saved'; };
-    // The server's own message when it refused the save or the publish; else the connection hint.
-    const errmsg = document.getElementById('errmsg');
-    // `retry`: offer "Try again" only when trying again can help.
-    const retryBtn = document.getElementById('retry');
-    const showError = (msg, retry = true) => {
-      errmsg.textContent = msg || 'Couldn’t save your changes — check your connection.';
-      retryBtn.hidden = !retry;
-      errbar.hidden = false;
-    };
-    const hideError = () => { errbar.hidden = true; };
-    function markPending(p) {
-      publishBtn.disabled = !p;
-      livenote.dataset.pending = String(p);
-      livenote.textContent = p
-        ? 'You have unpublished changes. Click “Publish changes” to put them on the live site.'
-        : 'This article is up to date with the live site.';
-    }
 
     const val = (id) => document.getElementById(id).value;
     function collect() {
@@ -259,34 +233,33 @@ const previewSrc = `/resources/${slug}?preview=1`;
         category: val('f-category'),
         indexOrder: io === '' ? null : Number(io),
         featured: document.getElementById('f-featured').checked,
-        related: [...document.getElementById('f-related').selectedOptions].map((o) => o.value),
+        related: [...document.querySelectorAll('[data-related]:checked')].map((o) => o.value),
         body: val('f-body'),
       };
     }
 
-    async function save() {
-      setState('saving');
-      const payload = collect();
-      lastSave = save;
-      try {
-        const res = await fetch('/api/admin/articles', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
-        const d = await res.json();
-        if (d.ok) { setState('saved'); hideError(); markPending(true); return true; }
-        setState('error'); showError(d.error, res.status >= 500); return false;
-      } catch { setState('error'); showError(); return false; }
-    }
-    const schedule = (fn) => { clearTimeout(timer); timer = setTimeout(fn, 800); };
-    // Every save goes through flush, after the same short pause. A reload asked
-    // for (a heading or the author changed) stays asked for until a save
-    // succeeds, so the next keystroke's save can't cancel it.
-    let reloadDue = false;
-    const flush = async () => {
-      const reload = reloadDue;
-      reloadDue = false;
-      if (await save()) { if (reload) preview.contentWindow.location.reload(); }
-      else if (reload) reloadDue = true;
-    };
-    const saveAndReload = () => { setState('saving'); reloadDue = true; schedule(flush); };
+    // Saving, publishing, leaving and the preview frame are shared with the page
+    // editor: /assets/editor-save.js.
+    let lastHeadings;
+    const listed = () => val('f-indexOrder').trim() !== '' || document.getElementById('f-featured').checked;
+    const editor = window.shEditor({
+      noun: 'article',
+      delay: 800,
+      save: { url: '/api/admin/articles', body: collect },
+      publish: { url: '/api/admin/articles/publish', body: () => ({ slug }) },
+      onPublished: () => {
+        if (!listed()) editor.show('Published. It isn’t on the Resources page, because “Place in the list” is blank.');
+        preview.contentWindow.location.reload();
+      },
+      // The preview shows the article as of the save that redrew it: put back what
+      // was typed since.
+      onPreviewLoad: (_doc, newer) => {
+        if (!newer) return;
+        patchPreview('[data-cms-field="title"]', val('f-title'), false);
+        patchBody(val('f-body'));
+      },
+    });
+    const saveAndReload = () => editor.changed({ reload: true });
 
     // Patch the preview in place for the two fields visible on the article page
     // (title + body); other fields aren't shown there, so just save.
@@ -305,7 +278,7 @@ const previewSrc = `/resources/${slug}?preview=1`;
     const headingWords = (h) => { h.querySelectorAll('br').forEach((br) => br.replaceWith(' ')); return h.textContent.replace(/\s+/g, ' ').trim(); };
     const headingsOf = (html) =>
       [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('h2')].map(headingWords).filter(Boolean).join('\n');
-    let lastHeadings = headingsOf(document.getElementById('f-body').value);
+    lastHeadings = headingsOf(document.getElementById('f-body').value);
     function patchBody(value) {
       let doc; try { doc = preview.contentDocument; } catch { return false; }
       const ids = doc ? [...doc.querySelectorAll('[data-cms-article-body] h2[id]')].filter((h) => h.textContent.trim()).map((h) => h.id) : [];
@@ -315,21 +288,15 @@ const previewSrc = `/resources/${slug}?preview=1`;
       return true;
     }
     form.addEventListener('input', (e) => {
-      edited = true;
-      setState('saving');
-      if (e.target.id === 'f-title') { patchPreview('[data-cms-field="title"]', e.target.value, false) ? schedule(flush) : saveAndReload(); }
+      if (e.target.id === 'f-title') editor.changed({ reload: !patchPreview('[data-cms-field="title"]', e.target.value, false) });
       else if (e.target.id === 'f-body') {
         const now = headingsOf(e.target.value);
         if (now !== lastHeadings) { lastHeadings = now; saveAndReload(); }
-        // While a reload is due the preview is about to be redrawn: just save.
-        else if (reloadDue) schedule(flush);
-        else patchBody(e.target.value) ? schedule(flush) : saveAndReload();
+        else editor.changed({ reload: !patchBody(e.target.value) });
       }
       // The author shows under the title: save, then show it.
-      else if (e.target.id === 'f-author') saveAndReload();
-      else schedule(flush);
+      else editor.changed({ reload: e.target.id === 'f-author' });
     });
-    form.addEventListener('change', () => { setState('saving'); schedule(flush); });
 
     // Image uploads (hero + thumbnail): resize via the Worker, store the URL.
     for (const wrap of document.querySelectorAll('[data-img]')) {
@@ -348,30 +315,13 @@ const previewSrc = `/resources/${slug}?preview=1`;
         msg.textContent = 'Resizing…';
         // upload-image.js shrinks a large photo, sends it, and never throws.
         const d = await window.shUploadImage(file.files[0]);
+        // A card picture that was the same as the main one follows it.
+        const card = document.getElementById('f-thumbnail');
+        if (d.ok && valEl.id === 'f-heroImage' && card.value !== '' && card.value === valEl.value) card.closest('[data-img]').querySelector('.rm').click();
         if (d.ok) { valEl.value = d.img.jpg; thumb.src = d.img.jpg; thumb.hidden = false; msg.textContent = ''; syncRm(); saveAndReload(); }
         else msg.textContent = d.error;
         file.value = '';
       });
     }
-
-    // Through flush, so a preview reload the failed save was carrying still happens.
-    document.getElementById('retry').addEventListener('click', () => { if (lastSave) { clearTimeout(timer); void flush(); } });
-    publishBtn.addEventListener('click', async () => {
-      publishBtn.disabled = true; publishBtn.textContent = 'Publishing…';
-      try {
-        clearTimeout(timer);
-        // If the latest edit can't be saved, stop: publishing now would put the
-        // older draft live and report success.
-        if (!(await save())) { publishBtn.textContent = 'Publish changes'; markPending(true); return; }
-        // The save just made carried any reload that was due: take it here.
-        const reload = reloadDue;
-        reloadDue = false;
-        const res = await fetch('/api/admin/articles/publish', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug }) });
-        publishBtn.textContent = 'Publish changes';
-        const d = await res.json();
-        markPending(!d.ok);
-        if (d.ok) { hideError(); preview.contentWindow.location.reload(); } else { showError(d.error, false); if (reload) preview.contentWindow.location.reload(); }
-      } catch { publishBtn.textContent = 'Publish changes'; markPending(true); showError(); }
-    });
   </script>
 </AdminLayout>

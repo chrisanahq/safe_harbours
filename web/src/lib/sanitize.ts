@@ -81,10 +81,34 @@ export function sanitizeUrl(url = ''): string {
   return safeHref(url) ? url.trim() : '';
 }
 
+/**
+ * A link as people type it, completed to a full address: "example.org" gets
+ * https://, "info@example.org" mailto:, a phone number tel:, and "contact-us" its
+ * leading slash. Anything else comes back as typed; sanitizeUrl still decides
+ * whether it may be used.
+ */
+export function completeUrl(typed: string): string {
+  const s = typed.trim();
+  if (s === '' || safeHref(s)) return s;
+  if (/^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$/.test(s)) return `mailto:${s}`;
+  if (/^\+?[\d\s().-]+$/.test(s)) {
+    const digits = s.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+    return digits.length === 10 ? `tel:+1${digits}` : s;
+  }
+  if (/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i.test(s)) return `https://${s}`;
+  if (/^[a-z0-9-]+(?:\/[a-z0-9-]+)*\/?(?:[?#]\S*)?$/i.test(s)) return `/${s}`;
+  return s;
+}
+
+// A tag (or comment), and only that: "ages <5 and >12" and "Sam <sam@example.org>"
+// are words, and must not disappear when saved. What is left is still text, so
+// it is always printed escaped, never as markup.
+const TAG = /<!--[\s\S]*?-->|<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>/gi;
+
 /** Flatten any markup to plain text (for title/label fields). */
 export function toPlainText(html = ''): string {
   return html
-    .replace(/<[^>]*>/g, ' ')
+    .replace(TAG, ' ')
     .replace(/&nbsp;/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();

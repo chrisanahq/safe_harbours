@@ -23,7 +23,10 @@
   // ---- validation helpers ----
   function isValidEmail(s) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '')); }
   function digits(s) { return String(s || '').replace(/\D/g, ''); }
-  function isValidPhone(s) { return digits(s).length === 10; }
+  function isValidPhone(s) { return phoneDigits(s).length === 10; }
+  // The number without the country code: "+1 905…" and "1-905…" are the same
+  // number as "905…" (no area code here starts with 1).
+  function phoneDigits(s) { return digits(s).replace(/^1/, ''); }
   // A file box's limits come from the markup: data-max-bytes and the endings in `accept`.
   function fileProblem(el) {
     var f = el.files && el.files[0];
@@ -35,8 +38,11 @@
     if (!okEnding || f.size === 0 || (max && f.size > max)) return el.getAttribute('data-err') || 'This file can\u2019t be sent.';
     return '';
   }
+  // Never drops a digit: a number that is too long is left as typed, and the
+  // check on submit says so.
   function formatPhone(v) {
-    var d = digits(v).slice(0, 10);
+    var d = phoneDigits(v);
+    if (d.length > 10) return v;
     if (d.length > 6) return '(' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6);
     if (d.length > 3) return '(' + d.slice(0, 3) + ') ' + d.slice(3);
     if (d.length > 0) return '(' + d.slice(0, 3);
@@ -107,7 +113,7 @@
       // when what was typed is not a number ("2 yrs"), so check it either way.
       if (el.type === 'number' && el.validity && !el.validity.valid) { errs.push({ el: el, msg: el.getAttribute('data-err') || 'Enter a number' }); continue; }
       if (v && (el.type === 'email' || el.name === 'email') && !isValidEmail(v)) { errs.push({ el: el, msg: 'Enter a valid email address' }); continue; }
-      if (v && (el.type === 'tel' || el.name === 'phone') && !isValidPhone(v)) { errs.push({ el: el, msg: 'Enter a 10-digit phone number' }); continue; }
+      if (v && (el.type === 'tel' || el.name === 'phone') && !isValidPhone(v)) { errs.push({ el: el, msg: phoneDigits(v).length > 10 ? 'Enter a 10-digit phone number. Put an extension in your message.' : 'Enter a 10-digit phone number' }); continue; }
     }
     return errs;
   }
@@ -170,12 +176,27 @@
       for (var k in pmAttrs) el.setAttribute(k, pmAttrs[k]);
     });
 
+    // Format the number, keeping the cursor after the same digit, so a digit can
+    // be corrected in the middle. While a country code is being typed the box is
+    // left alone; it is tidied when the visitor leaves the box or sends the form.
+    function tidyPhone(done) {
+      var was = phoneInput.value;
+      if (!done && /^\s*(\+|1)/.test(was)) return;
+      var now = formatPhone(was);
+      if (now === was) return;
+      var caret = phoneInput.selectionStart;
+      var before = caret === null ? 0 : digits(was.slice(0, caret)).length;
+      phoneInput.value = now;
+      if (done || caret === null) return;
+      var at = caret === was.length ? now.length : 0;
+      for (var seen = 0; at < now.length && seen < before; at++) if (/\d/.test(now.charAt(at))) seen++;
+      try { phoneInput.setSelectionRange(at, at); } catch (x) {}
+    }
+    if (phoneInput) phoneInput.addEventListener('change', function () { tidyPhone(true); });
+
     form.addEventListener('input', function (e) {
       var el = e.target;
-      if (el === phoneInput) {
-        phoneInput.value = formatPhone(phoneInput.value);
-        try { phoneInput.setSelectionRange(phoneInput.value.length, phoneInput.value.length); } catch (x) {}
-      }
+      if (el === phoneInput) tidyPhone(false);
       setFieldError(fieldOf(el), '');
       if (!closed) formError(form, '');
     }, true);
@@ -194,6 +215,7 @@
         return;
       }
       for (var i = 0; i < fields.length; i++) setFieldError(fields[i], '');
+      if (phoneInput) tidyPhone(true);
       var errs = validate(form);
       if (errs.length) {
         for (var j = 0; j < errs.length; j++) setFieldError(fieldOf(errs[j].el), errs[j].msg);
@@ -224,7 +246,7 @@
           // non-GTM setups). The event NAME is per-form configurable via
           // window.__SH_FORM_CONV (injected by ThemeLayout), defaulting to the
           // form's data-event (the job form's: an application is not a lead),
-          // else the old generate_lead so other forms behave exactly as before.
+          // or the newsletter's sign_up), else generate_lead.
           var formKey = form.getAttribute('data-role') || form.getAttribute('data-source') || '';
           var formSource = form.getAttribute('data-source') || '';
           var conv = (window.__SH_FORM_CONV || {})[formKey] || {};

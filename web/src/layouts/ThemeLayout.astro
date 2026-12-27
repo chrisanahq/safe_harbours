@@ -199,6 +199,12 @@ const orgSchema = {
     <script is:inline set:html={`
       (function () {
         window.dataLayer = window.dataLayer || [];
+        // Google Analytics only takes an event through gtag(); the plain entry is
+        // for Tag Manager, when a container is set (forms.js does the same).
+        function send(name, data) {
+          window.dataLayer.push(Object.assign({ event: name }, data));
+          if (window.gtag) window.gtag('event', name, data);
+        }
         var KEY_CTA = /\\/(become-a-foster-parent|book-an-appointment)(\\/|$|\\?)/;
         document.addEventListener('click', function (e) {
           var a = e.target && e.target.closest && e.target.closest('a, [data-cta]');
@@ -206,11 +212,11 @@ const orgSchema = {
           var href = a.getAttribute('href') || '';
           var text = (a.textContent || '').trim().slice(0, 100);
           if (href.indexOf('tel:') === 0) {
-            window.dataLayer.push({ event: 'phone_call', link_url: href, link_text: text });
+            send('phone_call', { link_url: href, link_text: text });
           } else if (href.indexOf('mailto:') === 0) {
-            window.dataLayer.push({ event: 'email_click', link_url: href, link_text: text });
+            send('email_click', { link_url: href, link_text: text });
           } else if (a.hasAttribute('data-cta') || KEY_CTA.test(href)) {
-            window.dataLayer.push({ event: 'cta_click', cta_label: a.getAttribute('data-cta') || text, cta_url: href });
+            send('cta_click', { cta_label: a.getAttribute('data-cta') || text, cta_url: href });
           }
         }, true);
       })();

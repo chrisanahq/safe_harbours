@@ -4,11 +4,12 @@ A rebuild of the website for **Safe Harbours Family Treatment Homes**, an Ontari
 treatment foster care agency, as an [Astro 7](https://astro.build) app for
 Cloudflare Workers.
 
-**This site is not live** (as of December 2026). https://www.safeharbours.ca is still served by the
-original WordPress site (on WP Engine), which remains the source of truth for
-content. This repository holds a copy captured in June 2026 plus an editing
-console; the remaining WordPress functionality is being moved over before any
-cutover.
+**This site is live** at https://www.safeharbours.ca since 9 December 2026, when it
+replaced the original WordPress site. Its content lives in the deployed database
+and is changed in the editing console; the seed files here are an older copy, for
+local work only. How the switch was made, and the way back while WordPress is
+kept (until about 8 January 2027), is in
+[`docs/plans/wordpress-migration.md`](./docs/plans/wordpress-migration.md).
 
 ## What is in here
 
@@ -44,5 +45,4 @@ without their content.
 
 A push to `main` that changes `web/` runs `.github/workflows/deploy.yml`, which
 builds and runs `wrangler deploy`. **Deploys are
-off as of December 2026:** the `CLOUDFLARE_API_TOKEN` secret in GitHub is no longer valid,
-so that run fails at sign-in. Nothing reaches Cloudflare until it is replaced.
+on:** a merge to `main` that changes `web/` reaches visitors within minutes.

@@ -4,12 +4,9 @@ An [Astro 7](https://astro.build) app that runs as a **Cloudflare Worker**: publ
 pages rendered on demand from a database, an editing console at `/admin`, and the
 contact and newsletter endpoints.
 
-> **Not live (as of December 2026).** https://www.safeharbours.ca is still served by the original
-> WordPress site, which stays the source of truth for content. This app holds a
-> copy captured in June 2026. Its last successful deploy run, to the Worker
-> `safe-harbours-web`, was in July 2026. That Worker has no `workers.dev` address
-> (`workers_dev: false`); whether a custom domain is attached to it in Cloudflare
-> cannot be seen from this repository. Deploys are currently off (see Deploy, below).
+> **Live** at https://www.safeharbours.ca since 9 December 2026. The deployed database is
+> the source of truth for content, not the seed files here. A merge to `main` that
+> changes `web/` deploys (see Deploy, below).
 
 - **The editing console:** [`../docs/cms.md`](../docs/cms.md) (engineering) and
   [`../docs/marketing-guide.md`](../docs/marketing-guide.md) (for editors).
@@ -259,11 +256,11 @@ deleting an article or a campaign page, calls `flushPublicPages()`, which does a
 `CF_ZONE_ID` are set as Worker secrets, a global Cloudflare purge-by-URL. Without
 the token, global staleness is bounded by the 60 s TTL.
 
-> **Zone setting:** Cloudflare's **Browser Cache TTL** (Caching → Configuration)
-> floors the browser-facing `max-age`. With it set to "4 hours" the pages'
-> `max-age=0` is rewritten to `14400`, so returning visitors' browsers can hold a
-> page for 4 h (the edge cache + flush are unaffected). Set it to **"Respect
-> Existing Headers"** if you want the publish-flush to reach returning browsers.
+> **Zone setting:** Cloudflare's **Browser Cache TTL** (Caching → Configuration) is
+> "4 hours" on this zone, and a page read back from the Cache API carries it
+> (`max-age=14400`). The middleware therefore sets its own `Cache-Control` on a hit
+> as well as on a miss, so a publish reaches returning visitors. **"Respect
+> Existing Headers"** is still the better setting, if someone is in the dashboard.
 
 ## 8. CSS
 
@@ -307,8 +304,7 @@ A push to `main` that changes anything under `web/` (or the workflow file itself
 runs `.github/workflows/deploy.yml`: `npm ci --ignore-scripts`,
 `npm run build`, `npx wrangler deploy --config dist/server/wrangler.json`.
 
-- **Currently off.** The `CLOUDFLARE_API_TOKEN` secret in GitHub is invalid, so
-  the deploy step fails at sign-in.
+- **On** since the go-live of 9 December 2026: a merge reaches visitors within minutes.
 - **GitHub Actions secrets:** `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit),
   `CLOUDFLARE_ACCOUNT_ID`, `PUBLIC_TURNSTILE_SITE_KEY`.
 - **Worker secrets** (`npx wrangler secret put …`): `RESEND_TOKEN`,

@@ -4,6 +4,7 @@
 
 .errbar { background: var(--danger-bg); color: var(--danger); padding: 0.6rem 1.5rem; font-size: 0.9rem; font-weight: 600; display: none; align-items: center; gap: 0.75rem; }
 .errbar:not([hidden]) { display: flex; }
+.errbar a { color: inherit; }
 .errbar button { font: inherit; font-weight: 600; cursor: pointer; border: 1px solid var(--danger); background: #fff; color: var(--danger); border-radius: 6px; padding: 0.2rem 0.6rem; }
 
 .editor { display: grid; grid-template-columns: minmax(440px, 600px) 1fr; height: calc(100dvh - 53px); }
@@ -67,6 +68,11 @@
 .pane--edit .rt-toolbar button { font: inherit; font-size: 0.85rem; min-width: 2.25rem; min-height: 2rem; padding: 0.25rem 0.55rem; border: 1px solid transparent; background: transparent; border-radius: 5px; cursor: pointer; color: var(--ink); }
 .pane--edit .rt-toolbar button[aria-pressed='true'] { background: var(--control-active); color: var(--brand-deep); }
 .pane--edit .rt-toolbar button:hover { background: #e6e8ee; }
+.pane--edit .rt-toolbar button:disabled { opacity: 0.35; cursor: default; background: transparent; }
+.rt-editor .rt-bold { font-weight: 700; }
+.rt-editor .rt-italic { font-style: italic; }
+.rt-editor .rt-underline { text-decoration: underline; }
+.rt-editor hr { border: 0; border-top: 2px solid var(--line); margin: 1.25rem 0; }
 .pane--edit .rt-editor { min-height: 3.5rem; padding: 0.55rem 0.65rem; font: inherit; outline: none; }
 .pane--edit .rt-editor:empty::before { content: 'Write here…'; color: #aab0bb; }
 .pane--edit .rt-editor a { color: var(--brand-deep); text-decoration: underline; }

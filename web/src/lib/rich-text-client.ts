@@ -4,14 +4,21 @@
 // hidden input and a bubbling `input` event is dispatched — so the page's
 // orchestration script (autosave/preview) treats it like any other field.
 // Bridges via the hidden input so the two scripts stay decoupled.
-import { createEditor, $getRoot, $getSelection, $isRangeSelection, $insertNodes, $createParagraphNode, FORMAT_TEXT_COMMAND } from 'lexical';
+import {
+  createEditor, $getRoot, $getSelection, $isRangeSelection, $insertNodes, $createParagraphNode, FORMAT_TEXT_COMMAND,
+  COMMAND_PRIORITY_LOW, PASTE_COMMAND, REDO_COMMAND, UNDO_COMMAND,
+} from 'lexical';
 import { registerRichText, HeadingNode, QuoteNode, $createHeadingNode } from '@lexical/rich-text';
 import { ListNode, ListItemNode, registerList, INSERT_UNORDERED_LIST_COMMAND, INSERT_ORDERED_LIST_COMMAND } from '@lexical/list';
 import { $setBlocksType } from '@lexical/selection';
-import { LinkNode, $toggleLink } from '@lexical/link';
+import { LinkNode, $isLinkNode, $toggleLink } from '@lexical/link';
+import { createEmptyHistoryState, registerHistory } from '@lexical/history';
+import { HorizontalRuleNode, $createHorizontalRuleNode } from '@lexical/extension';
 import { $generateHtmlFromNodes, $generateNodesFromDOM } from '@lexical/html';
-import { mergeRegister } from '@lexical/utils';
+import { $findMatchingParent, $insertNodeToNearestRoot, mergeRegister } from '@lexical/utils';
 import { TableNode, TableRowNode, TableCellNode, registerTablePlugin, registerTableSelectionObserver } from '@lexical/table';
+import { completeUrl, sanitizeUrl } from './sanitize';
+import { convertWordLists, hasWordList } from './word-paste';
 
 function attach(rt: Element) {
   const el = rt as HTMLElement;
@@ -26,14 +33,15 @@ function attach(rt: Element) {
 
   const editor = createEditor({
     namespace: 'sh-rich',
-    // Without a class for it, a selection dragged across table cells is invisible.
-    theme: { tableCellSelected: 'rt-cell-selected' },
+    // Without a class for it, a selection dragged across table cells is invisible,
+    // and so are underline and bold with italic.
+    theme: { tableCellSelected: 'rt-cell-selected', text: { bold: 'rt-bold', italic: 'rt-italic', underline: 'rt-underline' } },
     // Table nodes are registered only where the widget asks for them
     // (data-rt-tables: the article body), so an article that already holds a
     // table survives being opened and edited; without them the editor flattens
     // it to plain paragraphs. There is no toolbar button to insert one. Other
     // fields stay table-free, so a paste from a spreadsheet becomes paragraphs.
-    nodes: [LinkNode, HeadingNode, QuoteNode, ListNode, ListItemNode, ...(tables ? [TableNode, TableRowNode, TableCellNode] : [])],
+    nodes: [LinkNode, HeadingNode, QuoteNode, ListNode, ListItemNode, HorizontalRuleNode, ...(tables ? [TableNode, TableRowNode, TableCellNode] : [])],
     onError: (e) => { console.error('[rich-text]', e); },
   });
   editor.setRootElement(surface);
@@ -43,7 +51,32 @@ function attach(rt: Element) {
   surface.setAttribute('role', 'textbox');
   surface.setAttribute('aria-multiline', 'true');
   surface.setAttribute('aria-label', el.dataset.rtLabel ?? 'Formatted text');
-  mergeRegister(registerRichText(editor), registerList(editor));
+  mergeRegister(
+    registerRichText(editor),
+    registerList(editor),
+    // The page's title is its only main heading, and the site keeps headings 2 to
+    // 4: one pasted at another level becomes the nearest of those here, where it
+    // can be seen, instead of turning into plain text when it is saved.
+    editor.registerNodeTransform(HeadingNode, (node) => {
+      const tag = node.getTag();
+      if (tag === 'h1') node.setTag('h2');
+      else if (tag === 'h5' || tag === 'h6') node.setTag('h4');
+    }),
+    // A list from desktop Word (lib/word-paste.ts); every other paste is Lexical's.
+    editor.registerCommand(
+      PASTE_COMMAND,
+      (event) => {
+        const html = 'clipboardData' in event ? (event.clipboardData?.getData('text/html') ?? '') : '';
+        if (!hasWordList(html)) return false;
+        const dom = new DOMParser().parseFromString(html, 'text/html');
+        convertWordLists(dom);
+        event.preventDefault();
+        $insertNodes($generateNodesFromDOM(editor, dom));
+        return true;
+      },
+      COMMAND_PRIORITY_LOW,
+    ),
+  );
   if (tables) mergeRegister(registerTablePlugin(editor), registerTableSelectionObserver(editor, true));
 
   // Reflect the current selection's bold/italic state on the toolbar toggles.
@@ -59,6 +92,19 @@ function attach(rt: Element) {
       });
     });
   }
+
+  // Undo and redo. Started once the stored text is in the box, with that as the
+  // first step, so undoing can go back to it and never past it to an empty box.
+  const button = (cmd: string) => toolbar?.querySelector<HTMLButtonElement>(`[data-rt="${cmd}"]`);
+  const startHistory = () => {
+    const history = createEmptyHistoryState();
+    history.current = { editor, editorState: editor.getEditorState() };
+    const [undo, redo] = [button('undo'), button('redo')];
+    registerHistory(editor, history, 300, undefined, ({ undoStack, redoStack }) => {
+      if (undo) undo.disabled = undoStack.length === 0;
+      if (redo) redo.disabled = redoStack.length === 0;
+    });
+  };
 
   // Mirror edits to the hidden input + fire `input` so the page autosaves/previews.
   // Only a change to the content counts. Clicking into a field or moving the
@@ -98,15 +144,43 @@ function attach(rt: Element) {
         $insertNodes(nodes);
       }
     },
-    { onUpdate: startTracking },
+    { onUpdate: () => { startTracking(); startHistory(); } },
   );
 
-  // Toolbar: Lexical commands instead of execCommand. mousedown + preventDefault
-  // keeps the selection in the editor.
-  toolbar?.addEventListener('mousedown', (e) => {
+  // Links: the box shows where the link goes now, takes an address the way people
+  // type one (completeUrl), and says so when it can't be used.
+  const editLink = () => {
+    const { selected, current } = editor.read(() => {
+      const sel = $getSelection();
+      if (!$isRangeSelection(sel)) return { selected: false, current: '' };
+      const link = $findMatchingParent(sel.anchor.getNode(), $isLinkNode) ?? $findMatchingParent(sel.focus.getNode(), $isLinkNode);
+      return { selected: !sel.isCollapsed(), current: link?.getURL() ?? '' };
+    });
+    if (!selected && !current) {
+      alert('First select the words you want to turn into a link, then click Link.');
+      return;
+    }
+    const typed = prompt(
+      current ? 'Where should this link go? Clear the box to remove the link.' : 'Where should this link go? For example /contact-us or https://example.org',
+      current,
+    );
+    if (typed === null) return;
+    const url = completeUrl(typed);
+    if (url && !sanitizeUrl(url)) {
+      alert('That isn’t an address this site can link to, so nothing was changed. Use a page here, such as /contact-us, or a full address, such as https://example.org.');
+      return;
+    }
+    editor.update(() => {
+      if ($isRangeSelection($getSelection())) $toggleLink(url || null);
+    });
+  };
+
+  // Toolbar: Lexical commands instead of execCommand. preventDefault on mousedown
+  // keeps the selection in the editor; acting on click makes Enter and Space work.
+  toolbar?.addEventListener('mousedown', (e) => { if ((e.target as HTMLElement).closest('[data-rt]')) e.preventDefault(); });
+  toolbar?.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-rt]');
     if (!btn) return;
-    e.preventDefault();
     const cmd = btn.dataset.rt;
     if (cmd === 'bold' || cmd === 'italic') {
       editor.dispatchCommand(FORMAT_TEXT_COMMAND, cmd);
@@ -124,14 +198,14 @@ function attach(rt: Element) {
       editor.dispatchCommand(INSERT_UNORDERED_LIST_COMMAND, undefined);
     } else if (cmd === 'ol') {
       editor.dispatchCommand(INSERT_ORDERED_LIST_COMMAND, undefined);
+    } else if (cmd === 'hr') {
+      editor.update(() => { $insertNodeToNearestRoot($createHorizontalRuleNode()); });
+    } else if (cmd === 'undo') {
+      editor.dispatchCommand(UNDO_COMMAND, undefined);
+    } else if (cmd === 'redo') {
+      editor.dispatchCommand(REDO_COMMAND, undefined);
     } else if (cmd === 'link') {
-      const url = prompt('Link address (https://…)');
-      if (url !== null) {
-        editor.update(() => {
-          const sel = $getSelection();
-          if ($isRangeSelection(sel)) $toggleLink(url.trim() || null);
-        });
-      }
+      editLink();
     }
     editor.focus();
   });

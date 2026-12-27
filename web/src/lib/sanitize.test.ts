@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeRich, sanitizeUrl, toPlainText } from './sanitize';
+import { completeUrl, sanitizeRich, sanitizeUrl, toPlainText } from './sanitize';
 import { jsonForScript } from './script-json';
 
 describe('sanitizeRich', () => {
@@ -68,6 +68,28 @@ describe('sanitizeUrl and toPlainText', () => {
 
   it('flattens markup to text', () => {
     expect(toPlainText('<b>Hello</b>&nbsp;<i>there</i>')).toBe('Hello there');
+    expect(toPlainText('a<br/>b <a href="/x" class="y">c</a><!-- d -->')).toBe('a b c');
+  });
+
+  it('keeps words that only look like markup', () => {
+    expect(toPlainText('Call Sam <sam@example.org> for ages <5 and >12')).toBe('Call Sam <sam@example.org> for ages <5 and >12');
+  });
+
+  it.each([
+    ['example.org', 'https://example.org'],
+    ['www.example.org/a?b=1', 'https://www.example.org/a?b=1'],
+    ['info@example.org', 'mailto:info@example.org'],
+    ['1-905-555-0100', 'tel:+19055550100'],
+    ['contact-us', '/contact-us'],
+    ['/contact-us', '/contact-us'],
+    ['https://example.org', 'https://example.org'],
+    ['', ''],
+  ])('completes the address %j to %j', (typed, full) => {
+    expect(completeUrl(typed)).toBe(full);
+  });
+
+  it('never completes an unsafe address into a usable one', () => {
+    for (const bad of ['javascript:alert(1)', '//evil.example', 'data:text/html,x', '/\\evil.example']) expect(sanitizeUrl(completeUrl(bad))).toBe('');
   });
 });
 

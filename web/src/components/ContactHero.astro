@@ -24,9 +24,9 @@ const hasIntro = toPlainText(description) !== '';
             <div class="description" data-cms-field="description" set:html={description}></div>
           ) : (
             <ul class="hero-contact-info">
-              <li><span class="label">Phone:</span><p data-cms-field="phone">{phone}</p></li>
-              <li><span class="label">Email:</span><p data-cms-field="email">{email}</p></li>
-              <li><span class="label">Address:</span><p data-cms-field="address" set:html={address}></p></li>
+              <li><span class="label">Phone:</span><p><a class="hero-contact-link" href={`tel:${phone.replace(/[^\d+]/g, '')}`} data-cms-field="phone">{phone}</a></p></li>
+              <li><span class="label">Email:</span><p><a class="hero-contact-link" href={`mailto:${email.trim()}`} data-cms-field="email">{email}</a></p></li>
+              <li><span class="label">Address:</span><div class="hero-contact-address" data-cms-field="address" set:html={address}></div></li>
             </ul>
           )}
           {showImage && (
@@ -91,3 +91,12 @@ const hasIntro = toPlainText(description) !== '';
     </div>
   </div>
 </div>
+
+<style>
+  /* The theme colours links for a white page; these sit on the dark photo. */
+  .hero-contact-link { color: inherit; text-decoration: underline; text-underline-offset: 4px; }
+  .hero-contact-link:hover, .hero-contact-link:focus { color: #ffc700; }
+  /* As the theme spaces the paragraphs beside it, whether or not the address holds any. */
+  .hero-contact-address { line-height: 1.6; }
+  .hero-contact-address :global(p) { margin: 0; line-height: inherit; }
+</style>

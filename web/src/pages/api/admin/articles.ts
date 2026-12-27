@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { isAuthed } from '../../../lib/admin';
-import { saveArticleDraft, deleteArticle, getArticleStrict, uniqueSlug, slugify, type Article } from '../../../lib/articles';
+import { saveArticleDraft, deleteArticle, getArticleStrict, firstIndexOrder, uniqueSlug, slugify, type Article } from '../../../lib/articles';
 import { sanitizeRich, toPlainText, sanitizeUrl } from '../../../lib/sanitize';
 import { flushPublicPages } from '../../../lib/cache';
 import { todayInOrg } from '../../../lib/dates';
@@ -58,6 +58,9 @@ export const POST: APIRoute = async ({ request }) => {
     const today = todayInOrg();
     try {
       const slug = await uniqueSlug(slugify(title));
+      // First in the list, as a new post is in WordPress. Left blank, a published
+      // article would not be on the Resources page at all.
+      const indexOrder = await firstIndexOrder();
       await saveArticleDraft({
         slug,
         title,
@@ -68,7 +71,7 @@ export const POST: APIRoute = async ({ request }) => {
         date: new Date(today),
         category: '',
         related: [],
-        indexOrder: null,
+        indexOrder,
         featured: false,
         body: '<p></p>',
       });

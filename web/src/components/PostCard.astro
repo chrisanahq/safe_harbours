@@ -1,22 +1,18 @@
 ---
 // A resource post card. Reads the article from D1 (single source of truth). Pass
-// `article` to avoid a refetch (the index already has them); else it loads by
-// slug (related-posts pass slugs). `variant` controls the title heading: related
+// the article itself: the lists that use it have already read them. `variant` controls the title heading: related
 // posts use <h4>, the /resources index's first card uses <h3 class="m-h4">.
 import { cardMeta } from '../lib/format';
 import { bgImageSet } from '../lib/img';
-import { getArticle, type Article } from '../lib/articles';
+import type { Article } from '../lib/articles';
 
 interface Props {
-  slug: string;
   variant?: 'related' | 'index';
-  article?: Article;
+  article: Article;
 }
-const { slug, variant = 'related', article } = Astro.props;
-const a = article ?? (await getArticle(slug));
+const { variant = 'related', article: a } = Astro.props;
 ---
-{a && (
-  <a class="post-card" href={`/resources/${a.slug}/`}>
+<a class="post-card" href={`/resources/${a.slug}`}>
     <div class="thumbnail-wrap">
       <div class="post-card__thumbnail" style={`background-image: ${bgImageSet(a.thumbnail || a.heroImage, 800)};`}></div>
     </div>
@@ -28,4 +24,3 @@ const a = article ?? (await getArticle(slug));
       <div class="meta"><p>{cardMeta(a.date, a.author)}</p></div>
     </div>
   </a>
-)}

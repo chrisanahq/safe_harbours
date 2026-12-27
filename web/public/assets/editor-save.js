@@ -1,0 +1,184 @@
+/* Saving, publishing and the preview frame, for both admin editors (composer.js
+   and the article editor), so there is one copy of the rules:
+
+   - Saves run one at a time. A change made while one is on its way is sent
+     after it, so an older save can never land on top of a newer one.
+   - Nothing typed is lost by leaving: a link in the editor waits for the save,
+     closing the tab sends what is waiting, and the browser asks first when that
+     can't work (a failed save, or a page too big to send while closing).
+   - A sign-in that has run out is named as that, not as a connection problem.
+   - The preview only shows the page being edited: its links and forms are off.
+
+   Use: const editor = window.shEditor({
+          noun,                       // 'page' or 'article', for the messages
+          delay,                      // ms of quiet before a save
+          save:    { url, body() },   // body() is read when the save is sent
+          publish: { url, body() },
+          onSaved(data),              // the server's answer to a save
+          onPublished(),
+          onPreviewLoad(doc, newer),  // newer: something changed since the save it shows
+        });
+        editor.changed({ reload });   // something changed; reload: redraw the preview
+   Loaded before the editor's own script, as a plain browser script. */
+(function () {
+  const KEEPALIVE_MAX = 60000; // bytes a browser will still send for a page that is closing (its limit is 64 KB)
+
+  window.shEditor = function (opts) {
+    const byId = (id) => document.getElementById(id);
+    const saveEl = byId('save');
+    const errbar = byId('errbar');
+    const errmsg = byId('errmsg');
+    const retryBtn = byId('retry');
+    const preview = byId('preview');
+    const publishBtn = byId('publish');
+    const livenote = byId('livenote');
+
+    // `rev` counts changes; `saved` is the count the last good save held.
+    let rev = 0, saved = 0, previewRev = 0;
+    let running = null, timer, reloadDue = false, failed = false, publishing = false;
+    let retry = () => flush();
+
+    const setState = (s) => {
+      saveEl.dataset.state = s;
+      saveEl.textContent = s === 'saving' ? 'Saving…' : s === 'error' ? 'Not saved' : 'Saved';
+    };
+    const markPending = (p) => {
+      publishBtn.disabled = !p || publishing;
+      livenote.dataset.pending = String(p);
+      livenote.textContent = p
+        ? 'You have unpublished changes. Click “Publish changes” to put them on the live site.'
+        : `This ${opts.noun} is up to date with the live site.`;
+    };
+
+    // The way back in after a sign-in runs out: a new tab, so nothing typed here is lost.
+    const signIn = document.createElement('a');
+    signIn.href = '/admin'; signIn.target = '_blank'; signIn.rel = 'noopener'; signIn.textContent = 'Sign in'; signIn.hidden = true;
+    retryBtn.before(signIn);
+    function show(msg, { again = false, signedOut = false } = {}) {
+      errmsg.textContent = msg;
+      retryBtn.hidden = !again;
+      signIn.hidden = !signedOut;
+      errbar.hidden = false;
+    }
+    const hide = () => { errbar.hidden = true; };
+    function showFailure(r, doing) {
+      if (r.signedOut) show('You’ve been signed out, so this isn’t saved yet. Open “Sign in”, then come back here and click “Try again”.', { again: true, signedOut: true });
+      else if (r.offline) show(`Couldn’t ${doing} your changes — check your connection.`, { again: true });
+      // A request the server refused would be refused again: no "Try again".
+      else show(r.error || `Couldn’t ${doing} your changes.`, { again: r.status >= 500 });
+    }
+
+    // Post JSON and say what happened. Never throws.
+    async function post(target, body) {
+      try {
+        // An expired Cloudflare sign-in answers with a redirect to its sign-in page,
+        // on another domain. Followed, that fails like a lost connection; not
+        // followed, it can be told apart.
+        const res = await fetch(target.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body, redirect: 'manual' });
+        if (res.type === 'opaqueredirect' || res.status === 401) return { ok: false, signedOut: true };
+        const data = await res.json();
+        return { ok: data.ok === true, error: data.error, status: res.status, data };
+      } catch { return { ok: false, offline: true }; }
+    }
+
+    const reloadPreview = () => { try { preview.contentWindow.location.reload(); } catch { preview.src = preview.getAttribute('src'); } };
+
+    async function run() {
+      setState('saving');
+      while (saved !== rev) {
+        const at = rev;
+        const reload = reloadDue;
+        reloadDue = false;
+        retry = () => flush();
+        const r = await post(opts.save, JSON.stringify(opts.save.body()));
+        if (!r.ok) {
+          reloadDue = reloadDue || reload;
+          failed = true;
+          setState('error'); showFailure(r, 'save');
+          return false;
+        }
+        saved = at;
+        failed = false;
+        hide();
+        if (opts.onSaved) opts.onSaved(r.data);
+        // Accepted, but something in it could not be used: say what.
+        if (r.data.notes && r.data.notes.length) show(r.data.notes.join(' '));
+        if (reload) { previewRev = at; reloadPreview(); }
+      }
+      setState('saved');
+      return true;
+    }
+    /** Save now whatever is waiting. Resolves to whether everything is saved. */
+    function flush() {
+      clearTimeout(timer);
+      if (!running) running = run().finally(() => { running = null; });
+      return running;
+    }
+    function changed({ reload = false } = {}) {
+      rev++;
+      if (reload) reloadDue = true;
+      setState('saving');
+      markPending(true);
+      clearTimeout(timer);
+      timer = setTimeout(flush, opts.delay);
+    }
+
+    async function publish() {
+      if (publishing) return;
+      publishing = true;
+      publishBtn.disabled = true; publishBtn.textContent = 'Publishing…';
+      const done = (pending) => { publishing = false; publishBtn.textContent = 'Publish changes'; markPending(pending); };
+      // Put what is on screen into the draft first. If that is refused or fails,
+      // stop: publishing now would put the older draft live and report success.
+      rev++;
+      if (!(await flush())) { done(true); return; }
+      const at = rev;
+      const r = await post(opts.publish, JSON.stringify(opts.publish.body()));
+      if (!r.ok) { done(true); retry = publish; showFailure(r, 'publish'); return; }
+      done(rev !== at); // typed on while it was publishing
+      if (opts.onPublished) opts.onPublished();
+    }
+    publishBtn.addEventListener('click', publish);
+    retryBtn.addEventListener('click', () => { hide(); void retry(); });
+
+    // --- leaving -----------------------------------------------------------------
+    const waiting = () => saved !== rev;
+    const last = () => JSON.stringify(opts.save.body());
+    // A link in the editor's own chrome: finish the save, then go. If it can't be
+    // saved, stay, with the reason on screen.
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest && e.target.closest('a[href]');
+      if (!a || !waiting() || a.target || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      void flush().then((ok) => { if (ok) window.location.assign(a.href); });
+    });
+    window.addEventListener('beforeunload', (e) => {
+      if (waiting() && (failed || new Blob([last()]).size > KEEPALIVE_MAX)) e.preventDefault();
+    });
+    window.addEventListener('pagehide', () => {
+      if (!waiting() || failed) return;
+      try { void fetch(opts.save.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: last(), keepalive: true }).catch(() => {}); } catch { /* too big: the browser asked before leaving */ }
+    });
+
+    // --- the preview frame ----------------------------------------------------------
+    preview.addEventListener('load', () => {
+      let doc;
+      try { doc = preview.contentDocument; } catch { return; }
+      if (!doc || !doc.head) return;
+      // Keep it clean: no cookie banner, no Astro dev toolbar.
+      const s = doc.createElement('style');
+      s.textContent = '#consent, astro-dev-toolbar { display: none !important; }';
+      doc.head.appendChild(s);
+      // Following a link would leave the page being edited, and the next change
+      // would be drawn on whatever page that is. Links within the page still work.
+      doc.addEventListener('click', (e) => {
+        const a = e.target.closest && e.target.closest('a[href]');
+        if (a && !a.getAttribute('href').startsWith('#')) e.preventDefault();
+      }, true);
+      doc.addEventListener('submit', (e) => { e.preventDefault(); e.stopImmediatePropagation(); }, true);
+      if (opts.onPreviewLoad) opts.onPreviewLoad(doc, rev !== previewRev && rev !== 0);
+    });
+
+    return { changed, flush, show };
+  };
+})();

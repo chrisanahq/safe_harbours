@@ -8,7 +8,7 @@
 import PostCard from './PostCard.astro';
 import { cardMeta } from '../lib/format';
 import { bgImageSet } from '../lib/img';
-import { listArticles, resourcesListing } from '../lib/articles';
+import { listArticles, resourcesListing, type Article } from '../lib/articles';
 
 // Featured: the flagged article, else the most recent by date. The grid: every
 // other article with an `indexOrder`, in that order (lib/articles.ts).
@@ -16,9 +16,10 @@ const { featured, grid: gridPosts } = resourcesListing(await listArticles('publi
 
 // Category options: every distinct category across the listed articles.
 const listed = featured ? [featured, ...gridPosts] : gridPosts;
-const categories = [...new Set(listed.map((a) => a.category))].sort();
+const categories = [...new Set(listed.map((a) => a.category).filter(Boolean))].sort();
 
-const featuredHref = featured ? `/resources/${featured.slug}/` : '#';
+const featuredHref = featured ? `/resources/${featured.slug}` : '#';
+const searchText = (a: Article) => `${a.title} ${a.excerpt} ${a.category}`;
 ---
 <div class="page-hero blog">
   <div class="grid-container">
@@ -48,7 +49,7 @@ const featuredHref = featured ? `/resources/${featured.slug}/` : '#';
    We reproduce that exactly: emit the open tag raw and never close it. */}
 <Fragment set:html={'<div class="feature-post__container">'} />
   {featured && (
-    <div class="feature-post">
+    <div class="feature-post" data-res-card data-category={featured.category} data-search={searchText(featured)}>
       <div class="feature-post__border grid-x">
         <div class="cell medium-6 large-7">
           <a class="feature-post__thumbnail-wrap" href={featuredHref} title={featured.title}>
@@ -71,7 +72,7 @@ const featuredHref = featured ? `/resources/${featured.slug}/` : '#';
   <div class="grid-x">
     <div class="cell">
       <div class="filter-drop">
-        <label for="res-cat">Sort by Category</label>
+        <label for="res-cat">Show a category</label>
         <select id="res-cat">
           <option value="">All categories</option>
           {categories.map((c) => <option value={c}>{c}</option>)}
@@ -81,8 +82,8 @@ const featuredHref = featured ? `/resources/${featured.slug}/` : '#';
     </div>
     <div class="grid-x grid-padding-x grid-padding-y" id="res-grid">
       {gridPosts.map((p, i) => (
-        <div class="cell medium-6 large-4" data-res-card data-category={p.category} data-search={`${p.title} ${p.excerpt} ${p.category}`.toLowerCase()}>
-          <PostCard slug={p.slug} article={p} variant={i === 0 ? 'index' : 'related'} />
+        <div class="cell medium-6 large-4" data-res-card data-category={p.category} data-search={searchText(p)}>
+          <PostCard article={p} variant={i === 0 ? 'index' : 'related'} />
         </div>
       ))}
     </div>
@@ -101,7 +102,7 @@ const featuredHref = featured ? `/resources/${featured.slug}/` : '#';
       <div class="cell medium-6 large-offset-1">
         <div class="gform_wrapper gravity-theme gform-theme--no-framework" data-form-theme="gravity-theme" data-form-index="0" id="gform_wrapper_3">
           <div id="gf_3" class="gform_anchor" tabindex="-1"></div>
-          <form class="sh-form" data-endpoint="/api/subscribe" data-source="Resources sign-up" data-success="Thanks — you're subscribed!" novalidate>
+          <form class="sh-form" data-endpoint="/api/subscribe" data-source="Resources sign-up" data-event="sign_up" data-success="Thanks — you're subscribed!" novalidate>
             <div class="sh-form-row">
               <div class="sh-field">
                 <label for="rs-first">First Name</label>
@@ -133,6 +134,7 @@ const featuredHref = featured ? `/resources/${featured.slug}/` : '#';
 
 <style>
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  [data-res-card][hidden] { display: none; }
   .res-search { width: 100%; max-width: 30rem; border-radius: 1rem; border: 1px solid #fff; padding: 0.6rem 1.25rem; font-family: Montserrat, sans-serif; font-size: 1rem; color: #2a2f39; background: #fff; }
   .res-search::placeholder { color: #565d68; opacity: 1; }
   .res-search:focus { outline: 2px solid #ffc700; }
@@ -151,12 +153,15 @@ const featuredHref = featured ? `/resources/${featured.slug}/` : '#';
     const cells = [...document.querySelectorAll('[data-res-card]')];
     const empty = document.getElementById('res-empty');
     const count = document.getElementById('res-count');
+    // Titles hold curly quotes; a keyboard types straight ones. Compare them as the same.
+    const plain = (s) => (s || '').toLowerCase().replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, ' ').trim();
+    const texts = new Map(cells.map((cell) => [cell, plain(cell.getAttribute('data-search'))]));
     const apply = () => {
-      const q = (search.value || '').trim().toLowerCase();
+      const q = plain(search.value);
       const c = cat.value;
       let shown = 0;
       for (const cell of cells) {
-        const show = (!q || cell.getAttribute('data-search').includes(q)) && (!c || cell.getAttribute('data-category') === c);
+        const show = (!q || texts.get(cell).includes(q)) && (!c || cell.getAttribute('data-category') === c);
         cell.hidden = !show;
         if (show) shown++;
       }

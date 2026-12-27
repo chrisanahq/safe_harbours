@@ -7,9 +7,10 @@ command (`npm test`, `npm run build`).
 
 ## What this is
 
-- A rebuild of www.safeharbours.ca. **It is not live.** The live site is WordPress
-  on WP Engine and is the source of truth for content until a cutover the owner
-  approves. Do not describe this site as live in docs or comments.
+- www.safeharbours.ca. **It is live** since 9 December 2026, when it replaced
+  WordPress. The deployed database is the source of truth for content; the seed
+  files in `web/db/` are an older copy for local work. A merge to `main` that
+  touches `web/` reaches visitors within minutes.
 - The repository is **public**. Keep staff names and email addresses, webhook
   addresses and anything secret out of code, docs, commits, issues and pull requests.
 

@@ -53,10 +53,12 @@ export const POST: APIRoute = async ({ request }) => {
   // what the page already stores (draft or published) are kept exactly and only
   // changed ones are cleaned; a section that cannot be read refuses the save.
   let blocks: Page['blocks'] | null = null;
+  let notes: string[] = [];
   if (payload.blocks !== undefined) {
     const cleaned = cleanBlocks(payload.blocks, storedValues([...(draft?.blocks ?? []), ...(published?.blocks ?? [])]));
     if (!cleaned.ok) return json({ ok: false, error: cleaned.error }, 400);
     blocks = cleaned.blocks;
+    notes = cleaned.notes;
   }
   const merged: Page = {
     slug,
@@ -75,7 +77,7 @@ export const POST: APIRoute = async ({ request }) => {
     return json({ ok: false, error: 'Could not save. Please try again.' }, 500);
   }
 
-  return json({ ok: true, slug, created: !existing });
+  return json({ ok: true, slug, created: !existing, notes });
 };
 
 export const DELETE: APIRoute = async ({ request }) => {
