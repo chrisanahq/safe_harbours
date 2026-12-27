@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { youthWorker } from '../../test/child-and-youth-worker';
-import { env } from '../../test/cloudflare-workers';
+import { env, settled } from '../../test/cloudflare-workers';
 import { POST } from '../pages/api/apply';
 import { currentJobPage, jobPages, openJob } from './careers';
 import type { FaqsData, TextBlockData } from './content';
@@ -192,6 +192,7 @@ describe('careers website', () => {
       const read = vi.fn<() => Promise<Response>>().mockResolvedValueOnce(response([posting])).mockImplementation(down);
       vi.stubGlobal('fetch', read);
       expect((await jobPages())[0].paused).toBeUndefined();
+      await settled();
       vi.advanceTimersByTime(60_000);
       const page = await currentJobPage(posting.slug);
       expect(page).toMatchObject({ slug: posting.slug, paused: true });
@@ -202,6 +203,7 @@ describe('careers website', () => {
     it('goes back to the real list as soon as it answers', async () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response([posting])).mockResolvedValueOnce(paused()).mockResolvedValueOnce(response([])));
       await jobPages();
+      await settled();
       vi.advanceTimersByTime(60_000);
       expect(await jobPages()).toHaveLength(1);
       vi.advanceTimersByTime(60_000);
@@ -212,18 +214,42 @@ describe('careers website', () => {
       const read = vi.fn<() => Promise<Response>>().mockResolvedValueOnce(response([posting])).mockImplementation(() => Promise.resolve(paused()));
       vi.stubGlobal('fetch', read);
       await jobPages();
+      await settled();
       const first = String(env.FILEDROP_CONNECTION_CODE);
       expect([...store.values()].join()).not.toContain(first);
       env.FILEDROP_CONNECTION_CODE = code();
       await expect(jobPages()).rejects.toThrow('Job listings unavailable');
       env.FILEDROP_CONNECTION_CODE = first;
-      vi.advanceTimersByTime(49 * 60 * 60_000);
+      vi.advanceTimersByTime(25 * 60 * 60_000);
       await expect(jobPages()).rejects.toThrow('Job listings unavailable');
+    });
+
+    it('says a job it has not heard of is unavailable, not closed', async () => {
+      vi.stubGlobal('fetch', vi.fn<() => Promise<Response>>().mockResolvedValueOnce(response([])).mockImplementation(() => Promise.resolve(paused())));
+      await jobPages();
+      await settled();
+      vi.advanceTimersByTime(60_000);
+      expect(await jobPages()).toEqual([]);
+      await expect(currentJobPage(posting.slug)).rejects.toThrow('Job listings unavailable');
+    });
+
+    it('answers without waiting for the bucket, whether it is storing or reading', async () => {
+      const stuck = Promise.withResolvers<null>();
+      env.MEDIA = { put: () => stuck.promise, get: () => stuck.promise };
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response([posting])).mockResolvedValueOnce(paused()));
+      expect(await jobPages()).toHaveLength(1);
+      vi.advanceTimersByTime(60_000);
+      const answer = expect(jobPages()).rejects.toThrow('Job listings unavailable');
+      await vi.advanceTimersByTimeAsync(2000);
+      await answer;
+      stuck.resolve(null);
+      await settled();
     });
 
     it('does not hide a refusal behind the kept list', async () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response([posting])).mockResolvedValueOnce(new Response(null, { status: 401 })));
       await jobPages();
+      await settled();
       vi.advanceTimersByTime(60_000);
       await expect(jobPages()).rejects.toThrow('Job listings unavailable');
     });

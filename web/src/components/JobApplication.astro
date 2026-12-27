@@ -71,7 +71,7 @@ const mailto = `mailto:${site.recruitmentEmail}?subject=${encodeURIComponent(`Ap
       ) : !formOn ? (
         <div>
           <h2>How to apply</h2>
-          {paused && <p>Our online application form is being updated and will be back soon. You can come back to this page later, or apply by email now.</p>}
+          {paused && fileDropTakesApplications() && <p>Our online application form is being updated and will be back soon. Come back later to apply, or email us your résumé now and we’ll confirm that the job is still open.</p>}
           <p>Send your résumé to <a class="back" href={mailto}>{site.recruitmentEmail}</a>. Include the job title in the subject line.</p>
           <a class="job-action" href={mailto}>Email your résumé</a>
         </div>

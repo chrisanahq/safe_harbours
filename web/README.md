@@ -349,7 +349,7 @@ draft (`db/seed-job-pages.sql`).
 2. Check that the existing website connection can read `GET /api/website/jobs`.
    Set `FILEDROP_JOB_POSTINGS=on` on the website server. The public pages use
    only that feed, retaining public copy for up to 30 seconds per worker. While FileDrop is
-   paused for a release or can't be reached, they show the last list it gave, for up to two days
+   paused for a release or can't be reached, they show the last list it gave, for up to a day
    (`lib/last-jobs.ts`), and a job page offers email instead of the form. The connection code stays on the server. Never put it in
    browser code. Application delivery still has its own switch.
 3. Verify the openings list and the job link. Check that a draft stays private

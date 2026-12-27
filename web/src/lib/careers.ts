@@ -12,6 +12,9 @@ import { isRecord } from './plain-object';
 import { isSlugSegment, isValidCampaignSlug } from './reserved-slugs';
 import { workerSetting } from './worker-env';
 
+/** `kept`: FileDrop is unavailable, and this is the last list it gave. */
+interface JobList { pages: JobPage[]; kept: boolean }
+
 /** A job's page. `paused`: FileDrop is unavailable, so this is the last copy we had and applying can't be checked now. */
 export type JobPage = Page & { paused?: boolean };
 
@@ -109,19 +112,22 @@ function posting(row: unknown): Page {
 
 // Cache only validated public copy, scoped to one connection. No cross-request
 // promises or request objects. The submission check always bypasses this cache.
-let recent: { url: string; connection: string; until: number; pages: JobPage[] } | undefined;
+let recent: { url: string; connection: string; until: number; read: JobList } | undefined;
 
 /**
  * The jobs to show. While FileDrop is paused or can't be reached they are the last
- * ones it gave, marked `paused`; never with `fresh`, which is the check made when
- * someone applies.
+ * ones it gave, marked `paused`; never for the check made when someone applies
+ * (`fresh`, in openJob).
  */
-export async function jobPages(requestedSlug?: string, fresh = false): Promise<JobPage[]> {
-  if (!usesJobFeed()) return listPublishedJobPages();
+export async function jobPages(): Promise<JobPage[]> {
+  return usesJobFeed() ? (await readJobs()).pages : listPublishedJobPages();
+}
+
+async function readJobs(requestedSlug?: string, fresh = false): Promise<JobList> {
   const url = workerSetting('FILEDROP_URL');
   const connection = workerSetting('FILEDROP_CONNECTION_CODE');
   if (!fresh && recent?.url === url && recent.connection === connection && recent.until > Date.now()) {
-    return recent.pages;
+    return recent.read;
   }
   if (!fresh) recent = undefined;
   let data: unknown;
@@ -130,9 +136,10 @@ export async function jobPages(requestedSlug?: string, fresh = false): Promise<J
   } catch (err) {
     const kept = !fresh && err instanceof FeedDown ? await lastJobs(url, connection) : null;
     if (!kept) throw err;
-    const pages = kept.map((row) => ({ ...posting(row), paused: true }));
-    recent = { url, connection, until: Date.now() + 30_000, pages };
-    return pages;
+    const pages = kept.flatMap((row) => { try { return [{ ...posting(row), paused: true }]; } catch { return []; } });
+    const read = { pages, kept: true };
+    recent = { url, connection, until: Date.now() + 30_000, read };
+    return read;
   }
   if (!isRecord(data) || !Array.isArray(data.jobs)) {
     console.error('[careers] Invalid job feed');
@@ -149,21 +156,26 @@ export async function jobPages(requestedSlug?: string, fresh = false): Promise<J
       if (requestedSlug && isRecord(row) && row.slug === requestedSlug) throw new Error('Invalid posting');
     }
   }
+  const read = { pages, kept: false };
   if (data.jobs.length !== pages.length) {
     recent = undefined;
     // A bad entry must not hide its neighbours or be mistaken for a closure.
     if (!pages.length) throw new Error('Invalid posting');
   } else {
-    recent = { url, connection, until: Date.now() + 30_000, pages };
+    recent = { url, connection, until: Date.now() + 30_000, read };
   }
-  await rememberJobs(url, connection, rows);
-  return pages;
+  rememberJobs(url, connection, rows);
+  return read;
 }
 
 export async function currentJobPage(slug: string, fresh = false): Promise<JobPage | null> {
   if (!isSlugSegment(slug)) return null;
   if (!usesJobFeed()) return isValidCampaignSlug(slug) ? getPageStrict(slug, 'published') : null;
-  return (await jobPages(slug, fresh)).find((page) => page.slug === slug) ?? null;
+  const { pages, kept } = await readJobs(slug, fresh);
+  const page = pages.find((p) => p.slug === slug);
+  // The kept list may be from before this job was posted: unavailable, not closed.
+  if (!page && kept) throw new FeedDown('Job listings unavailable');
+  return page ?? null;
 }
 
 /** Always read again at submission, including for a form left open overnight. */
