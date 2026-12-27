@@ -73,7 +73,8 @@ function openEditor(blocks: KindAndBody[]) {
     const frame = document.createElement('iframe');
     document.body.appendChild(frame);
     const doc = frame.contentDocument;
-    if (!doc) throw new Error('no preview');
+    if (!doc?.defaultView) throw new Error('no preview');
+    (doc.defaultView as unknown as typeof globalThis).Element.prototype.scrollIntoView = () => undefined;
     doc.body.innerHTML = html;
     const preview = document.getElementById('preview') as HTMLIFrameElement;
     Object.defineProperty(preview, 'contentDocument', { value: doc, configurable: true });
@@ -234,6 +235,41 @@ describe('editing on the page', () => {
     editor.press('[data-move="down"]', 0);
     const doc = editor.draw(PAGE); // the old order
     expect(doc.querySelectorAll('[contenteditable]')).toHaveLength(0);
+  });
+
+  it('redraws the page once for a new section, however much is typed in it meanwhile', async () => {
+    const editor = openEditor(stored);
+    editor.draw(PAGE);
+    const reload = vi.fn();
+    vi.spyOn(document.getElementById('preview') as HTMLIFrameElement, 'contentWindow', 'get').mockReturnValue({ location: { reload } } as unknown as Window);
+    editor.press('#palette button', BLOCK_KINDS.indexOf('heading'));
+    const box = editor.card(3).querySelector('[data-field="text"]');
+    for (const words of ['New', 'New words', 'New words here']) {
+      editor.change(box, (el) => { el.value = words; });
+      await vi.advanceTimersByTimeAsync(1000); // a pause: it saves
+    }
+    expect(reload).toHaveBeenCalledTimes(1);
+    // The page as of the first save: what was typed since is put on it.
+    const doc = editor.draw(`${PAGE}<div data-cms-block="3"><h2 data-cms-field="text">New</h2></div>`);
+    expect(doc.querySelector('[data-cms-block="3"] h2')?.textContent).toBe('New words here');
+    editor.change(box, (el) => { el.value = 'Done'; });
+    expect(doc.querySelector('[data-cms-block="3"] h2')?.textContent).toBe('Done');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts in the new section’s own box, formatted or not', async () => {
+    const editor = openEditor(stored);
+    for (const [kind, box] of [['heading', '.field'], ['text', '.rt-editor'], ['imageBlock', '.field']] as const) {
+      editor.press('#palette button', BLOCK_KINDS.indexOf(kind));
+      const cards = document.querySelectorAll('[data-block]');
+      const target = cards[cards.length - 1].querySelector(box);
+      target?.setAttribute('tabindex', '0'); // the text box makes itself one to type in just after
+      await vi.advanceTimersByTimeAsync(0);
+      expect(document.activeElement).toBe(target);
+      // Its sample words are selected, so that typing replaces them.
+      if (target instanceof HTMLInputElement) expect([target.selectionStart, target.selectionEnd]).toEqual([0, target.value.length]);
+    }
   });
 
   it('adds a section above the one chosen', async () => {

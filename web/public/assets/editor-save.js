@@ -35,7 +35,7 @@
 
     // `rev` counts changes; `saved` is the count the last good save held.
     let rev = 0, saved = 0, previewRev = 0;
-    let running = null, timer, reloadDue = false, redrawing = false, failed = false, publishing = false, stopped = false;
+    let running = null, timer, reloadDue = false, redrawing = false, awaited = false, failed = false, publishing = false, stopped = false;
     let retry = () => flush();
     let base = opts.base;
     // Each save carries a mark of its own, and the marks of those before it since the
@@ -86,7 +86,12 @@
       else show(r.error || `Couldn’t ${doing} your changes.`, { again: r.status >= 500 });
     }
 
-    const reloadPreview = () => { try { preview.contentWindow.location.reload(); } catch { preview.src = preview.getAttribute('src'); } };
+    const reloadPreview = () => {
+      awaited = true;
+      let before = null;
+      try { before = preview.contentDocument; preview.contentWindow.location.reload(); } catch { preview.src = preview.getAttribute('src'); }
+      whenThere(before);
+    };
 
     async function run() {
       setState('saving');
@@ -217,6 +222,7 @@
       try { doc = preview.contentDocument; } catch { return; }
       if (!doc || !doc.head || doc === ready) return;
       ready = doc;
+      awaited = false;
       // Keep it clean: no cookie banner, no Astro dev toolbar.
       const s = doc.createElement('style');
       s.textContent = '#consent, astro-dev-toolbar { display: none !important; }';
@@ -230,13 +236,24 @@
       doc.addEventListener('submit', (e) => { e.preventDefault(); e.stopImmediatePropagation(); }, true);
       if (opts.onPreviewLoad && !looking) opts.onPreviewLoad(doc, rev !== previewRev && rev !== 0, reloadDue || redrawing);
     }
-    preview.addEventListener('load', makeReady);
-    // It may have loaded before this script ran.
-    setTimeout(() => {
-      const doc = preview.contentDocument;
-      if (doc && doc.readyState === 'complete' && doc.URL !== 'about:blank') makeReady();
-    });
+    // As soon as the page's text is there, not only once its pictures are: until then
+    // what is typed on it would be lost. `before`: the page that is being replaced.
+    let watch;
+    function whenThere(before) {
+      let tries = 0;
+      clearInterval(watch);
+      watch = setInterval(() => {
+        let doc = null;
+        try { doc = preview.contentDocument; } catch { /* not a page of ours (yet) */ }
+        if (doc && doc !== before && doc.readyState !== 'loading' && doc.URL !== 'about:blank') makeReady();
+        if ((doc && doc === ready && doc !== before) || ++tries > 200) clearInterval(watch);
+      }, 50);
+    }
+    preview.addEventListener('load', () => { awaited = false; makeReady(); });
+    whenThere(null);
+    /** Is the page about to be redrawn from a save that is on its way or done? */
+    const redrawDue = () => reloadDue || redrawing || awaited;
 
-    return { changed, flush, show };
+    return { changed, flush, show, redrawDue };
   };
 })();

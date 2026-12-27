@@ -51,7 +51,14 @@
     // The preview shows the page as of the save that redrew it: put back what was
     // typed since. With `again`, sections have moved since and it is redrawn once
     // more: until then nothing on it is matched to the form.
-    onPreviewLoad: (doc, newer, again) => { matchPage(again ? null : doc); if (newer) repaint(); },
+    onPreviewLoad: (doc, newer, again) => {
+      matchPage(again ? null : doc);
+      if (again) return;
+      if (newer) repaint();
+      const missing = [...unseen].some((box) => box.isConnected && box.value && !drawn.has(box));
+      unseen.clear();
+      if (missing) saveAndReload();
+    },
   });
   const save = () => editor.changed();
   const saveAndReload = () => editor.changed({ reload: true });
@@ -123,9 +130,10 @@
   // carries — 'data-field' for a block's own fields, 'data-subfield' for a field
   // nested inside a repeater item (so the two never collide when we collect).
   function fieldHtml(f, v, attr = 'data-field') {
-    if (f.t === 'plain' || f.t === 'url') return `<label class="mini">${f.l}</label><input class="field" ${attr}="${f.n}" value="${esc(v)}">`;
-    if (f.t === 'text') return `<label class="mini">${f.l}</label><textarea class="field" rows="3" ${attr}="${f.n}">${esc(v)}</textarea>`;
-    if (f.t === 'rich') return `<label class="mini">${f.l}</label><div class="rt" data-rt-label="${esc(f.l)}"><div class="rt-toolbar" role="toolbar" aria-label="Text formatting"><button type="button" data-rt="bold" aria-label="Bold" aria-pressed="false"><b>B</b></button><button type="button" data-rt="italic" aria-label="Italic" aria-pressed="false"><i>I</i></button><button type="button" data-rt="link" aria-label="Link">Link</button>${f.lists ? '<button type="button" data-rt="ul" aria-label="Bullet list">•</button>' : ''}<button type="button" data-rt="undo" title="Undo" aria-label="Undo" disabled>↶</button><button type="button" data-rt="redo" title="Redo" aria-label="Redo" disabled>↷</button></div><div class="rt-editor"></div><input type="hidden" class="rt-value" ${attr}="${f.n}" value="${esc(v)}"></div>`;
+    // data-words: what the box holds is shown on the page as it is (paint).
+    if (f.t === 'plain' || f.t === 'url') return `<label class="mini">${f.l}</label><input class="field" ${f.t === 'plain' ? 'data-words' : ''} ${attr}="${f.n}" value="${esc(v)}">`;
+    if (f.t === 'text') return `<label class="mini">${f.l}</label><textarea class="field" rows="3" data-words ${attr}="${f.n}">${esc(v)}</textarea>`;
+    if (f.t === 'rich') return `<label class="mini">${f.l}</label><div class="rt" data-rt-label="${esc(f.l)}"><div class="rt-toolbar" role="toolbar" aria-label="Text formatting"><button type="button" data-rt="bold" aria-label="Bold" aria-pressed="false"><b>B</b></button><button type="button" data-rt="italic" aria-label="Italic" aria-pressed="false"><i>I</i></button><button type="button" data-rt="link" aria-label="Link">Link</button>${f.lists ? '<button type="button" data-rt="ul" aria-label="Bullet list">•</button>' : ''}<button type="button" data-rt="undo" title="Undo" aria-label="Undo" disabled>↶</button><button type="button" data-rt="redo" title="Redo" aria-label="Redo" disabled>↷</button></div><div class="rt-editor"></div><input type="hidden" class="rt-value" data-words ${attr}="${f.n}" value="${esc(v)}"></div>`;
     if (f.t === 'toggle') return `<label class="rev"><input type="checkbox" ${attr}="${f.n}" ${v ? 'checked' : ''}> ${f.l}</label>`;
     if (f.t === 'date') return `<label class="mini">${f.l}</label><input class="field" type="date" ${attr}="${f.n}" value="${esc(v)}">`;
     if (f.t === 'select') return `<label class="mini">${f.l}</label><select class="kind" ${attr}="${f.n}">${f.opts.map((o) => `<option value="${o[0]}" ${v === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>`;
@@ -239,6 +247,8 @@
   // or the box of a text → its element, and back. Made anew each time the page is
   // drawn, and kept by element, so it stays right while sections are being moved.
   const drawn = new Map(), formOf = new Map();
+  let opened = null; // the box a click on the page is opening
+  const unseen = new Set(); // boxes typed in while the page was about to be redrawn
   const isText = (f) => f.t === 'plain' || f.t === 'text' || f.t === 'rich';
   function matchPage(doc) {
     drawn.clear(); formOf.clear();
@@ -267,9 +277,16 @@
     });
     window.shEditOnPage(doc, fields, {
       onPlace: (box) => showInForm(box, 'nearest'),
+      onOpen: (box) => { opened = box; },
       onElsewhere: (el) => { let at = el; while (at && !formOf.has(at)) at = at.parentElement; if (at) showInForm(formOf.get(at), 'start'); },
     });
-    if (added && drawn.has(added)) { drawn.get(added).scrollIntoView({ block: 'center' }); added = null; }
+    if (added && drawn.has(added)) {
+      const el = drawn.get(added);
+      added = null;
+      // Once it has loaded: until then the browser puts the page back where it was scrolled to.
+      const show = () => { if (sideBySide()) el.scrollIntoView({ block: 'center' }); };
+      if (doc.readyState === 'complete') show(); else doc.defaultView.addEventListener('load', show, { once: true });
+    }
   }
   // On a narrow screen the preview sits below the form: bringing one's place into view
   // would scroll the other, where the person is, out of sight.
@@ -290,12 +307,16 @@
     return true;
   }
   // Every text again, after the preview was redrawn from an older save.
-  function repaint() { for (const part of drawn.keys()) if (part.matches('[data-field], [data-subfield]')) paint(part); }
+  function repaint() { for (const part of drawn.keys()) if (part.matches('[data-words]')) paint(part); }
 
   list.addEventListener('input', (e) => {
     const box = e.target.closest('[data-field], [data-subfield]');
-    // A switch or a choice changes the layout, so the page is redrawn.
-    if (box) { if (paint(box)) save(); else saveAndReload(); }
+    if (!box) return;
+    // A text that isn't on the page yet is put there by the redraw that is coming, if
+    // one is. Otherwise ask for one, as for a switch or a choice, which change the layout.
+    if (paint(box)) save();
+    else if (box.matches('[data-words]') && editor.redrawDue()) { unseen.add(box); save(); }
+    else saveAndReload();
   });
   wireUpload(list, saveAndReload);
 
@@ -369,7 +390,7 @@
       const tmp = document.createElement('div'); tmp.innerHTML = repeaterItemHtml(f, def);
       const node = tmp.firstElementChild; wrap.appendChild(node);
       ensureRepSortable(wrap); syncMoveButtons();
-      const first = node.querySelector('[data-subfield]'); if (first && first.focus) first.focus();
+      focusFirst(node, true);
       saveAndReload();
     }
   });
@@ -378,21 +399,36 @@
     const li = e.target.closest('[data-block]');
     if (!li) return;
     pointOut(li);
-    if (!sideBySide()) return;
+    const fromPage = opened && li.contains(opened); // they are looking at it already
+    opened = null;
+    if (fromPage || !sideBySide()) return;
     const rich = e.target.closest('.rt');
     const el = drawn.get(rich ? rich.querySelector('.rt-value') : e.target) || drawn.get(li);
     if (!el) return;
     const { top, bottom } = el.getBoundingClientRect();
-    if (top < 0 || bottom > el.ownerDocument.documentElement.clientHeight) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const height = el.ownerDocument.documentElement.clientHeight;
+    const shown = Math.min(bottom, height) - Math.max(top, 0);
+    if (shown < Math.min(bottom - top, height / 2)) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
   });
   if (!config.single && window.Sortable) new window.Sortable(list, { handle: '.grip', animation: 150, ghostClass: 'dragging', onEnd: () => { renumber(); syncMoveButtons(); saveAndReload(); } });
 
   // ---- Adding sections: at the end, or above any section ---------------------------
   let added = null; // shown on the page once it is drawn there
-  function place(li, before) {
+  /** Start in the first box one can type in. In a new part its sample words are selected, so typing replaces them. */
+  function focusFirst(part, isNew) {
+    const first = part.querySelector('.field, .kind, .rt-editor, input[type="checkbox"]');
+    if (!first) return;
+    setTimeout(() => { // a formatted box is only made ready a moment after it is added
+      first.focus();
+      if (!isNew) return;
+      if (first.matches('.rt-editor')) document.getSelection().selectAllChildren(first);
+      else if (first.select) first.select();
+    });
+  }
+  function place(li, before, isNew) {
     list.insertBefore(li, before || null);
     renumber(); initRepSortables(li); syncMoveButtons();
-    const first = li.querySelector('[data-field], [data-subfield]'); if (first && first.focus) first.focus();
+    focusFirst(li, isNew);
     added = li;
     saveAndReload();
   }
@@ -406,7 +442,7 @@
     }
   }
   const paletteEl = document.getElementById('palette');
-  if (paletteEl) sectionButtons(paletteEl, (kind) => place(makeCard(kind, defaultsOf(kind))));
+  if (paletteEl) sectionButtons(paletteEl, (kind) => place(makeCard(kind, defaultsOf(kind)), null, true));
   /** The line above a section that adds one there. */
   function addHere(label) {
     return config.palette.length ? `<button type="button" class="add-here" data-add-here aria-label="Add a section above ${esc(label)}">+ Add a section here</button>` : '';
@@ -420,7 +456,7 @@
       chooser.setAttribute('aria-labelledby', 'chooser-title');
       chooser.innerHTML = '<div class="chooser__head"><h2 id="chooser-title">Add a section</h2><button type="button" class="btn btn--quiet" data-close>Cancel</button></div><p class="muted"></p><div class="palette-btns"></div>';
       chooser.querySelector('[data-close]').addEventListener('click', () => chooser.close());
-      sectionButtons(chooser.querySelector('.palette-btns'), (kind) => { chooser.close(); place(makeCard(kind, defaultsOf(kind)), above); });
+      sectionButtons(chooser.querySelector('.palette-btns'), (kind) => { chooser.close(); place(makeCard(kind, defaultsOf(kind)), above, true); });
       document.body.appendChild(chooser);
     }
     chooser.querySelector('p').textContent = `It goes above “${specOf(li.dataset.kind).label}”.`;
