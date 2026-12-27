@@ -21,12 +21,12 @@ import { employmentText, isClosed, locationText, payText, workLocations, type Jo
 import { shortDate } from '../lib/format';
 import { cleanDate } from '../lib/blocks';
 
-type Props = JobSection & { index: number };
-const { index, ...job } = Astro.props;
+type Props = JobSection & { index: number; paused?: boolean };
+const { index, paused = false, ...job } = Astro.props;
 const { title = '', intro = '' } = job;
 const slug = Astro.params.slug ?? '';
 const closed = isClosed(job, todayInOrg());
-const formOn = !closed && fileDropTakesApplications();
+const formOn = !closed && !paused && fileDropTakesApplications();
 const location = locationText(job);
 const deadline = cleanDate(job.closes ?? '');
 const facts = [
@@ -71,6 +71,7 @@ const mailto = `mailto:${site.recruitmentEmail}?subject=${encodeURIComponent(`Ap
       ) : !formOn ? (
         <div>
           <h2>How to apply</h2>
+          {paused && fileDropTakesApplications() && <p>Our online application form is being updated and will be back soon. Come back later to apply, or email us your résumé now and we’ll confirm that the job is still open.</p>}
           <p>Send your résumé to <a class="back" href={mailto}>{site.recruitmentEmail}</a>. Include the job title in the subject line.</p>
           <a class="job-action" href={mailto}>Email your résumé</a>
         </div>

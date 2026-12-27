@@ -8,7 +8,8 @@ export const prerender = false;
 export const GET: APIRoute = async ({ params }) => {
   const media = (env as unknown as { MEDIA?: R2Bucket }).MEDIA;
   const key = params.path;
-  if (!media || !key) return new Response('Not found', { status: 404 });
+  // Uploads only: the bucket also holds the site's own copy of the job list (lib/last-jobs.ts).
+  if (!media || !key?.startsWith('uploads/')) return new Response('Not found', { status: 404 });
 
   const obj = await media.get(key);
   if (!obj) return new Response('Not found', { status: 404 });
