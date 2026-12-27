@@ -172,6 +172,63 @@ describe('careers website', () => {
     expect(await openJob(posting.slug)).toBeNull();
   });
 
+  describe('while FileDrop is paused', () => {
+    const store = new Map<string, string>();
+    const paused = () => new Response('{"code":"being_updated"}', { status: 503 });
+    beforeEach(() => {
+      store.clear();
+      vi.useFakeTimers({ now: new Date('2026-12-27T15:00:00Z') });
+      env.MEDIA = {
+        put: (key: string, value: string) => { store.set(key, value); return Promise.resolve(); },
+        get: (key: string) => Promise.resolve(store.has(key) ? { json: () => Promise.resolve(JSON.parse(store.get(key) ?? '')) } : null),
+      };
+    });
+    afterEach(() => { delete env.MEDIA; vi.useRealTimers(); });
+
+    it.each([
+      ['answers that it is being updated', () => Promise.resolve(paused())],
+      ['cannot be reached', () => Promise.reject(new Error('timeout'))],
+    ])('keeps showing the last jobs when it %s, but never counts them as open for applying', async (_what, down) => {
+      const read = vi.fn<() => Promise<Response>>().mockResolvedValueOnce(response([posting])).mockImplementation(down);
+      vi.stubGlobal('fetch', read);
+      expect((await jobPages())[0].paused).toBeUndefined();
+      vi.advanceTimersByTime(60_000);
+      const page = await currentJobPage(posting.slug);
+      expect(page).toMatchObject({ slug: posting.slug, paused: true });
+      expect(openings(await jobPages(), todayInOrg())).toHaveLength(1);
+      await expect(openJob(posting.slug)).rejects.toThrow('Job listings unavailable');
+    });
+
+    it('goes back to the real list as soon as it answers', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response([posting])).mockResolvedValueOnce(paused()).mockResolvedValueOnce(response([])));
+      await jobPages();
+      vi.advanceTimersByTime(60_000);
+      expect(await jobPages()).toHaveLength(1);
+      vi.advanceTimersByTime(60_000);
+      expect(await jobPages()).toHaveLength(0);
+    });
+
+    it('shows nothing old, and nothing from another connection, and never stores the code', async () => {
+      const read = vi.fn<() => Promise<Response>>().mockResolvedValueOnce(response([posting])).mockImplementation(() => Promise.resolve(paused()));
+      vi.stubGlobal('fetch', read);
+      await jobPages();
+      const first = String(env.FILEDROP_CONNECTION_CODE);
+      expect([...store.values()].join()).not.toContain(first);
+      env.FILEDROP_CONNECTION_CODE = code();
+      await expect(jobPages()).rejects.toThrow('Job listings unavailable');
+      env.FILEDROP_CONNECTION_CODE = first;
+      vi.advanceTimersByTime(49 * 60 * 60_000);
+      await expect(jobPages()).rejects.toThrow('Job listings unavailable');
+    });
+
+    it('does not hide a refusal behind the kept list', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response([posting])).mockResolvedValueOnce(new Response(null, { status: 401 })));
+      await jobPages();
+      vi.advanceTimersByTime(60_000);
+      await expect(jobPages()).rejects.toThrow('Job listings unavailable');
+    });
+  });
+
   it('distinguishes an unreadable job from a closed one when its neighbours are valid', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([posting, { ...posting, slug: 'cook', advert: {} }])));
     await expect(currentJobPage('cook')).rejects.toThrow('Invalid posting');

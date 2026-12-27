@@ -24,6 +24,8 @@ if (!isSlugSegment(slug) || (!feed && isReservedSlug(slug))) return Astro.rewrit
 const page = await (preview ? getPageForView(slug, true) : currentJobPage(slug)).catch(() => undefined);
 if (page === null && !feed) return Astro.rewrite('/404');
 const job = page && jobOf(page.blocks);
+// FileDrop is unavailable: the job can be read, but not applied for until it is back.
+const paused = !!page && 'paused' in page && page.paused === true;
 const index = page?.blocks.findIndex((b) => b.kind === JOB_KIND) ?? -1;
 if (page && !job) return Astro.redirect(`/${slug}${Astro.url.search}`, 302);
 
@@ -34,14 +36,14 @@ const closedNotice = 'This position is no longer accepting applications.';
 if (unavailable || closed) Astro.response.status = unavailable ? 503 : 410;
 const posting = page && job && !preview && !closed && jobPostingSchema({
   job, pageTitle: page.title, blocks: page.blocks, url: `${site.url}/careers/${slug}`,
-  today, directApply: fileDropTakesApplications(),
+  today, directApply: fileDropTakesApplications() && !paused,
 });
 ---
 <ThemeLayout name="landing" title={page?.title || 'Careers | Safe Harbours'} description={closed ? closedNotice : page?.description}
   noindex={preview || closed || unavailable || page?.noindex}>
   {posting && <script type="application/ld+json" set:html={jsonForScript(posting)} is:inline />}
   {page && job && !closed ? (
-      <JobApplication {...job} title={jobTitle(job, page.title)} index={index}>
+      <JobApplication {...job} title={jobTitle(job, page.title)} index={index} paused={paused}>
         {page.blocks.map((b, i) => b.kind !== JOB_KIND && <BlockRenderer block={b} index={i} jobDetail />)}
       </JobApplication>
   ) : (

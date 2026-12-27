@@ -348,12 +348,14 @@ draft (`db/seed-job-pages.sql`).
    and employment, and remove the separate “The job at a glance” list. Confirm hours, pay and the deadline with HR.
 2. Check that the existing website connection can read `GET /api/website/jobs`.
    Set `FILEDROP_JOB_POSTINGS=on` on the website server. The public pages use
-   only that feed, retaining public copy for up to 30 seconds per worker. The connection code stays on the server. Never put it in
+   only that feed, retaining public copy for up to 30 seconds per worker. While FileDrop is
+   paused for a release or can't be reached, they show the last list it gave, for up to two days
+   (`lib/last-jobs.ts`), and a job page offers email instead of the form. The connection code stays on the server. Never put it in
    browser code. Application delivery still has its own switch.
 3. Verify the openings list and the job link. Check that a draft stays private
    and a closed posting disappears. Before emailing or forwarding a résumé,
    the server checks again. A closed position returns 410 and a link to other
-   openings. An outage returns 503 and allows a retry.
+   openings. That check never uses the kept list: an outage returns 503 and allows a retry.
 4. To switch back, first reconcile the published campaign pages with HR so
    closed ads stay closed. Then unset `FILEDROP_JOB_POSTINGS`.
 

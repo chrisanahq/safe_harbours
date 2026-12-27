@@ -456,6 +456,9 @@ export function forwardApplicationToFileDrop(keepAlive: KeepAlive | undefined, a
   start(keepAlive, APPLICATION, () => sendApplication(applicant, resume, APPLICATION.log), text, emailSent);
 }
 
+/** FileDrop is paused (a release answers 503) or can't be reached: a passing state, not a refusal. */
+export class FeedDown extends Error {}
+
 /** Server only. The website connection identifies the agency. Never forward a redirect or a browser credential. */
 export async function fetchJobFeed(): Promise<unknown> {
   const url = fileDropUrl('/api/website/jobs');
@@ -471,11 +474,12 @@ export async function fetchJobFeed(): Promise<unknown> {
     signal: AbortSignal.timeout(5000),
   }).catch(() => {
     console.error('[careers] Could not reach the job feed');
-    throw new Error('Job listings unavailable');
+    throw new FeedDown('Job listings unavailable');
   });
   if (!response.ok) {
     await discard(response);
     console.error('[careers] Feed request failed', response.status, response.status === 401 ? refused(401, '', '', '').todo : '');
+    if (response.status >= 500) throw new FeedDown('Job listings unavailable');
     throw new Error('Job listings unavailable');
   }
   return readAnswer(response);
