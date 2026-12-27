@@ -1,0 +1,49 @@
+---
+// One old version, drawn as visitors saw it. The editors show it in their preview
+// frame ("Look"). Nothing here changes anything.
+export const prerender = false;
+
+import BlockRenderer from '../../../components/BlockRenderer.astro';
+import ResourceArticle from '../../../components/ResourceArticle.astro';
+import ThemeLayout from '../../../layouts/ThemeLayout.astro';
+import { isAuthed } from '../../../lib/admin';
+import { notLoaded } from '../../../lib/admin-load-error';
+import { readingMinutes, withContents } from '../../../lib/article-contents';
+import { articleFrom } from '../../../lib/history';
+import type { Page, PageBlock } from '../../../lib/landing-pages';
+import { getVersion } from '../../../lib/versions';
+
+if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
+
+let version: Awaited<ReturnType<typeof getVersion>>;
+try {
+  version = await getVersion(Number(Astro.params.id) || 0);
+} catch (err) {
+  console.error('admin/versions: load failed', err);
+  return notLoaded('That version');
+}
+if (!version || version.reason === 'deleted') return new Response('That version is no longer kept.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+
+const article = version.kind === 'article' ? articleFrom(version.body) : null;
+const text = article && withContents(article.body);
+const blocks = version.kind === 'page' ? (version.body as PageBlock[]) : version.kind === 'campaign' ? (version.body as Page).blocks : [];
+// Which page's theme settings to draw it with (_mirror/); Our Impact uses Our Story's.
+const layout = article ? 'resources' : version.kind === 'campaign' ? 'landing' : version.item === 'our-impact' ? 'our-story' : version.item;
+---
+<ThemeLayout name={layout} title={version.title} noindex>
+  {article && text ? (
+    <ResourceArticle
+      slug={article.slug}
+      title={article.title}
+      heroImage={article.heroImage}
+      author={article.author}
+      minutes={readingMinutes(article.body)}
+      headings={text.headings}
+      related={article.related}
+    >
+      <Fragment set:html={text.body} />
+    </ResourceArticle>
+  ) : (
+    blocks.map((b, i) => <BlockRenderer block={b} index={i} />)
+  )}
+</ThemeLayout>

@@ -12,6 +12,7 @@
    Use: const editor = window.shEditor({
           noun,                       // 'page' or 'article', for the messages
           delay,                      // ms of quiet before a save
+          base,                       // when the draft was last saved; sent with a save, which is refused if someone else has saved since
           save:    { url, body() },   // body() is read when the save is sent
           publish: { url, body() },
           onSaved(data),              // the server's answer to a save
@@ -37,6 +38,8 @@
     let rev = 0, saved = 0, previewRev = 0;
     let running = null, timer, reloadDue = false, failed = false, publishing = false, stopped = false;
     let retry = () => flush();
+    let base = opts.base;
+    const saveBody = () => JSON.stringify({ ...opts.save.body(), base });
 
     const setState = (s) => {
       saveEl.dataset.state = s;
@@ -90,7 +93,7 @@
         const reload = reloadDue;
         reloadDue = false;
         retry = () => flush();
-        const r = await post(opts.save, JSON.stringify(opts.save.body()));
+        const r = await post(opts.save, saveBody());
         if (!r.ok) {
           reloadDue = reloadDue || reload;
           failed = true;
@@ -98,12 +101,13 @@
           return false;
         }
         saved = at;
+        if (r.data.base) base = r.data.base;
         failed = false;
         hide();
         if (opts.onSaved) opts.onSaved(r.data);
         // Accepted, but something in it could not be used: say what.
         if (r.data.notes && r.data.notes.length) show(r.data.notes.join(' '));
-        if (reload) { previewRev = at; reloadPreview(); }
+        if (reload && !looking) { previewRev = at; reloadPreview(); }
       }
       setState('saved');
       return true;
@@ -115,6 +119,7 @@
       return running;
     }
     function changed({ reload = false } = {}) {
+      window.shLook(null); // typing goes into the draft, so show that
       rev++;
       if (reload) reloadDue = true;
       setState('saving');
@@ -145,7 +150,6 @@
 
     // --- leaving -----------------------------------------------------------------
     const waiting = () => !stopped && saved !== rev;
-    const last = () => JSON.stringify(opts.save.body());
     // A link in the editor's own chrome: finish the save, then go. If it can't be
     // saved, stay, with the reason on screen.
     document.addEventListener('click', (e) => {
@@ -170,7 +174,7 @@
     });
     window.addEventListener('pagehide', () => {
       if (!waiting() || failed) return;
-      try { void fetch(opts.save.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: last(), keepalive: true }).catch(() => {}); } catch { /* too big to send while closing: the browser asked before leaving */ }
+      try { void fetch(opts.save.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: saveBody(), keepalive: true }).catch(() => {}); } catch { /* too big to send while closing: the browser asked before leaving */ }
     });
     // Before the page is deleted: a save that lands after that would bring it back.
     // Resolves once nothing is on its way, to a function that turns saving on again
@@ -182,7 +186,19 @@
       return () => { stopped = false; if (waiting()) void flush(); };
     };
 
+    /** Save now whatever is waiting (the "Old versions" panel). */
+    window.shSaveNow = () => (waiting() ? flush() : Promise.resolve(running ?? true));
+
     // --- the preview frame ----------------------------------------------------------
+    // Show something else in it (an old version), or the draft again with null.
+    const draftSrc = preview.getAttribute('src');
+    let looking = false;
+    window.shLook = (src) => {
+      if (!src && !looking) return;
+      looking = Boolean(src);
+      preview.src = src || draftSrc;
+      if (!src) document.dispatchEvent(new Event('sh-look-ended'));
+    };
     preview.addEventListener('load', () => {
       let doc;
       try { doc = preview.contentDocument; } catch { return; }
@@ -198,7 +214,7 @@
         if (a && !a.getAttribute('href').startsWith('#')) e.preventDefault();
       }, true);
       doc.addEventListener('submit', (e) => { e.preventDefault(); e.stopImmediatePropagation(); }, true);
-      if (opts.onPreviewLoad) opts.onPreviewLoad(doc, rev !== previewRev && rev !== 0);
+      if (opts.onPreviewLoad && !looking) opts.onPreviewLoad(doc, rev !== previewRev && rev !== 0);
     });
 
     return { changed, flush, show };

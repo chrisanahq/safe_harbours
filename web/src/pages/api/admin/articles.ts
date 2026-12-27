@@ -1,7 +1,8 @@
 import type { APIRoute } from 'astro';
-import { isAuthed } from '../../../lib/admin';
-import { saveArticleDraft, deleteArticle, getArticleStrict, firstIndexOrder, uniqueSlug, slugify, type Article } from '../../../lib/articles';
+import { editorOf, isAuthed } from '../../../lib/admin';
+import { saveArticleDraft, getArticleStrict, firstIndexOrder, uniqueSlug, slugify, type Article } from '../../../lib/articles';
 import { sanitizeRich, toPlainText, sanitizeUrl } from '../../../lib/sanitize';
+import { CHANGED_ELSEWHERE, changedSince, deleteItem } from '../../../lib/history';
 import { flushPublicPages } from '../../../lib/cache';
 import { todayInOrg } from '../../../lib/dates';
 import { json } from '../../../lib/json-response';
@@ -85,24 +86,26 @@ export const POST: APIRoute = async ({ request }) => {
   if (action === 'save') {
     const slug = str(payload.slug);
     if (!slug) return json({ ok: false, error: 'Missing slug' }, 400);
+    let base: string;
     try {
+      if (await changedSince('article', slug, payload.base)) return json({ ok: false, error: CHANGED_ELSEWHERE }, 409);
       // Strict reads: if the stored text cannot be read the save is refused, rather
       // than cleaning an untouched article as if it were new.
       const [draft, published] = await Promise.all([getArticleStrict(slug, 'draft'), getArticleStrict(slug, 'published')]);
       const storedBodies = [draft?.body, published?.body].filter((b): b is string => typeof b === 'string');
-      await saveArticleDraft(cleanArticle(slug, payload, storedBodies));
+      base = await saveArticleDraft(cleanArticle(slug, payload, storedBodies));
     } catch (err) {
       console.error('admin/articles: save failed', err);
       return json({ ok: false, error: 'Could not save. Please try again.' }, 500);
     }
-    return json({ ok: true });
+    return json({ ok: true, base });
   }
 
   if (action === 'delete') {
     const slug = str(payload.slug);
     if (!slug) return json({ ok: false, error: 'Missing slug' }, 400);
     try {
-      await deleteArticle(slug);
+      await deleteItem('article', slug, await editorOf(request));
       // Drop the removed article and the index from the edge cache.
       await flushPublicPages(new URL(request.url).origin, [`/resources/${slug}`, '/resources']);
     } catch (err) {

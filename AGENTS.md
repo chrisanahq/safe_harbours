@@ -18,7 +18,7 @@ command (`npm test`, `npm run build`).
 
 | Part | Owns | May use |
 |---|---|---|
-| `web/` | The public pages, the editing console (`/admin`), the form endpoints. Database tables `content_blocks`, `articles`, `pages`, `redirects`, `settings`; the `MEDIA` storage bucket. | Nothing else. |
+| `web/` | The public pages, the editing console (`/admin`), the form endpoints. Database tables `content_blocks`, `articles`, `pages`, `redirects`, `settings`, `versions`; the `MEDIA` storage bucket. | Nothing else. |
 
 There is one program and one D1 database (`safeharbours-jobs`; the name dates
 from a retired job board, whose unused `postings` and `sync_meta` tables may

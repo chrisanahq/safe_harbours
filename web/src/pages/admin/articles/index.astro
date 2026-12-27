@@ -7,13 +7,16 @@ export const prerender = false;
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../../lib/admin';
 import { listAdminArticlesStrict, type AdminArticle } from '../../../lib/articles';
+import RecentlyDeleted from '../../../components/RecentlyDeleted.astro';
+import { listTrash, type VersionInfo } from '../../../lib/versions';
 import { notLoaded } from '../../../lib/admin-load-error';
 
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
 
 let articles: AdminArticle[];
+let deleted: VersionInfo[];
 try {
-  articles = await listAdminArticlesStrict();
+  [articles, deleted] = await Promise.all([listAdminArticlesStrict(), listTrash('article')]);
 } catch (err) {
   console.error('admin/articles: list failed', err);
   return notLoaded('The list of articles');
@@ -51,6 +54,7 @@ const fmt = (d: Date) => (Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(
         </li>
       ))}
     </ul>
+    <RecentlyDeleted items={deleted} editor="/admin/articles/" />
   </main>
 
   <style>
@@ -114,7 +118,7 @@ const fmt = (d: Date) => (Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(
           btn.style.display = 'none';
           const c = document.createElement('span');
           c.className = 'confirm';
-          c.innerHTML = 'Delete? <button type="button" class="btn btn--quiet yes">Delete</button><button type="button" class="btn btn--quiet no">Keep</button>';
+          c.innerHTML = 'Delete? (Kept for 30 days) <button type="button" class="btn btn--quiet yes">Delete</button><button type="button" class="btn btn--quiet no">Keep</button>';
           btn.after(c);
           const cancel = () => { c.remove(); btn.style.display = ''; };
           c.querySelector('.no').addEventListener('click', cancel);
@@ -123,7 +127,7 @@ const fmt = (d: Date) => (Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(
             try {
               const res = await fetch('/api/admin/articles', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'delete', slug: btn.dataset.slug }) });
               const data = await res.json();
-              if (data.ok) { row.remove(); return; }
+              if (data.ok) { location.reload(); return; } // it is now under "Recently deleted"
               why = data.error || 'Could not delete.';
             } catch {}
             // Not deleted: put the button back and say so next to it.

@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { isAuthed } from '../../../lib/admin';
+import { editorOf, isAuthed } from '../../../lib/admin';
 import { publish } from '../../../lib/content';
 import { findPage, isEditableArea } from '../../../lib/pages';
 import { flushPublicPages } from '../../../lib/cache';
@@ -22,7 +22,8 @@ export const POST: APIRoute = async ({ request }) => {
   if (!isEditableArea(payload.page, payload.slot)) return json({ ok: false, error: 'Unknown page' }, 400);
 
   try {
-    if (!(await publish(payload.page, payload.slot))) return json({ ok: false, error: 'There is no draft to publish.' }, 400);
+    const title = findPage(payload.page)?.name ?? payload.page;
+    if (!(await publish(payload.page, payload.slot, title, await editorOf(request)))) return json({ ok: false, error: 'There is no draft to publish.' }, 400);
 
     // Flush the now-stale public page from the edge cache so visitors see the
     // change without waiting out the TTL.

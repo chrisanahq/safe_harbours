@@ -12,11 +12,11 @@ type Answer = Partial<Response> | Error;
 const ok = (data: object = {}): Answer => ({ status: 200, json: () => Promise.resolve({ ok: true, ...data }) });
 
 /** The editor's page, with every request held until the test answers it. */
-function start() {
+function start(base?: string, src = '') {
   document.body.innerHTML = `
     <a id="back" href="/admin">Back</a><span id="save"></span>
     <div id="errbar" hidden><span id="errmsg"></span><button id="retry"></button></div>
-    <button id="publish"></button><p id="livenote"></p><iframe id="preview"></iframe>`;
+    <button id="publish"></button><p id="livenote"></p><iframe id="preview"${src && ` src="${src}"`}></iframe>`;
   const calls: { url: string; body: string; keepalive?: boolean; answer: (a: Answer) => Promise<void> }[] = [];
   vi.stubGlobal('fetch', (url: string, init: { body: string; keepalive?: boolean }) => new Promise((resolve, reject) => {
     calls.push({
@@ -28,7 +28,7 @@ function start() {
   (new Function(source) as () => void)();
   let text = '';
   const make = (window as unknown as { shEditor: (o: object) => Editor }).shEditor;
-  const editor = make({ noun: 'page', delay: 700, save: { url: '/save', body: () => ({ text }) }, publish: { url: '/publish', body: () => ({}) } });
+  const editor = make({ noun: 'page', delay: 700, base, save: { url: '/save', body: () => ({ text }) }, publish: { url: '/publish', body: () => ({}) } });
   const type = (t: string) => { text = t; editor.changed(); };
   const shown = (id: string) => document.getElementById(id)?.textContent ?? '';
   const isHidden = (id: string) => document.getElementById(id)?.hidden;
@@ -63,6 +63,26 @@ describe('saving in the admin editors', () => {
     expect(shown('save')).toBe('Saving…');
     await calls[1].answer(ok());
     expect(shown('save')).toBe('Saved');
+  });
+
+  it('sends when the draft was last saved, as the last answer gave it', async () => {
+    const { calls, type } = start('opened');
+    type('one');
+    await vi.advanceTimersByTimeAsync(700);
+    expect(calls[0].body).toBe('{"text":"one","base":"opened"}');
+    await calls[0].answer(ok({ base: 'later' }));
+    type('two');
+    await vi.advanceTimersByTimeAsync(700);
+    expect(calls[1].body).toBe('{"text":"two","base":"later"}');
+  });
+
+  it('goes back to the draft in the preview as soon as something is typed', () => {
+    const { type } = start(undefined, '/x?preview=1');
+    const frame = document.getElementById('preview') as HTMLIFrameElement;
+    (window as unknown as { shLook: (src: string) => void }).shLook('/admin/versions/7');
+    expect(frame.getAttribute('src')).toBe('/admin/versions/7');
+    type('x');
+    expect(frame.getAttribute('src')).toBe('/x?preview=1');
   });
 
   it('says the sign-in ran out, and saves what was typed once it is back', async () => {

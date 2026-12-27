@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { isAuthed } from '../../../../lib/admin';
+import { editorOf, isAuthed } from '../../../../lib/admin';
 import { publishArticle } from '../../../../lib/articles';
 import { flushPublicPages } from '../../../../lib/cache';
 import { json } from '../../../../lib/json-response';
@@ -18,7 +18,7 @@ export const POST: APIRoute = async ({ request }) => {
   const slug = raw && typeof raw === 'object' && 'slug' in raw && typeof raw.slug === 'string' ? raw.slug : '';
   if (!slug) return json({ ok: false, error: 'Missing slug' }, 400);
   try {
-    if (!(await publishArticle(slug))) return json({ ok: false, error: 'There is no draft to publish.' }, 400);
+    if (!(await publishArticle(slug, await editorOf(request)))) return json({ ok: false, error: 'There is no draft to publish.' }, 400);
     // The article page and the /resources index both change — flush both.
     await flushPublicPages(new URL(request.url).origin, [`/resources/${slug}`, '/resources']);
   } catch (err) {

@@ -39,6 +39,7 @@ redirects for 60 seconds).
 | `content_blocks` | fixed-page blocks, one row per (page, slot, position, state) | `db/content-schema.sql` |
 | `articles` | resource articles, one row per (slug, state) | `db/content-schema.sql` |
 | `pages` | campaign/landing pages, one row per (slug, state); whole page (metadata + `blocks` JSON) in the row | `db/pages-schema.sql` |
+| `versions` | old versions and the 30-day trash: one row per kept copy, with who made it and when | `db/versions-schema.sql` |
 | `redirects` | `from_path` (unique) → `to_path` + status | `db/redirects-schema.sql` |
 
 R2 (`MEDIA`) stores editor-uploaded images, resized in the Worker (`/api/admin/upload`).
@@ -55,6 +56,7 @@ R2 (`MEDIA`) stores editor-uploaded images, resized in the Worker (`/api/admin/u
 | Job pages: the route, the job section, Current Openings, the application form and its endpoint | `pages/careers/[slug].astro`, `lib/job-pages.ts`, `components/JobApplication.astro`, `components/CareersOpenings.astro`, `lib/job-application.ts`, `pages/api/apply.ts` (FileDrop: `lib/filedrop.ts`) |
 | Shared live-preview composer (both page editors) | `public/assets/composer.js` |
 | Saving, publishing, leaving and the preview frame (all three editors) | `public/assets/editor-save.js` (tests: `lib/editor-save.test.ts`). Saves run one at a time; leaving waits for them |
+| Old versions, throwing a draft away, the trash, and "changed since you opened it" | `lib/versions.ts` (the table), `lib/history.ts` (what restoring and deleting mean; tests on a real SQLite: `lib/history.test.ts`), `components/OldVersions.astro`, `components/RecentlyDeleted.astro`, `public/assets/versions.js`, `pages/admin/versions/[id].astro` |
 | The formatted text box | `lib/rich-text-client.ts` (Lexical; undo, links, dividing lines), `lib/word-paste.ts` |
 | Admin shell / editors | `layouts/AdminLayout.astro`, `pages/admin/**` |
 | Write endpoints | `pages/api/admin/{blocks,publish,settings,upload,pages,pages/publish,redirects,articles,articles/publish}.ts` (plus `login.ts` and `logout.ts` for the local password sign-in) |
@@ -80,6 +82,18 @@ if it predates the check.
 | Thank-you URL | `lib/redirect-target.ts` (`isSameOriginTarget`) | same-site path only |
 | Campaign slug | `lib/reserved-slugs.ts` | one part (no slash inside), stored as `normalizeSlug` returns it; can't shadow app routes / assets / redirects |
 | Block bodies | `lib/blocks.ts` → `cleanBlocks` (+ `lib/sanitize.ts`) | field by field, from the one list of section types: a value identical to what the page already stores is kept exactly, a changed value is cleaned by its kind (text, formatted text, link, picture, choice), and a save that cannot be read is refused |
+
+### Old versions and the trash
+
+- **Kept:** every publish (the last 50 of each page or article), every draft that
+  is replaced or thrown away (the last 10), and everything deleted (30 days).
+  The first publish also keeps what was live before.
+- **Putting back** only ever writes the draft. An article keeps its present place
+  on the Resources page.
+- **Publishing never depends on it:** without the `versions` table a publish goes
+  through and logs an error. Deleting does depend on it, and refuses.
+- **Two people on one page:** a save sends `base`, when the draft it was opened with
+  was last saved. If the draft has been saved since, the save is refused (409).
 
 Write endpoints follow one pattern: validate input → `try/catch` the D1/R2 write →
 `console.error` + a friendly error JSON. A write never throws uncaught.

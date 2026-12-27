@@ -8,6 +8,8 @@
 export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
+import OldVersions from '../../../components/OldVersions.astro';
+import { draftStamp } from '../../../lib/history';
 import { isAuthed } from '../../../lib/admin';
 import { getPage, getPageForEditing, hasUnpublishedChanges, type Page } from '../../../lib/landing-pages';
 import { ALL_KINDS } from '../../../lib/pages';
@@ -23,7 +25,9 @@ if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
 const slug = Astro.params.slug ?? '';
 // A failed read must not open an empty form (see admin/edit/[page].astro).
 let page: Page | null;
+let base: string; // when the draft was last saved: a save is refused if that has changed
 try {
+  base = await draftStamp('campaign', slug);
   page = await getPageForEditing(slug);
 } catch (err) {
   console.error('admin/pages: load failed', err);
@@ -51,6 +55,7 @@ const composerConfig = {
   specs: specsForEditor(),
   blocks: page.blocks,
   save: { url: '/api/admin/pages', body: { slug } },
+  base,
   publish: { url: '/api/admin/pages/publish', body: { slug } },
 };
 ---
@@ -74,6 +79,7 @@ const composerConfig = {
           ? 'You have unpublished changes. Click “Publish changes” to put them on the live site.'
           : 'This page is up to date with the live site.'}
       </p>
+      <OldVersions kind="campaign" item={slug} noun="page" />
 
       {hiddenJob && (
         <p class="elsewhere"><strong>Visitors can’t see this job.</strong> Jobs are now posted in FileDrop, and the website shows only those. Post or change the job there.</p>
@@ -170,7 +176,7 @@ const composerConfig = {
       const btn = e.currentTarget;
       if (btn.dataset.confirm !== '1') {
         btn.dataset.confirm = '1';
-        btn.textContent = 'Click again to permanently delete';
+        btn.textContent = 'Click again to delete (kept for 30 days)';
         setTimeout(() => { btn.dataset.confirm = ''; btn.textContent = 'Delete this page'; }, 4000);
         return;
       }

@@ -76,6 +76,9 @@ export async function accessEmail(request: Request): Promise<string | null> {
   }
 }
 
+/** Who is signed in, for the record of who made a version: their email, or '' with the local password. */
+export const editorOf = async (request: Request): Promise<string> => (await accessEmail(request)) ?? '';
+
 /** True when both Cloudflare Access settings are present, which turns the password off. */
 export function accessConfigured(): boolean {
   const { CF_ACCESS_TEAM_DOMAIN: team, CF_ACCESS_AUD: aud } = cfg();

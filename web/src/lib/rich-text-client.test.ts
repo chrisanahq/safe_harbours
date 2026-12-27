@@ -73,6 +73,12 @@ describe('the formatted text box', () => {
     expect(box.value.value).toMatch(/<strong[^>]*>Hello<\/strong>/);
   });
 
+  it('does not take the cursor when a page is opened', async () => {
+    getSelection()?.removeAllRanges(); // an earlier test's
+    await open('<p>Hello there</p>');
+    expect(getSelection()?.rangeCount).toBe(0);
+  });
+
   it('keeps a dividing line when the text around it is edited', async () => {
     const box = await open('<p>One</p><hr><p>Two</p>');
     await box.select('One');

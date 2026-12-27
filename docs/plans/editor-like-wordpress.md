@@ -1,6 +1,6 @@
 # Editing more like WordPress: what was found, and the plan
 
-Status: decided 2026-12-27 (below). Step 1, the bug fixes, is under way. Reviewed at `eb53538` on 2026-12-27, on a local copy with sample content plus read-only visits to the public site.
+Status: decided 2026-12-27 (below). Step 1, the bug fixes, went live on 2026-12-27 (#83). Step 2, old versions, is built. Reviewed at `eb53538` on 2026-12-27, on a local copy with sample content plus read-only visits to the public site.
 
 Four testers and one researcher worked through the editor and the site; a second agent then tried to disprove every reported bug. Severity below is the second agent's.
 

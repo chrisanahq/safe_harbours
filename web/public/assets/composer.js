@@ -10,7 +10,8 @@
                                                               // each field carries `empty`, the form's empty state
        blocks:  [{ kind, body }],                          // initial draft blocks
        save:    { url, body },   // POST {…body, …pageMeta, blocks} to autosave the draft
-       publish: { url, body }    // POST {…body} to promote draft → live
+       publish: { url, body },   // POST {…body} to promote draft → live
+       base                      // when the draft was last saved (editor-save.js)
      }
    Any [data-page-meta] inputs in the document (e.g. a campaign page's title /
    slug / noindex) are merged into every save payload, so the same engine persists
@@ -44,6 +45,7 @@
   const editor = window.shEditor({
     noun: 'page',
     delay: 700,
+    base: CFG.base,
     save: { url: SAVE.url, body: () => ({ ...SAVE.body, ...collectMeta(), blocks: collect() }) },
     publish: { url: PUBLISH.url, body: () => ({ ...PUBLISH.body }) },
     // The preview shows the page as of the save that redrew it: put back what was

@@ -5,7 +5,7 @@
 // orchestration script (autosave/preview) treats it like any other field.
 // Bridges via the hidden input so the two scripts stay decoupled.
 import {
-  createEditor, $getRoot, $getSelection, $isRangeSelection, $insertNodes, $createParagraphNode, FORMAT_TEXT_COMMAND,
+  createEditor, $getRoot, $getSelection, $isRangeSelection, $insertNodes, $createParagraphNode, $setSelection, FORMAT_TEXT_COMMAND,
   COMMAND_PRIORITY_LOW, HISTORY_PUSH_TAG, PASTE_COMMAND, REDO_COMMAND, UNDO_COMMAND,
 } from 'lexical';
 import { registerRichText, HeadingNode, QuoteNode, $createHeadingNode } from '@lexical/rich-text';
@@ -143,6 +143,9 @@ function attach(rt: Element) {
         const nodes = $generateNodesFromDOM(editor, dom);
         root.select();
         $insertNodes(nodes);
+        // Leave no cursor behind: it would take the focus and scroll the form down to
+        // whichever box was filled last, every time a page is opened.
+        $setSelection(null);
       }
     },
     { onUpdate: () => { startTracking(); startHistory(); } },
