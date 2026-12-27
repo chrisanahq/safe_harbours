@@ -55,6 +55,7 @@ R2 (`MEDIA`) stores editor-uploaded images, resized in the Worker (`/api/admin/u
 | Catch-all for campaign pages | `pages/[...slug].astro` |
 | Job pages: the route, the job section, Current Openings, the application form and its endpoint | `pages/careers/[slug].astro`, `lib/job-pages.ts`, `components/JobApplication.astro`, `components/CareersOpenings.astro`, `lib/job-application.ts`, `pages/api/apply.ts` (FileDrop: `lib/filedrop.ts`) |
 | Shared live-preview composer (both page editors) | `public/assets/composer.js` |
+| Typing on the page itself, in the preview (all three editors) | `public/assets/edit-on-page.js` (tests: `lib/edit-on-page.test.ts`) |
 | Saving, publishing, leaving and the preview frame (all three editors) | `public/assets/editor-save.js` (tests: `lib/editor-save.test.ts`). Saves run one at a time; leaving waits for them |
 | Old versions, throwing a draft away, the trash, and "changed since you opened it" | `lib/versions.ts` (the table), `lib/history.ts` (what restoring and deleting mean; tests on a real SQLite: `lib/history.test.ts`), `components/OldVersions.astro`, `components/RecentlyDeleted.astro`, `public/assets/versions.js`, `pages/admin/versions/[id].astro` |
 | The formatted text box | `lib/rich-text-client.ts` (Lexical; undo, links, dividing lines), `lib/word-paste.ts` |
@@ -102,6 +103,21 @@ if it predates the check.
 
 Write endpoints follow one pattern: validate input → `try/catch` the D1/R2 write →
 `console.error` + a friendly error JSON. A write never throws uncaught.
+
+### Editing on the page
+
+The preview is the page's draft. Each time it loads, the editor pairs what a
+component marks with `data-cms-block`, `data-cms-item` and `data-cms-field` with the
+form's cards, list items and boxes (`matchPage` in `composer.js`):
+
+- **A line of plain text** (`plain`, `text`) is made editable there. What is typed is
+  put in its box in the form, which saves it as if it was typed there.
+- **Formatted text** (`rich`) is edited in its box only: a click opens the box with
+  the cursor at the same word.
+- A new component needs only those marks. A text with a `data-cms-field` must be
+  drawn exactly as stored, with nothing added inside the element.
+- While a section that was added, moved or removed is still being saved, the page
+  shown is out of date. It is paired again once it has been redrawn.
 
 ### Section types live in one list
 

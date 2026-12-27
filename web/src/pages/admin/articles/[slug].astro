@@ -60,6 +60,7 @@ const live = all.some((a) => a.slug === slug && a.published);
           : 'This article is up to date with the live site.'}
       </p>
       <OldVersions kind="article" item={slug} noun="article" live={live} />
+      <p class="muted hint">In the preview, click the title to type right there, or any word of the article to open its box at that word.</p>
 
       <form id="form" autocomplete="off">
         <section class="group">
@@ -185,6 +186,7 @@ const live = all.some((a) => a.slug === slug && a.published);
     .group--content .group-head { color: var(--brand-deep); font-size: 0.82rem; }
     .group--content .rt-editor { min-height: 22rem; }
 
+    .hint { margin: 0 0 1.5rem; font-size: 0.92rem; }
     .urlnote { margin: 0; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.84rem; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 0.4rem 0.65rem; display: inline-block; }
     .two { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: end; }
     .check { display: flex; align-items: center; gap: 0.4rem; font-weight: 600; font-size: 0.85rem; }
@@ -220,6 +222,7 @@ const live = all.some((a) => a.slug === slug && a.published);
   </script>
   <script src="/assets/upload-image.js" is:inline></script>
   <script src="/assets/editor-save.js" is:inline></script>
+  <script src="/assets/edit-on-page.js" is:inline></script>
   <script is:inline define:vars={{ slug, base }}>
     const preview = document.getElementById('preview');
     const form = document.getElementById('form');
@@ -259,10 +262,14 @@ const live = all.some((a) => a.slug === slug && a.published);
       },
       // The preview shows the article as of the save that redrew it: put back what
       // was typed since.
-      onPreviewLoad: (_doc, newer) => {
-        if (!newer) return;
-        patchPreview('[data-cms-field="title"]', val('f-title'), false);
-        patchBody(val('f-body'));
+      onPreviewLoad: (doc, newer) => {
+        if (newer) {
+          patchPreview('[data-cms-field="title"]', val('f-title'), false);
+          patchBody(val('f-body'));
+        }
+        // The title is typed on the page; a click in the text opens its box there.
+        const fields = [['[data-cms-field="title"]', 'f-title'], ['[data-cms-article-body]', 'f-body']];
+        window.shEditOnPage(doc, new Map(fields.map(([sel, id]) => [doc.querySelector(sel), document.getElementById(id)]).filter(([el]) => el)));
       },
     });
     const saveAndReload = () => editor.changed({ reload: true });
@@ -273,7 +280,8 @@ const live = all.some((a) => a.slug === slug && a.published);
       let doc; try { doc = preview.contentDocument; } catch { return false; }
       const el = doc && doc.querySelector(sel);
       if (!el) return false;
-      if (html) el.innerHTML = value; else el.textContent = value;
+      if (html) el.innerHTML = value;
+      else if (el.textContent !== value) el.textContent = value; // the same when it was typed on the page: leave the cursor be
       return true;
     }
     // The article page lists its section headings beside the text ("Contents"),

@@ -35,7 +35,7 @@
 
     // `rev` counts changes; `saved` is the count the last good save held.
     let rev = 0, saved = 0, previewRev = 0;
-    let running = null, timer, reloadDue = false, failed = false, publishing = false, stopped = false;
+    let running = null, timer, reloadDue = false, redrawing = false, failed = false, publishing = false, stopped = false;
     let retry = () => flush();
     let base = opts.base;
     // Each save carries a mark of its own, and the marks of those before it since the
@@ -94,6 +94,7 @@
         const at = rev;
         const reload = reloadDue;
         reloadDue = false;
+        redrawing = reload;
         retry = () => flush();
         const r = await window.shRequest(opts.save.url, { json: saveBody() });
         if (r.ok) unanswered = [];
@@ -122,7 +123,7 @@
     function flush() {
       clearTimeout(timer);
       if (refused) return Promise.resolve(false);
-      if (!running) running = run().finally(() => { running = null; });
+      if (!running) running = run().finally(() => { running = null; redrawing = false; });
       return running;
     }
     function changed({ reload = false } = {}) {
@@ -210,10 +211,12 @@
       try { preview.contentWindow.location.replace(src || draftSrc); } catch { preview.src = src || draftSrc; }
       if (!src) document.dispatchEvent(new Event('sh-look-ended'));
     };
-    preview.addEventListener('load', () => {
+    let ready; // the page made ready last
+    function makeReady() {
       let doc;
       try { doc = preview.contentDocument; } catch { return; }
-      if (!doc || !doc.head) return;
+      if (!doc || !doc.head || doc === ready) return;
+      ready = doc;
       // Keep it clean: no cookie banner, no Astro dev toolbar.
       const s = doc.createElement('style');
       s.textContent = '#consent, astro-dev-toolbar { display: none !important; }';
@@ -225,7 +228,13 @@
         if (a && !a.getAttribute('href').startsWith('#')) e.preventDefault();
       }, true);
       doc.addEventListener('submit', (e) => { e.preventDefault(); e.stopImmediatePropagation(); }, true);
-      if (opts.onPreviewLoad && !looking) opts.onPreviewLoad(doc, rev !== previewRev && rev !== 0);
+      if (opts.onPreviewLoad && !looking) opts.onPreviewLoad(doc, rev !== previewRev && rev !== 0, reloadDue || redrawing);
+    }
+    preview.addEventListener('load', makeReady);
+    // It may have loaded before this script ran.
+    setTimeout(() => {
+      const doc = preview.contentDocument;
+      if (doc && doc.readyState === 'complete' && doc.URL !== 'about:blank') makeReady();
     });
 
     return { changed, flush, show };

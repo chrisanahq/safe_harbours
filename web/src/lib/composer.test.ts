@@ -9,7 +9,12 @@ import { BLOCK_KINDS, cleanBlocks, specsForEditor, storedValues, type KindAndBod
 import { readWeb, seededPages } from './seed-rows';
 
 // The page loads the shared save code first, then the editor.
-const composerSource = readWeb('public/assets/admin-request.js') + readWeb('public/assets/editor-save.js') + readWeb('public/assets/composer.js');
+const composerSource = ['admin-request', 'editor-save', 'edit-on-page', 'composer'].map((f) => readWeb(`public/assets/${f}.js`)).join('');
+
+// Things a browser does and jsdom lacks.
+Element.prototype.scrollIntoView = () => undefined;
+HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+HTMLDialogElement.prototype.close = function () { this.open = false; };
 
 interface SavePayload {
   blocks: KindAndBody[];
@@ -63,7 +68,26 @@ function openEditor(blocks: KindAndBody[]) {
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
   };
-  return { save, card, change };
+  /** Draw the page in the preview, as loading it does. */
+  const draw = (html: string) => {
+    const frame = document.createElement('iframe');
+    document.body.appendChild(frame);
+    const doc = frame.contentDocument;
+    if (!doc) throw new Error('no preview');
+    doc.body.innerHTML = html;
+    const preview = document.getElementById('preview') as HTMLIFrameElement;
+    Object.defineProperty(preview, 'contentDocument', { value: doc, configurable: true });
+    preview.dispatchEvent(new Event('load'));
+    return doc;
+  };
+  /** Type over one text on the page. */
+  const typeOn = (el: Element | null, text: string) => {
+    if (!el) throw new Error('not on the page');
+    el.textContent = text;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const press = (sel: string, i = 0) => { document.querySelectorAll<HTMLButtonElement>(sel)[i].click(); };
+  return { save, card, change, draw, typeOn, press };
 }
 
 /** A section as its type plus its data, so comparisons cover both. */
@@ -146,10 +170,106 @@ describe('the editor form', () => {
 
   it('shows a new heading in the preview without painting over a step’s title', () => {
     const editor = openEditor([{ kind: 'steps', body: JSON.stringify({ heading: '', steps: [{ heading: 'Apply', body: '<p>x</p>' }] }) }]);
-    const doc = (document.getElementById('preview') as HTMLIFrameElement).contentDocument;
-    if (!doc) throw new Error('no preview');
-    doc.body.innerHTML = '<div data-cms-block="0"><div data-cms-item="0"><h4 data-cms-field="heading">Apply</h4></div></div>';
+    const doc = editor.draw('<div data-cms-block="0"><div data-cms-item="0"><h4 data-cms-field="heading">Apply</h4></div></div>');
     editor.change(editor.card(0).querySelector('[data-field="heading"]'), (el) => { el.value = 'How it works'; });
     expect(doc.querySelector('h4')?.textContent).toBe('Apply');
+  });
+});
+
+describe('editing on the page', () => {
+  const stored = [
+    { kind: 'heading', body: JSON.stringify({ text: 'One' }) },
+    { kind: 'faqs', body: JSON.stringify({ heading: 'FAQ', items: [{ q: 'First?', a: '<p>1</p>' }, { q: 'Second?', a: '<p>2</p>' }] }) },
+    { kind: 'banner', body: JSON.stringify({ heading: 'Two', body: '<p>x</p>', bg: 'old-setting' }) },
+  ];
+  const PAGE = `
+    <div data-cms-block="0"><h2 data-cms-field="text">One</h2></div>
+    <div data-cms-block="1"><h3 data-cms-field="heading">FAQ</h3>
+      <div data-cms-item="0"><a data-cms-field="q">First?</a><div data-cms-field="a"><p>1</p></div></div>
+      <div data-cms-item="1"><a data-cms-field="q">Second?</a><div data-cms-field="a"><p>2</p></div></div></div>
+    <div data-cms-block="2"><h2 data-cms-field="heading">Two</h2><div data-cms-field="body"><p>x</p></div></div>`;
+  const kinds = (blocks: KindAndBody[]) => blocks.map((b) => b.kind);
+  /** What the server would store. */
+  const cleaned = (posted: KindAndBody[]) => {
+    const r = cleanBlocks(posted, storedValues(stored));
+    if (!r.ok) throw new Error(r.error);
+    return r.blocks.map(parse);
+  };
+
+  it('saves what is typed there, in the right section and list item', async () => {
+    const editor = openEditor(stored);
+    const doc = editor.draw(PAGE);
+    editor.typeOn(doc.querySelector('[data-cms-block="2"] h2'), 'Two, on the page');
+    editor.typeOn(doc.querySelector('[data-cms-item="1"] a'), 'Second, on the page?');
+    const data = cleaned(await editor.save()).map((b) => b.data);
+    expect(data).toEqual([
+      { text: 'One' },
+      { heading: 'FAQ', items: [{ q: 'First?', a: '<p>1</p>' }, { q: 'Second, on the page?', a: '<p>2</p>' }] },
+      { heading: 'Two, on the page', body: '<p>x</p>', bg: 'old-setting' },
+    ]);
+  });
+
+  it('changes nothing on opening a page, and shows on the page what is typed in the form', async () => {
+    const editor = openEditor(stored);
+    const doc = editor.draw(PAGE);
+    expect(cleaned(await editor.save())).toEqual(stored.map(parse));
+    editor.change(editor.card(1).querySelectorAll('[data-subfield="q"]')[0], (el) => { el.value = 'First, in the form?'; });
+    expect(doc.querySelector('[data-cms-item="0"] a')?.textContent).toBe('First, in the form?');
+  });
+
+  it('keeps to the right section while one is being moved and the page is not redrawn yet', async () => {
+    const editor = openEditor(stored);
+    const doc = editor.draw(PAGE);
+    editor.press('[data-move="down"]', 0); // “One” goes below the FAQ
+    editor.typeOn(doc.querySelector('[data-cms-block="0"] h2'), 'One, moved');
+    editor.change(editor.card(0).querySelector('[data-field="heading"]'), (el) => { el.value = 'Questions'; });
+    expect(doc.querySelector('h3')?.textContent).toBe('Questions');
+    const posted = await editor.save();
+    expect(kinds(posted)).toEqual(['faqs', 'heading', 'banner']);
+    expect(parse(posted[1]).data).toEqual({ text: 'One, moved' });
+  });
+
+  it('matches nothing on a page drawn before a move that is still being saved', () => {
+    const editor = openEditor(stored);
+    editor.press('[data-move="down"]', 0);
+    const doc = editor.draw(PAGE); // the old order
+    expect(doc.querySelectorAll('[contenteditable]')).toHaveLength(0);
+  });
+
+  it('adds a section above the one chosen', async () => {
+    const editor = openEditor(stored);
+    editor.press('[data-add-here]', 2);
+    const chooser = document.querySelector<HTMLDialogElement>('.chooser');
+    expect(chooser?.open).toBe(true);
+    expect(chooser?.querySelector('p')?.textContent).toBe('It goes above “Banner”.');
+    [...(chooser?.querySelectorAll('button') ?? [])].find((b) => b.textContent === '+ Text')?.click();
+    expect(chooser?.open).toBe(false);
+    expect(kinds(await editor.save())).toEqual(['heading', 'faqs', 'text', 'banner']);
+    editor.press('#palette button', 0); // the list at the end still adds at the end
+    expect(kinds(await editor.save())).toEqual(['heading', 'faqs', 'text', 'banner', BLOCK_KINDS[0]]);
+  });
+
+  it('duplicates a section as it stands in the form, layout settings included', async () => {
+    const editor = openEditor(stored);
+    editor.change(editor.card(2).querySelector('[data-field="heading"]'), (el) => { el.value = 'Two, edited'; });
+    editor.press('[data-duplicate]', 2);
+    editor.press('[data-duplicate]', 1);
+    const after = cleaned(await editor.save());
+    expect(after.map((b) => b.kind)).toEqual(['heading', 'faqs', 'faqs', 'banner', 'banner']);
+    expect(after[2]).toEqual(parse(stored[1]));
+    expect(after[4]).toEqual(after[3]);
+    expect(after[4].data).toEqual({ heading: 'Two, edited', body: '<p>x</p>', bg: 'old-setting' });
+    // The copy is its own: changing it leaves the first alone.
+    editor.change(editor.card(4).querySelector('[data-field="heading"]'), (el) => { el.value = 'Copy'; });
+    expect(cleaned(await editor.save()).map((b) => b.data.heading).slice(3)).toEqual(['Two, edited', 'Copy']);
+  });
+
+  it('duplicates a section it cannot read exactly as stored', async () => {
+    const odd = [{ kind: 'retiredKind', body: '{"x": 1}' }];
+    const editor = openEditor(odd);
+    editor.press('[data-duplicate]');
+    const posted = await editor.save();
+    expect(posted).toEqual([...odd, ...odd]);
+    expect(cleanBlocks(posted, storedValues(odd)).ok).toBe(true);
   });
 });

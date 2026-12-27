@@ -49,8 +49,9 @@
     save: { url: SAVE.url, body: () => ({ ...SAVE.body, ...collectMeta(), blocks: collect() }) },
     publish: { url: PUBLISH.url, body: () => ({ ...PUBLISH.body }) },
     // The preview shows the page as of the save that redrew it: put back what was
-    // typed since.
-    onPreviewLoad: (doc, newer) => { if (newer) repaint(); },
+    // typed since. With `again`, sections have moved since and it is redrawn once
+    // more: until then nothing on it is matched to the form.
+    onPreviewLoad: (doc, newer, again) => { matchPage(again ? null : doc); if (newer) repaint(); },
   });
   const save = () => editor.changed();
   const saveAndReload = () => editor.changed({ reload: true });
@@ -168,7 +169,7 @@
       li.innerHTML = fields; // single fixed block (e.g. hero): no header / drag / remove
     } else {
       const label = config.numbered ? 'Step' : spec.label;
-      li.innerHTML = `<div class="section__head"><button type="button" class="grip" title="Drag to reorder" aria-hidden="true" tabindex="-1">⠿</button><button type="button" class="moveb" data-move="up" aria-label="Move up">↑</button><button type="button" class="moveb" data-move="down" aria-label="Move down">↓</button><span class="zz-num">${label}</span><span class="head-spacer"></span><button type="button" class="btn btn--quiet" data-remove>Remove</button></div>${fields}`;
+      li.innerHTML = `${addHere(spec.label)}<div class="section__head"><button type="button" class="grip" title="Drag to reorder" aria-hidden="true" tabindex="-1">⠿</button><button type="button" class="moveb" data-move="up" aria-label="Move up">↑</button><button type="button" class="moveb" data-move="down" aria-label="Move down">↓</button><span class="zz-num">${label}</span><span class="section__do"><button type="button" class="btn btn--quiet" data-duplicate>Duplicate</button><button type="button" class="btn btn--quiet" data-remove>Remove</button></span></div>${fields}`;
     }
     return li;
   }
@@ -219,77 +220,82 @@
       return obj;
     });
   }
-  function collect() {
-    return cards().map((li) => {
-      const kind = li.dataset.kind;
-      if (li.dataset.raw !== undefined) return { kind, body: li.dataset.raw };
-      const body = parsed(li.dataset.extra, {});
-      const absent = parsed(li.dataset.absent, []);
-      for (const f of specOf(kind).fields) {
-        const val = f.t === 'repeater' ? collectRepeater(li, f) : readField(li, f, 'data-field');
-        if (val === undefined) continue;
-        if (absent.includes(f.n) && isFormEmpty(f, val)) continue; // was missing, still untouched
-        body[f.n] = val;
-      }
-      return { kind, body: JSON.stringify(body) };
-    });
-  }
-
-  // Patch a single field into the preview in place. Returns false if the preview
-  // has no matching node yet (e.g. a just-added block) — caller falls back to a reload.
-  function liveText(li, name) {
-    const i = cards().indexOf(li);
-    const doc = preview.contentDocument;
-    const block = doc && doc.querySelector(`[data-cms-block="${i}"]`);
-    // The section's own field, not one of the same name inside a list item (a step's
-    // title, when the section's heading is empty and so not drawn).
-    const target = block && [...block.querySelectorAll(`[data-cms-field="${name}"]`)].find((el) => !el.closest('[data-cms-item]'));
-    const src = li.querySelector(`[data-field="${name}"]`);
-    if (!target || !src) return false;
-    const f = specOf(li.dataset.kind).fields.find((x) => x.n === name);
-    if (f && f.t === 'rich') target.innerHTML = src.value; else target.textContent = src.value;
-    return true;
-  }
-
-  // Same as liveText, but for a text field inside a repeater item — addressed in
-  // the preview by [data-cms-item="i"] within the block. Returns false (→ reload)
-  // for non-text sub-fields or when the preview node isn't there yet.
-  function liveSubText(li, subEl) {
-    const name = subEl.getAttribute('data-subfield');
-    const repItem = subEl.closest('[data-rep-item]'); if (!repItem) return false;
-    const repWrap = repItem.closest('[data-rep]'); if (!repWrap) return false;
-    const f = specOf(li.dataset.kind).fields.find((x) => x.n === repWrap.getAttribute('data-rep'));
-    const sf = f && f.item.find((x) => x.n === name);
-    if (!sf || (sf.t !== 'plain' && sf.t !== 'text' && sf.t !== 'rich')) return false;
-    const itemIdx = [...repWrap.querySelectorAll(':scope > [data-rep-item]')].indexOf(repItem);
-    const b = cards().indexOf(li);
-    const doc = preview.contentDocument;
-    const block = doc && doc.querySelector(`[data-cms-block="${b}"]`);
-    const itemEl = block && block.querySelector(`[data-cms-item="${itemIdx}"]`);
-    const target = itemEl && itemEl.querySelector(`[data-cms-field="${name}"]`);
-    if (!target) return false;
-    if (sf.t === 'rich') target.innerHTML = subEl.value; else target.textContent = subEl.value;
-    return true;
-  }
-
-  // Every text field again, after the preview was redrawn from an older save.
-  function repaint() {
-    for (const li of cards()) {
-      for (const el of li.querySelectorAll('[data-subfield]')) liveSubText(li, el);
-      for (const f of specOf(li.dataset.kind).fields) if (f.t === 'plain' || f.t === 'text' || f.t === 'rich') liveText(li, f.n);
+  /** One section's data, as it stands in the form. */
+  function dataOf(li) {
+    const body = parsed(li.dataset.extra, {});
+    const absent = parsed(li.dataset.absent, []);
+    for (const f of specOf(li.dataset.kind).fields) {
+      const val = f.t === 'repeater' ? collectRepeater(li, f) : readField(li, f, 'data-field');
+      if (val === undefined) continue;
+      if (absent.includes(f.n) && isFormEmpty(f, val)) continue; // was missing, still untouched
+      body[f.n] = val;
     }
+    return body;
   }
+  const collect = () => cards().map((li) => ({ kind: li.dataset.kind, body: li.dataset.raw ?? JSON.stringify(dataOf(li)) }));
+
+  // ---- The page in the preview --------------------------------------------------
+  // Which part of the page each part of the form is: a section's card, a list item,
+  // or the box of a text → its element, and back. Made anew each time the page is
+  // drawn, and kept by element, so it stays right while sections are being moved.
+  const drawn = new Map(), formOf = new Map();
+  const isText = (f) => f.t === 'plain' || f.t === 'text' || f.t === 'rich';
+  function matchPage(doc) {
+    drawn.clear(); formOf.clear();
+    if (!doc) return;
+    const fields = new Map();
+    const pair = (el, part) => { if (el && part) { drawn.set(part, el); formOf.set(el, part); } };
+    const pairText = (el, box) => { if (el && box) { pair(el, box); fields.set(el, box); } };
+    cards().forEach((li, i) => {
+      const block = doc.querySelector(`[data-cms-block="${i}"]`);
+      if (!block) return;
+      pair(block, li);
+      for (const f of specOf(li.dataset.kind).fields) {
+        if (f.t === 'repeater') {
+          li.querySelectorAll(`[data-rep="${f.n}"] > [data-rep-item]`).forEach((item, n) => {
+            const el = block.querySelector(`[data-cms-item="${n}"]`);
+            if (!el) return;
+            pair(el, item);
+            for (const sf of f.item.filter(isText)) pairText(el.querySelector(`[data-cms-field="${sf.n}"]`), item.querySelector(`[data-subfield="${sf.n}"]`));
+          });
+        } else if (isText(f)) {
+          // The section's own field, not one of the same name inside a list item (a step's
+          // title, when the section's heading is empty and so not drawn).
+          pairText([...block.querySelectorAll(`[data-cms-field="${f.n}"]`)].find((el) => !el.closest('[data-cms-item]')), li.querySelector(`[data-field="${f.n}"]`));
+        }
+      }
+    });
+    window.shEditOnPage(doc, fields, {
+      onPlace: (box) => showInForm(box, 'nearest'),
+      onElsewhere: (el) => { let at = el; while (at && !formOf.has(at)) at = at.parentElement; if (at) showInForm(formOf.get(at), 'start'); },
+    });
+    if (added && drawn.has(added)) { drawn.get(added).scrollIntoView({ block: 'center' }); added = null; }
+  }
+  // On a narrow screen the preview sits below the form: bringing one's place into view
+  // would scroll the other, where the person is, out of sight.
+  const sideBySide = () => !(window.matchMedia && window.matchMedia('(width <= 920px)').matches);
+  const pointOut = (card) => { for (const li of cards()) li.classList.toggle('is-here', li === card); };
+  /** Point out the section that part of the form is in, and bring the part into view. */
+  function showInForm(part, block) {
+    pointOut(part.closest('[data-block]'));
+    if (sideBySide()) part.scrollIntoView({ block, behavior: 'smooth' });
+  }
+
+  /** Show a text box's words on the page. False when it isn't drawn there (a new section): redraw instead. */
+  function paint(box) {
+    const el = drawn.get(box);
+    if (!el) return false;
+    if (box.classList.contains('rt-value')) el.innerHTML = box.value;
+    else if (el.textContent !== box.value) el.textContent = box.value; // the same when it was typed on the page: leave the cursor be
+    return true;
+  }
+  // Every text again, after the preview was redrawn from an older save.
+  function repaint() { for (const part of drawn.keys()) if (part.matches('[data-field], [data-subfield]')) paint(part); }
 
   list.addEventListener('input', (e) => {
-    const li = e.target.closest('[data-block]'); if (!li) return;
-    const subEl = e.target.closest('[data-subfield]');
-    if (subEl) { if (liveSubText(li, subEl)) save(); else saveAndReload(); return; }
-    const fieldEl = e.target.closest('[data-field]'); if (!fieldEl) return;
-    const name = fieldEl.getAttribute('data-field');
-    const f = specOf(li.dataset.kind).fields.find((x) => x.n === name);
-    if (f && (f.t === 'plain' || f.t === 'text' || f.t === 'rich')) {
-      if (liveText(li, name)) save(); else saveAndReload();
-    } else saveAndReload(); // toggle / select change the layout → reload
+    const box = e.target.closest('[data-field], [data-subfield]');
+    // A switch or a choice changes the layout, so the page is redrawn.
+    if (box) { if (paint(box)) save(); else saveAndReload(); }
   });
   wireUpload(list, saveAndReload);
 
@@ -347,6 +353,12 @@
       if (moveEl(item, e.target.getAttribute('data-rep-move'), '[data-rep-item]')) { syncMoveButtons(); saveAndReload(); refocusMove(item, e.target); }
       return;
     }
+    if (e.target.matches('[data-add-here]')) { addAbove(e.target.closest('[data-block]')); return; }
+    if (e.target.matches('[data-duplicate]')) {
+      const li = e.target.closest('[data-block]');
+      place(makeCard(li.dataset.kind, li.dataset.raw === undefined ? dataOf(li) : {}, li.dataset.raw), li.nextElementSibling);
+      return;
+    }
     if (e.target.matches('[data-remove]')) { const li = e.target.closest('[data-block]'); confirmRemove(li, () => { li.remove(); renumber(); syncMoveButtons(); saveAndReload(); }); return; }
     if (e.target.matches('[data-rep-remove]')) { const item = e.target.closest('[data-rep-item]'); confirmRemove(item, () => { item.remove(); syncMoveButtons(); saveAndReload(); }); return; }
     if (e.target.matches('[data-rep-add]')) {
@@ -361,31 +373,58 @@
       saveAndReload();
     }
   });
+  // Working in a section's form: bring that part of the page into view, unless it is.
   list.addEventListener('focusin', (e) => {
-    const li = e.target.closest('[data-block]'); if (!li) return;
-    // On a narrow screen the preview sits below the form: bringing its section into
-    // view would scroll the box being clicked out of sight.
-    if (window.matchMedia && window.matchMedia('(width <= 920px)').matches) return;
-    const i = cards().indexOf(li);
-    const doc = preview.contentDocument; const block = doc && doc.querySelector(`[data-cms-block="${i}"]`);
-    if (block) block.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const li = e.target.closest('[data-block]');
+    if (!li) return;
+    pointOut(li);
+    if (!sideBySide()) return;
+    const rich = e.target.closest('.rt');
+    const el = drawn.get(rich ? rich.querySelector('.rt-value') : e.target) || drawn.get(li);
+    if (!el) return;
+    const { top, bottom } = el.getBoundingClientRect();
+    if (top < 0 || bottom > el.ownerDocument.documentElement.clientHeight) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
   });
   if (!config.single && window.Sortable) new window.Sortable(list, { handle: '.grip', animation: 150, ghostClass: 'dragging', onEnd: () => { renumber(); syncMoveButtons(); saveAndReload(); } });
 
-  const paletteEl = document.getElementById('palette');
-  if (paletteEl) {
+  // ---- Adding sections: at the end, or above any section ---------------------------
+  let added = null; // shown on the page once it is drawn there
+  function place(li, before) {
+    list.insertBefore(li, before || null);
+    renumber(); initRepSortables(li); syncMoveButtons();
+    const first = li.querySelector('[data-field], [data-subfield]'); if (first && first.focus) first.focus();
+    added = li;
+    saveAndReload();
+  }
+  function sectionButtons(el, pick) {
     for (const kind of config.palette) {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'btn btn--ghost';
       b.textContent = '+ ' + (config.addLabel || specOf(kind).label);
-      b.addEventListener('click', () => {
-        const li = makeCard(kind, defaultsOf(kind));
-        list.appendChild(li); renumber(); initRepSortables(li); syncMoveButtons();
-        const first = li.querySelector('[data-field], [data-subfield]'); if (first && first.focus) first.focus();
-        saveAndReload();
-      });
-      paletteEl.appendChild(b);
+      b.addEventListener('click', () => pick(kind));
+      el.appendChild(b);
     }
+  }
+  const paletteEl = document.getElementById('palette');
+  if (paletteEl) sectionButtons(paletteEl, (kind) => place(makeCard(kind, defaultsOf(kind))));
+  /** The line above a section that adds one there. */
+  function addHere(label) {
+    return config.palette.length ? `<button type="button" class="add-here" data-add-here aria-label="Add a section above ${esc(label)}">+ Add a section here</button>` : '';
+  }
+  let chooser, above; // the list of section types, and the section the new one goes above
+  function addAbove(li) {
+    above = li;
+    if (!chooser) {
+      chooser = document.createElement('dialog');
+      chooser.className = 'chooser';
+      chooser.setAttribute('aria-labelledby', 'chooser-title');
+      chooser.innerHTML = '<div class="chooser__head"><h2 id="chooser-title">Add a section</h2><button type="button" class="btn btn--quiet" data-close>Cancel</button></div><p class="muted"></p><div class="palette-btns"></div>';
+      chooser.querySelector('[data-close]').addEventListener('click', () => chooser.close());
+      sectionButtons(chooser.querySelector('.palette-btns'), (kind) => { chooser.close(); place(makeCard(kind, defaultsOf(kind)), above); });
+      document.body.appendChild(chooser);
+    }
+    chooser.querySelector('p').textContent = `It goes above “${specOf(li.dataset.kind).label}”.`;
+    chooser.showModal();
   }
 
   // Campaign-page metadata inputs (title / description / noindex / nav) persist

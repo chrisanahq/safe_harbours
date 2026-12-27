@@ -102,8 +102,8 @@ const composerConfig = {
       </div>
 
       <p class="muted hint">
-        Build the page from sections. Add one below, edit it, and drag the <span class="grip-inline">⠿</span>
-        handle to reorder. It saves automatically.
+        In the preview, click a heading, a name or a button to type right there, or a paragraph to open its box.
+        Everything saves by itself. Drag <span class="grip-inline">⠿</span> to reorder.
       </p>
 
       <ol class="sections" id="composer" role="list"></ol>
@@ -138,7 +138,7 @@ const composerConfig = {
   <style>
     .hint { margin: 0 0 1rem; font-size: 0.92rem; }
     .grip-inline { color: var(--muted); }
-    .sections { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.85rem; }
+    .sections { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.85rem; }
 
     .elsewhere { margin: 0 0 1.25rem; padding: 0.75rem 1rem; background: var(--warn-bg); color: var(--warn); border-radius: 8px; }
 
@@ -169,6 +169,7 @@ const composerConfig = {
   <script type="application/json" id="cms-composer-config" is:inline set:html={jsonForScript(composerConfig)}></script>
   <script src="/assets/upload-image.js" is:inline></script>
   <script src="/assets/editor-save.js" is:inline></script>
+  <script src="/assets/edit-on-page.js" is:inline></script>
   <script src="/assets/composer.js" is:inline></script>
   <script is:inline define:vars={{ slug }}>
     // Delete (with confirm) → back to the campaign-pages list.
