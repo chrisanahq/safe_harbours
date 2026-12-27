@@ -21,7 +21,7 @@ export interface Copy {
   body: unknown;
   /** The editor's sign-in email, or ''. */
   by: string;
-  /** When it was made; now, when not given or ''. */
+  /** When it was made: now, when not given; '' when it isn't known. */
   at?: string;
 }
 
@@ -42,16 +42,19 @@ export const TABLE = {
   article: { from: 'articles', where: 'slug = ?' },
 } as const;
 
-/** When a page or article was last stored in one state (its `updated_at`), or '' when it isn't there. */
-export async function storedAt(kind: ItemKind, item: string, state: 'draft' | 'published'): Promise<string> {
+/**
+ * When a page or article was last stored in one state (its `updated_at`): '' when
+ * that was never written down (the pages the seed files put in), null when it isn't there.
+ */
+export async function storedAt(kind: ItemKind, item: string, state: 'draft' | 'published'): Promise<string | null> {
   const { from, where } = TABLE[kind];
   const r = await requireDb().prepare(`SELECT MAX(updated_at) AS at FROM ${from} WHERE ${where} AND state = ?`).bind(item, state).first<{ at: string | null }>();
-  return r?.at ?? '';
+  return r?.at ?? null;
 }
 
 const INFO = 'id, kind, item, reason, title, made_at AS at, made_by AS "by"';
 const INSERT = 'INSERT INTO versions (kind, item, reason, title, body, made_at, made_by)';
-const values = (c: Copy) => [c.kind, c.item, c.reason, c.title, JSON.stringify(c.body), c.at === undefined || c.at === '' ? new Date().toISOString() : c.at, c.by];
+const values = (c: Copy) => [c.kind, c.item, c.reason, c.title, JSON.stringify(c.body), c.at ?? new Date().toISOString(), c.by];
 
 /** The writes that keep a copy, and drop the oldest past the limit. Run them in one batch with the change they record. */
 export function keepStatements(c: Copy): D1PreparedStatement[] {
@@ -70,11 +73,13 @@ export function keepStatements(c: Copy): D1PreparedStatement[] {
 /**
  * The write that keeps what is live now, if nothing was ever kept of it: without
  * it, the first publish after this feature arrived would lose the version before.
+ * It carries the time it went live, where that is known, and no name.
  */
-export function keepFirstStatement(c: Copy): D1PreparedStatement {
+export async function keepFirstStatement(c: Omit<Copy, 'reason' | 'by' | 'at'>): Promise<D1PreparedStatement> {
+  const at = (await storedAt(c.kind, c.item, 'published')) ?? '';
   return requireDb()
     .prepare(`${INSERT} SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE NOT EXISTS (SELECT 1 FROM versions WHERE kind = ?1 AND item = ?2 AND reason = ?3)`)
-    .bind(...values(c));
+    .bind(...values({ ...c, reason: 'published', by: '', at }));
 }
 
 const isMissingTable = (err: unknown) => /no such table: versions/i.test(String(err));

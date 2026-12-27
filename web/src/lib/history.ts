@@ -62,12 +62,17 @@ function draftStatements(kind: ItemKind, item: string, body: unknown): D1Prepare
 
 /**
  * What an editor is looking at: when the draft was last saved, or, with no draft,
- * when the page was last published; '' when it is gone. An editor sends back the
+ * when the page was last published ("undated-…" when that was never written down);
+ * '' when there is nothing. An editor sends back the
  * stamp it opened with or got from its last save, so a change made elsewhere in
  * between is noticed: a save, a publish, a draft thrown away, a delete.
  */
 export async function currentStamp(kind: ItemKind, item: string): Promise<string> {
-  return (await storedAt(kind, item, 'draft')) || storedAt(kind, item, 'published');
+  for (const state of ['draft', 'published'] as const) {
+    const at = await storedAt(kind, item, state);
+    if (at !== null) return at || `undated-${state}`;
+  }
+  return '';
 }
 
 /** A save's own mark, made up by the editor's script, so it can tell its own saves from someone else's. */
@@ -89,7 +94,7 @@ export async function changedElsewhere(kind: ItemKind, item: string, { base, min
   if (typeof base !== 'string') return null; // an editor opened before this check existed
   const now = await currentStamp(kind, item);
   if (now === base) return null;
-  if (now === '') return DELETED_ELSEWHERE;
+  if (now === '' && kind !== 'page') return DELETED_ELSEWHERE; // a fixed page can be emptied, not deleted
   const mark = now.split(' ')[1] as string | undefined;
   return mark && Array.isArray(mine) && mine.includes(mark) ? null : CHANGED_ELSEWHERE;
 }
@@ -149,7 +154,7 @@ export async function deleteItem(kind: 'campaign' | 'article', item: string, by:
   await d.batch([
     // What visitors were reading is kept as a version of its own, so bringing the
     // draft back never loses it (a publish keeps one, but not before that existed).
-    ...(live ? [keepFirstStatement({ kind, item, reason: 'published', ...live, by: '', at: await storedAt(kind, item, 'published') })] : []),
+    ...(live ? [await keepFirstStatement({ kind, item, ...live })] : []),
     ...(last ? [fileVersions(kind, item, at, 'trash'), ...keepStatements({ kind, item, reason: 'deleted', title: last.title, body: last.body, by, at })] : []),
     d.prepare(`DELETE FROM ${from} WHERE ${where}`).bind(item),
     ...emptyOldTrash(),

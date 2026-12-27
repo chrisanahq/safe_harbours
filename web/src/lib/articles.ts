@@ -5,7 +5,7 @@
 // 500; the `…Strict` reads, the writes and the delete report a failure.
 import { isoDate } from './dates';
 import { db, requireDb } from './db';
-import { keepFirstStatement, keepStatements, publishKeeping, storedAt } from './versions';
+import { keepFirstStatement, keepStatements, publishKeeping } from './versions';
 
 export type State = 'draft' | 'published';
 
@@ -213,7 +213,7 @@ export async function publishArticle(slug: string, by: string): Promise<boolean>
   const copy = { kind: 'article', item: slug, reason: 'published' } as const;
   await publishKeeping(
     [
-      ...(live ? [keepFirstStatement({ ...copy, title: live.title, body: articleCopy(live), by: '', at: await storedAt('article', slug, 'published') })] : []),
+      ...(live ? [await keepFirstStatement({ ...copy, title: live.title, body: articleCopy(live) })] : []),
       ...keepStatements({ ...copy, title: draft.title, body: articleCopy(draft), by }),
     ],
     [

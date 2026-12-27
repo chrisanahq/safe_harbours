@@ -53,6 +53,13 @@ describe('keeping versions', () => {
     expect((await getVersion(versions[1].id))?.body).toEqual(text('Old site'));
   });
 
+  it('does not make up a date for a page the seed files put in', async () => {
+    await publishStory('Old site');
+    db.sqlite.exec("DELETE FROM versions; UPDATE content_blocks SET updated_at = ''");
+    await publishStory('New');
+    expect((await kept('page', 'our-story')).map((v) => v.at)).toEqual(['2026-12-27T15:00:04.000Z', '']);
+  });
+
   it('keeps the last 50 of each page, and leaves other pages alone', async () => {
     await saveArticleDraft(article());
     await publishArticle('a', BY);
@@ -229,6 +236,26 @@ describe('a page someone else has changed', () => {
     const spring = await currentStamp('campaign', 'spring');
     await deleteItem('campaign', 'spring', BY);
     expect(await changedElsewhere('campaign', 'spring', { base: spring })).toBe(DELETED_ELSEWHERE);
+  });
+
+  it('tells a page whose date was never written down from one that is gone', async () => {
+    // A fixed page from the seed files: someone throws away the draft over it.
+    await publishStory('Old site');
+    db.sqlite.exec("UPDATE content_blocks SET updated_at = ''");
+    const undated = await currentStamp(...story_);
+    expect(undated).not.toBe('');
+    expect(await changedElsewhere(...story_, { base: undated })).toBeNull();
+    await draftPage('Mine');
+    const base = await currentStamp(...story_);
+    await discardDraft(...story_, BY);
+    expect(await changedElsewhere(...story_, { base })).toBe(CHANGED_ELSEWHERE);
+    // An article with no date, deleted while it was open: a save must not make it again.
+    await saveArticleDraft(article());
+    await publishArticle('a', BY);
+    db.sqlite.exec("DELETE FROM articles WHERE state = 'draft'; UPDATE articles SET updated_at = ''");
+    const opened = await currentStamp('article', 'a');
+    await deleteItem('article', 'a', BY);
+    expect(await changedElsewhere('article', 'a', { base: opened })).toBe(DELETED_ELSEWHERE);
   });
 
   it('also guards putting a version back and throwing a draft away', async () => {

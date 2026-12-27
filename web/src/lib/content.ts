@@ -7,7 +7,7 @@
 // affecting the live site, then hit Publish (copies draft → published).
 import { requireDb } from './db';
 import { safeFormConversions, conversionFor } from './form-conversions';
-import { keepFirstStatement, keepStatements, publishKeeping, storedAt } from './versions';
+import { keepFirstStatement, keepStatements, publishKeeping } from './versions';
 
 export type State = 'draft' | 'published';
 
@@ -372,7 +372,7 @@ export async function publish(page: string, slot: string, title: string, by: str
   if (!draft.length) return false;
   const copy = { kind: 'page', item: page, reason: 'published', title } as const;
   await publishKeeping(
-    [...(live.length ? [keepFirstStatement({ ...copy, body: live, by: '', at: await storedAt('page', page, 'published') })] : []), ...keepStatements({ ...copy, body: draft, by })],
+    [...(live.length ? [await keepFirstStatement({ ...copy, body: live })] : []), ...keepStatements({ ...copy, body: draft, by })],
     replaceStatements(page, slot, draft, 'published'),
   );
   return true;

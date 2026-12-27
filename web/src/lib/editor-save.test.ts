@@ -127,6 +127,32 @@ describe('saving in the admin editors', () => {
     expect(leave.defaultPrevented).toBe(false);
   });
 
+  it('still says "Not saved" when more was typed while the refused save was on its way', async () => {
+    const { calls, type, shown } = start('opened');
+    type('mine');
+    await vi.advanceTimersByTimeAsync(700);
+    type('mine and more'); // sets a new timer, which must not outlive the refusal
+    await calls[0].answer({ status: 409, json: () => Promise.resolve({ ok: false, error: 'Someone else changed this' }) });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(shown('save')).toBe('Not saved');
+    expect(await (window as unknown as { shSaveNow: () => Promise<boolean> }).shSaveNow()).toBe(false);
+    expect(shown('save')).toBe('Not saved');
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each([['the sign-in ran out', { type: 'opaqueredirect', status: 0 }], ['the server failed', { status: 500, json: () => Promise.resolve({ ok: false }) }]] as [string, Answer][])(
+    'still knows a save whose answer was lost when, on trying again, %s', async (_, second) => {
+      const { calls, type } = start('opened');
+      type('one');
+      await vi.advanceTimersByTimeAsync(700);
+      const again = async () => { document.getElementById('retry')?.click(); await vi.advanceTimersByTimeAsync(0); };
+      await calls[0].answer(new Error('the answer was lost')); // but it was stored
+      await again();
+      await calls[1].answer(second);
+      await again();
+      expect(sent(calls[2])).toMatchObject({ base: 'opened', mine: [sent(calls[0]).saveId, sent(calls[1]).saveId] });
+    });
+
   it('says the sign-in ran out, and saves what was typed once it is back', async () => {
     const { calls, type, shown, isHidden } = start();
     type('kept');

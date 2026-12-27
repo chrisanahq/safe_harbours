@@ -38,8 +38,9 @@
     let running = null, timer, reloadDue = false, failed = false, publishing = false, stopped = false;
     let retry = () => flush();
     let base = opts.base;
-    // Each save carries a mark of its own, and the marks of earlier ones whose answer
-    // never came, so the server can tell this editor's own saves from someone else's.
+    // Each save carries a mark of its own, and the marks of those before it since the
+    // last one known to be saved, so the server can tell this editor's own saves from
+    // someone else's: a failed one may have been stored all the same.
     let unanswered = [];
     const saveBody = () => {
       const saveId = crypto.randomUUID();
@@ -95,13 +96,13 @@
         reloadDue = false;
         retry = () => flush();
         const r = await window.shRequest(opts.save.url, { json: saveBody() });
-        if (!r.offline) unanswered = [];
+        if (r.ok) unanswered = [];
         if (!r.ok) {
           reloadDue = reloadDue || reload;
           failed = true;
           // Nothing from here can be saved any more: say so once, and let links and the
           // reload go without asking.
-          if (r.status === 409) { refused = true; stopped = true; }
+          if (r.status === 409) { refused = true; stopped = true; clearTimeout(timer); }
           setState('error'); showFailure(r, 'save');
           return false;
         }
@@ -120,6 +121,7 @@
     /** Save now whatever is waiting. Resolves to whether everything is saved. */
     function flush() {
       clearTimeout(timer);
+      if (refused) return Promise.resolve(false);
       if (!running) running = run().finally(() => { running = null; });
       return running;
     }
@@ -193,7 +195,7 @@
     };
 
     /** Save now whatever is waiting (the "Old versions" panel). */
-    window.shSaveNow = () => (refused ? Promise.resolve(false) : waiting() ? flush() : Promise.resolve(running ?? true));
+    window.shSaveNow = () => (refused || waiting() ? flush() : Promise.resolve(running ?? true));
     /** What this editor is looking at, to send with a request that replaces the draft. */
     window.shSeen = () => ({ base, mine: unanswered });
 

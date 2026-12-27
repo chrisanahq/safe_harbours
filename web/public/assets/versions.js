@@ -15,6 +15,8 @@
 
   const el = (tag, props, ...children) => { const n = Object.assign(document.createElement(tag), props); n.append(...children); return n; };
   const when = (at) => new Date(at).toLocaleString('en-CA', { timeZone: 'America/Toronto', dateStyle: 'medium', timeStyle: 'short' });
+  // What was live before copies were kept may have no date.
+  const named = (v) => (v.at ? `the version from ${when(v.at)}` : 'the earliest version kept (date not known)');
   const fail = (msg) => { error.textContent = msg; error.hidden = false; };
 
   // While the draft is being replaced nothing here can be pressed or closed: saving
@@ -50,7 +52,7 @@
     resume();
     stop(r.offline ? 'No answer came back, so it may or may not have been replaced. Reload the page to see.' : r.error);
   }
-  const putBack = (v) => { if (!dialog.open) dialog.showModal(); ask(`Put the version from ${when(v.at)} in your draft? What is in your draft now is kept in this list.`, 'Put it back', () => replaceDraft({ action: 'restore', id: v.id })); };
+  const putBack = (v) => { if (!dialog.open) dialog.showModal(); ask(`Put ${named(v)} in your draft? What is in your draft now is kept in this list.`, 'Put it back', () => replaceDraft({ action: 'restore', id: v.id })); };
 
   // Look: the version in the preview, with a bar over it that leads back.
   let bar;
@@ -63,7 +65,7 @@
     back.addEventListener('click', () => window.shLook(null));
     const put = el('button', { type: 'button', className: 'btn btn--primary', textContent: 'Put it back' });
     put.addEventListener('click', () => putBack(v));
-    bar = el('div', { className: 'looking' }, `You’re looking at the version from ${when(v.at)}`, put, back);
+    bar = el('div', { className: 'looking' }, `You’re looking at ${named(v)}`, put, back);
     bar.setAttribute('role', 'status');
     document.querySelector('.preview__bar').after(bar);
     window.shLook(`/admin/versions/${v.id}`);
@@ -73,12 +75,12 @@
 
   function row(v, isLive) {
     const who = v.by ? ` by ${v.by}` : '';
-    const what = v.reason === 'draft' ? `Unpublished draft, replaced${who}` : `Published${who}`;
-    const lookBtn = el('button', { type: 'button', className: 'btn btn--ghost', textContent: 'Look', ariaLabel: `Look at the version from ${when(v.at)}` });
+    const what = v.reason === 'draft' ? `Unpublished draft, replaced${who}` : `Published${v.at ? who : ', date not known'}`;
+    const lookBtn = el('button', { type: 'button', className: 'btn btn--ghost', textContent: 'Look', ariaLabel: `Look at ${named(v)}` });
     lookBtn.addEventListener('click', () => look(v));
-    const putBtn = el('button', { type: 'button', className: 'btn btn--ghost', textContent: 'Put it back', ariaLabel: `Put back the version from ${when(v.at)}` });
+    const putBtn = el('button', { type: 'button', className: 'btn btn--ghost', textContent: 'Put it back', ariaLabel: `Put back ${named(v)}` });
     putBtn.addEventListener('click', () => putBack(v));
-    return el('li', {}, el('span', { className: 'versions__what' }, el('strong', { textContent: when(v.at) + (isLive ? ' (live now)' : '') }), el('span', { className: 'muted', textContent: what })), el('span', { className: 'versions__do' }, lookBtn, putBtn));
+    return el('li', {}, el('span', { className: 'versions__what' }, el('strong', { textContent: (v.at ? when(v.at) : 'Earliest version kept') + (isLive ? ' (live now)' : '') }), el('span', { className: 'muted', textContent: what })), el('span', { className: 'versions__do' }, lookBtn, putBtn));
   }
 
   document.getElementById('versions-open').addEventListener('click', async () => {

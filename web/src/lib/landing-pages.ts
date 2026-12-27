@@ -6,7 +6,7 @@
 // the `…Strict` reads, the writes and the delete report a failure.
 import { db, requireDb } from './db';
 import { JOB_KIND } from './job-pages';
-import { keepFirstStatement, keepStatements, publishKeeping, storedAt } from './versions';
+import { keepFirstStatement, keepStatements, publishKeeping } from './versions';
 
 export type State = 'draft' | 'published';
 
@@ -223,7 +223,7 @@ export async function publishPage(slug: string, by: string): Promise<boolean> {
   const copy = { kind: 'campaign', item: slug, reason: 'published' } as const;
   await publishKeeping(
     [
-      ...(live ? [keepFirstStatement({ ...copy, title: live.title, body: live, by: '', at: await storedAt('campaign', slug, 'published') })] : []),
+      ...(live ? [await keepFirstStatement({ ...copy, title: live.title, body: live })] : []),
       ...keepStatements({ ...copy, title: draft.title, body: draft, by }),
     ],
     [pageStatement('published', draft)],
