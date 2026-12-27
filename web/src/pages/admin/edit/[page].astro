@@ -84,21 +84,8 @@ const composerConfig = {
       </p>
       <OldVersions kind="page" item={page.key} noun="page" live={true} />
       <p class="muted hint">
-        {single
-          ? 'Edit the content below — it saves automatically. Click “Publish changes” to put it on the live site.'
-          : config.numbered
-            ? (
-              <Fragment>
-                Edit each step, and drag the <span class="grip-inline">⠿</span> handle to reorder — steps are numbered
-                automatically. Add or remove steps below.
-              </Fragment>
-            )
-            : (
-              <Fragment>
-                Build the page from sections. Add one below, edit it, and drag the <span class="grip-inline">⠿</span>
-                handle to reorder. It saves automatically.
-              </Fragment>
-            )}
+        In the preview, click a heading, a name or a button to type right there, or a paragraph to open its box.
+        Everything saves by itself.{!single && <Fragment> Drag <span class="grip-inline">⠿</span> to reorder.</Fragment>}
       </p>
 
       <ol class="sections" id="composer" role="list"></ol>
@@ -132,7 +119,7 @@ const composerConfig = {
     .hint { margin: 0 0 1.5rem; font-size: 0.92rem; }
     .grip-inline { color: var(--muted); }
 
-    .sections { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.85rem; }
+    .sections { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.85rem; }
 
     /* palette */
     .palette { border: 1px dashed var(--line); border-radius: var(--radius); padding: 1rem; text-align: center; }
@@ -151,5 +138,6 @@ const composerConfig = {
   <script type="application/json" id="cms-composer-config" is:inline set:html={jsonForScript(composerConfig)}></script>
   <script src="/assets/upload-image.js" is:inline></script>
   <script src="/assets/editor-save.js" is:inline></script>
+  <script src="/assets/edit-on-page.js" is:inline></script>
   <script src="/assets/composer.js" is:inline></script>
 </AdminLayout>

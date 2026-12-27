@@ -7,7 +7,7 @@ import { readWeb } from './seed-rows';
 
 const source = readWeb('public/assets/admin-request.js') + readWeb('public/assets/editor-save.js');
 
-interface Editor { changed: (o?: { reload?: boolean }) => void; flush: () => Promise<boolean> }
+interface Editor { changed: (o?: { reload?: boolean }) => void; flush: () => Promise<boolean>; redraw: () => void }
 type Answer = Partial<Response> | Error;
 const ok = (data: object = {}): Answer => ({ status: 200, json: () => Promise.resolve({ ok: true, ...data }) });
 
@@ -16,7 +16,7 @@ const sent = (call: { body: string }) => JSON.parse(call.body) as Sent;
 const said = (call: { body: string }) => sent(call).text;
 
 /** The editor's page, with every request held until the test answers it. */
-function start(base?: string) {
+function start(base?: string, more: object = {}) {
   document.body.innerHTML = `
     <a id="back" href="/admin">Back</a><span id="save"></span>
     <div id="errbar" hidden><span id="errmsg"></span><button id="retry"></button></div>
@@ -32,12 +32,12 @@ function start(base?: string) {
   (new Function(source) as () => void)();
   let text = '';
   const make = (window as unknown as { shEditor: (o: object) => Editor }).shEditor;
-  const editor = make({ noun: 'page', delay: 700, base, save: { url: '/save', body: () => ({ text }) }, publish: { url: '/publish', body: () => ({}) } });
+  const editor = make({ noun: 'page', delay: 700, base, save: { url: '/save', body: () => ({ text }) }, publish: { url: '/publish', body: () => ({}) }, ...more });
   const type = (t: string) => { text = t; editor.changed(); };
   const shown = (id: string) => document.getElementById(id)?.textContent ?? '';
   const isHidden = (id: string) => document.getElementById(id)?.hidden;
   const publish = document.getElementById('publish') as HTMLButtonElement;
-  return { calls, type, shown, isHidden, publish };
+  return { calls, type, shown, isHidden, publish, editor };
 }
 
 // Listeners on the window and document outlive a test's page, so each test gets its own.
@@ -89,6 +89,35 @@ describe('saving in the admin editors', () => {
     expect(ended).not.toHaveBeenCalled();
     type('x');
     expect(ended).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands the page over as soon as its text is there, however it came to be redrawn', async () => {
+    const ready = vi.fn();
+    const { editor } = start(undefined, { onPreviewLoad: (doc: unknown) => { ready(doc); } });
+    const preview = document.getElementById('preview') as HTMLIFrameElement;
+    let doc: object;
+    Object.defineProperty(preview, 'contentDocument', { get: () => doc });
+    Object.defineProperty(preview, 'contentWindow', { value: { location: { reload: vi.fn(), replace: vi.fn() } } });
+    const page = (readyState: string) => ({ readyState, URL: 'https://x.example/', head: { appendChild: vi.fn() }, createElement: () => ({}), addEventListener: vi.fn() });
+    doc = page('interactive');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(ready).toHaveBeenLastCalledWith(doc); // the first time, pictures still loading
+    const { shLook } = window as unknown as { shLook: (src: string | null) => void };
+    for (const redraw of [() => { editor.redraw(); }, () => { shLook('/admin/versions/7'); shLook(null); }]) {
+      const old = doc;
+      redraw();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(ready).toHaveBeenLastCalledWith(old); // still the page being replaced
+      const next = page('loading');
+      doc = next;
+      await vi.advanceTimersByTimeAsync(100);
+      expect(ready).toHaveBeenLastCalledWith(old);
+      next.readyState = 'interactive';
+      await vi.advanceTimersByTimeAsync(100);
+      expect(ready).toHaveBeenLastCalledWith(next);
+    }
+    expect(ready).toHaveBeenCalledTimes(3);
+    expect(vi.getTimerCount()).toBe(0); // and nothing is left watching
   });
 
   it('says which saves were its own when their answers never came', async () => {

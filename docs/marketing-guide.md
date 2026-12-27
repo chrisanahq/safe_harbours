@@ -34,12 +34,17 @@ Foster Parent, Contact, etc.).
 1. Click **Pages** in the top bar.
 2. Click the page you want to change.
 3. You'll see the page as a list of **sections** on the left and a live preview
-   of the real page on the right. As you type, the preview updates.
-   - **Edit text:** click into any box and type. Use the **B** / **I** / **Link**
-     buttons for bold, italic, and links.
+   of the real page on the right.
+   - **Type on the page:** in the preview, click a heading, a name or the words on a
+     button and type right there. Press Enter when you're done.
+   - **Edit a paragraph:** click it in the preview. Its box opens on the left with the
+     cursor at the same word. Use the **B** / **I** / **Link** buttons for bold,
+     italic, and links. You can also find any box on the left yourself.
    - **Reorder:** drag the **⠿** handle (or use the ↑ / ↓ buttons) to move a
      section up or down.
-   - **Add a section:** click a button under **"Add a section"** at the bottom.
+   - **Add a section:** click **+ Add a section here** where you want it, or a button
+     under **"Add a section"** at the bottom.
+   - **Copy a section:** click **Duplicate**. The copy appears right below.
    - **Remove a section:** click **Remove**, then confirm.
    - **Add a picture:** in sections that take an image, click **Upload image…**
      and choose a JPEG or PNG. It's resized for you automatically.
@@ -165,6 +170,9 @@ edit, save as a draft, **Publish** when ready. A new article goes to the top of 
 list on `/resources` as soon as it is published. **Place in the list** decides the
 order: the smallest number comes first, and leaving it blank keeps the article off
 that page.
+
+In the preview, click the title to type there, or any word of the article to open its
+box at that word.
 
 **Undo** (↶, or Ctrl+Z) works in the text box until you leave the page. Bulleted and
 numbered lists can be pasted from Word.
