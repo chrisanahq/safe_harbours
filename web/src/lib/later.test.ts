@@ -5,7 +5,7 @@ import { testDb } from '../../test/d1';
 import { POST } from '../pages/api/admin/later';
 import { getArticleStrict, saveArticleDraft, type Article } from './articles';
 import { getBlocksStrict, kindAndBody, replaceBlocks } from './content';
-import { currentStamp, deleteItem, discardDraft, restoreVersion } from './history';
+import { bringBack, CHANGED_ELSEWHERE, currentStamp, deleteItem, discardDraft, restoreVersion } from './history';
 import { getPageStrict, savePageDraft, type Page } from './landing-pages';
 import { cancelLater, changeTime, lookForDue, publishDue, publishLater, useNewer, waitingFor, waitingLabels } from './later';
 import { changeAddress, takeOffline } from './page-actions';
@@ -105,10 +105,10 @@ describe('a copy that waits for its time', () => {
   });
 
   it.each([
-    ['cancelled', async (id: number) => cancelLater('campaign', 'spring', id)],
+    ['cancelled', async (id: number) => cancelLater('campaign', 'spring', id, BY)],
     ['given another time', async (id: number) => changeTime('campaign', 'spring', id, '2027-01-06', '09:00')],
     ['moved', async () => changeAddress('campaign', 'spring', 'summer')],
-    ['replaced by a newer one', async () => { await savePageDraft(campaign({ title: 'Newer' })); return plan(); }],
+    ['replaced by a newer one', async (id: number) => { await savePageDraft(campaign({ title: 'Newer' })); return useNewer('campaign', 'spring', id, BY); }],
     ['overtaken by a publish', async () => { await savePageDraft(campaign({ title: 'By hand' })); return publishDraft('campaign', 'spring', BY); }],
   ])('does not go live when it is %s after a visit has read it', async (_how, change) => {
     await savePageDraft(campaign());
@@ -141,6 +141,48 @@ describe('a copy that waits for its time', () => {
     at(DUE);
     await publishDue(SITE);
     expect(await title()).toBeUndefined();
+  });
+
+  it.each([
+    ['“Don’t publish it”', async (id: number) => cancelLater('campaign', 'spring', id, BY)],
+    ['“Use what’s here now”', async (id: number) => useNewer('campaign', 'spring', id, BY)],
+    ['publishing by hand', async () => publishDraft('campaign', 'spring', BY)],
+    ['taking it offline', async () => takeOffline('campaign', 'spring')],
+    ['moving it, then deleting it', async () => { await changeAddress('campaign', 'spring', 'summer'); await deleteItem('campaign', 'summer', BY); const [t] = await listTrash('campaign'); return bringBack(t.id); }],
+  ])('keeps the text that waited as an old version after %s, when the draft is another text by then', async (_how, act) => {
+    for (const [title, kept] of [['Ready', 0], ['Next', 1]] as const) {
+      db.sqlite.exec('DELETE FROM versions; DELETE FROM pages; DELETE FROM redirects');
+      await savePageDraft(campaign({ title: 'Live' }));
+      await publishDraft('campaign', 'spring', BY);
+      await savePageDraft(campaign({ title: 'Ready' }));
+      await plan();
+      await savePageDraft(campaign({ title }));
+      expect(await act((await theOne()).id)).toMatchObject({ ok: true });
+      const item = (await getPageStrict('summer', 'draft')) ? 'summer' : 'spring';
+      expect((await listVersions('campaign', item))?.filter((v) => v.reason === 'draft').map((v) => v.title)).toEqual(Array.from({ length: kept }, () => 'Ready'));
+    }
+  });
+
+  it('keeps nothing twice when it goes live at its time', async () => {
+    await savePageDraft(campaign());
+    await plan();
+    await savePageDraft(campaign({ title: 'Next' }));
+    at(DUE);
+    await publishDue(SITE);
+    expect((await listVersions('campaign', 'spring'))?.map((v) => [v.reason, v.title])).toEqual([['published', 'Spring']]);
+  });
+
+  it('does not take the Featured place back from an article that was featured since', async () => {
+    await saveArticleDraft(article({ featured: true }));
+    await publishDraft('article', 'a', BY);
+    await saveArticleDraft(article({ featured: true, body: '<p>Two</p>' }));
+    await plan('article', 'a');
+    await saveArticleDraft(article({ slug: 'b', featured: true }));
+    await publishDraft('article', 'b', BY);
+    at(DUE);
+    await publishDue(SITE);
+    expect(await getArticleStrict('a', 'published')).toEqual(article({ featured: false, body: '<p>Two</p>' }));
+    expect((await getArticleStrict('b', 'published'))?.featured).toBe(true);
   });
 
   it('leaves the copies of other pages alone', async () => {
@@ -237,6 +279,13 @@ describe('picking the time', () => {
     expect(await listWaiting()).toEqual([]);
   });
 
+  it('is not replaced from an editor that was opened before it was picked', async () => {
+    await savePageDraft(campaign());
+    await plan();
+    expect(await publishLater('campaign', 'spring', '2027-02-10', '09:00', BY)).toMatchObject({ ok: false, error: expect.stringContaining('already picked') as string });
+    expect((await listWaiting()).map((w) => w.due)).toEqual([DUE]);
+  });
+
   it('can be changed without changing what goes live, and what goes live without changing the time', async () => {
     await savePageDraft(campaign());
     await plan();
@@ -251,10 +300,10 @@ describe('picking the time', () => {
     expect(await getVersion(newer.id)).toMatchObject({ title: 'Two' });
     expect(await listWaiting()).toHaveLength(1);
     // The first copy is gone: a window left open on it can do nothing to the second.
-    for (const r of [await useNewer('campaign', 'spring', id, BY), await changeTime('campaign', 'spring', id, '2027-01-05', '09:00'), await cancelLater('campaign', 'spring', id)]) {
+    for (const r of [await useNewer('campaign', 'spring', id, BY), await changeTime('campaign', 'spring', id, '2027-01-05', '09:00'), await cancelLater('campaign', 'spring', id, BY)]) {
       expect(r).toMatchObject({ ok: false, error: expect.stringContaining('no longer waiting') as string });
     }
-    expect(await cancelLater('campaign', 'spring', newer.id)).toMatchObject({ ok: true });
+    expect(await cancelLater('campaign', 'spring', newer.id, BY)).toMatchObject({ ok: true });
     expect(await listWaiting()).toEqual([]);
     expect((await getPageStrict('spring', 'draft'))?.title).toBe('Two');
   });
@@ -313,12 +362,14 @@ describe('the endpoint', () => {
     expect(await ask({ ...set, item: 'nothing' })).toMatchObject({ status: 400 });
     expect(await ask({ ...set, kind: 'waiting' })).toMatchObject({ status: 400 });
     expect(await ask({ ...set, action: 'publish' })).toMatchObject({ status: 400 });
+    expect(await ask({ ...set, base: 'old' })).toMatchObject({ status: 409, error: CHANGED_ELSEWHERE });
     expect(await listWaiting()).toEqual([]);
     expect(await ask(set)).toMatchObject({ status: 200, ok: true });
     expect(await ask({ ...set, day: '2020-01-01' })).toMatchObject({ status: 409 });
     const { id } = await theOne();
     expect(await ask({ action: 'time', kind: 'page', item: 'our-story', id, day: '2027-01-06', time: '09:30' })).toMatchObject({ ok: true });
     expect((await theOne()).due).toBe('2027-01-06T14:30:00.000Z');
+    expect(await ask({ action: 'newer', kind: 'page', item: 'our-story', id, base: 'old' })).toMatchObject({ status: 409, error: CHANGED_ELSEWHERE });
     expect(await ask({ action: 'newer', kind: 'page', item: 'our-story', id })).toMatchObject({ ok: true });
     expect(await ask({ action: 'cancel', kind: 'page', item: 'our-story', id: (await theOne()).id })).toMatchObject({ ok: true });
     expect(await listWaiting()).toEqual([]);

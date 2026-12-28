@@ -67,15 +67,15 @@ const values = (c: Copy) => [c.kind, c.item, c.reason, c.title, JSON.stringify(c
 export function keepStatements(c: Copy): D1PreparedStatement[] {
   const d = requireDb();
   const insert = d.prepare(`${INSERT} VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(...values(c));
-  if (c.reason === 'deleted') return [insert];
-  return [
-    insert,
-    d.prepare(
+  return c.reason === 'deleted' ? [insert] : [insert, dropOldest(c.kind, c.item, c.reason)];
+}
+const dropOldest = (kind: ItemKind, item: string, reason: keyof typeof KEEP): D1PreparedStatement =>
+  requireDb()
+    .prepare(
       `DELETE FROM versions WHERE kind = ?1 AND item = ?2 AND reason = ?3 AND id NOT IN
          (SELECT id FROM versions WHERE kind = ?1 AND item = ?2 AND reason = ?3 ORDER BY id DESC LIMIT ?4)`,
-    ).bind(c.kind, c.item, c.reason, KEEP[c.reason]),
-  ];
-}
+    )
+    .bind(kind, item, reason, KEEP[reason]);
 
 /**
  * The write that keeps what is live now, if nothing was ever kept of it: without
@@ -162,13 +162,23 @@ export async function listWaiting(): Promise<Waiting[]> {
   }
 }
 
-/** The write that takes away the copy of a page or article that waits, if there is one. */
-export const cancelWaiting = (kind: ItemKind, item: string): D1PreparedStatement =>
-  requireDb().prepare(`DELETE FROM versions WHERE kind = '${WAITING}' AND item = ?`).bind(nameOf(kind, item));
+/**
+ * The writes that take away the copy of a page or article that waits, if there is one; the
+ * last of them is the delete. `instead`: the text that stays, or takes its place. When the
+ * copy is another text than that, it is kept as an old version, like any draft that is
+ * replaced: by then it can be the only place that text is.
+ */
+export const dropWaiting = (kind: ItemKind, item: string, instead: unknown, by: string): D1PreparedStatement[] => [
+  requireDb()
+    .prepare(`${INSERT} SELECT ?1, ?2, 'draft', title, body, ?3, ?4 FROM versions WHERE kind = '${WAITING}' AND item = ?5 AND body != ?6`)
+    .bind(kind, item, new Date().toISOString(), by, nameOf(kind, item), JSON.stringify(instead ?? null)),
+  dropOldest(kind, item, 'draft'),
+  requireDb().prepare(`DELETE FROM versions WHERE kind = '${WAITING}' AND item = ?`).bind(nameOf(kind, item)),
+];
 
 /** The writes that keep a copy until `due`, in place of one that waited before it. */
 export const waitStatements = (c: Pick<Copy, 'kind' | 'item' | 'title' | 'body' | 'by'>, due: string): D1PreparedStatement[] => [
-  cancelWaiting(c.kind, c.item),
+  ...dropWaiting(c.kind, c.item, c.body, c.by),
   requireDb().prepare(`${INSERT} VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(WAITING, nameOf(c.kind, c.item), due, c.title, JSON.stringify(c.body), new Date().toISOString(), c.by),
 ];
 
@@ -178,9 +188,9 @@ export async function changeDue({ id, kind, item }: Omit<Waiting, 'due'>, due: s
   return meta.changes > 0;
 }
 
-/** The write that makes a waiting copy follow its page to a new address. */
+/** The write that makes a waiting copy follow its page or article to a new address. */
 export const moveWaiting = (kind: ItemKind, from: string, to: string): D1PreparedStatement =>
-  requireDb().prepare(`UPDATE versions SET item = ? WHERE kind = '${WAITING}' AND item = ?`).bind(nameOf(kind, to), nameOf(kind, from));
+  requireDb().prepare(`UPDATE versions SET item = ?, body = json_set(body, '$.slug', ?) WHERE kind = '${WAITING}' AND item = ?`).bind(nameOf(kind, to), to, nameOf(kind, from));
 
 /** A waiting copy with its text as stored, or null when it no longer waits. */
 export const readWaiting = (w: Waiting): Promise<{ title: string; body: string; by: string } | null> =>

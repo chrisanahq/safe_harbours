@@ -20,9 +20,9 @@ Everything happens in the **admin** at **https://www.safeharbours.ca/admin**.
 There's no shared password — access is tied to your own email, so each person
 signs in as themselves.
 
-> **Golden rule: nothing is live until you click _Publish changes_.** Everything
-> you type saves automatically as a private **draft**. The public website doesn't
-> change until you publish. So feel free to experiment.
+> **Golden rule: nothing is live until you click _Publish changes_, or until a time you
+> picked with _Publish later…_.** Everything you type saves automatically as a private
+> **draft**. The public website doesn't change before that. So feel free to experiment.
 
 ---
 
@@ -62,6 +62,19 @@ Foster Parent, Contact, etc.).
 4. The status pill at the top shows **Saving… / Saved** — your draft is safe.
 5. When you're happy, click **Publish changes**. The live site updates within a
    few seconds.
+
+**Publish later…** (beside **Publish changes**) puts it live by itself, at a day and time
+you pick, in Ontario time. It can take a minute or two longer. This works for pages, the
+Menu, campaign pages and articles.
+
+- **What is there when you pick the time is what goes live.** You can go on working: your
+  newer changes are saved, but wait in your draft. To send those instead, click **Use
+  what's here now**.
+- A box at the top says when it goes live. There you can look at it, change the time, or
+  click **Don't publish it**. The lists of pages and articles show the time too.
+- If you publish it yourself first, take the page offline or delete it, nothing more goes
+  live at that time. The text that was waiting is under **Old versions**, if it was
+  different.
 
 **Copy** (under the page's name) makes a campaign page with the same sections, for you
 to change. The original stays as it is. The Menu, Careers and Resources have no Copy.
@@ -248,7 +261,8 @@ want to compare two approaches now, the practical way is:
   on the version you want, and publish. A copy is kept each time you publish (the
   last 50), with the date and who did it.
 - **How do I delete a picture for good?** Click it in the **Choose a picture** window,
-  then **Delete**. This works for pictures you uploaded that no page or article uses.
+  then **Delete**. This works for pictures you uploaded that no page or article uses, and
+  none that is waiting to go live.
   If you just took it off a page, publish that page first. A deleted picture can't be
   brought back.
 - **I want to start my changes over.** Click **Old versions**, then **Throw away my

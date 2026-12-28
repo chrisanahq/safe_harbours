@@ -22,7 +22,7 @@ export const POST: APIRoute = async ({ request }) => {
     if (action === 'set') outcome = await publishLater(kind, item, day, time, await editorOf(request), payload);
     else if (action === 'time') outcome = await changeTime(kind, item, id, day, time);
     else if (action === 'newer') outcome = await useNewer(kind, item, id, await editorOf(request), payload);
-    else if (action === 'cancel') outcome = await cancelLater(kind, item, id);
+    else if (action === 'cancel') outcome = await cancelLater(kind, item, id, await editorOf(request));
     else return json({ ok: false, error: 'Unknown action' }, 400);
     return json(outcome, outcome.ok ? 200 : 409);
   } catch (err) {

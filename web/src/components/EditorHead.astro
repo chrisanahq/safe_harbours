@@ -78,7 +78,7 @@ const inWords = (time: string) => new Date(`2027-01-05T${time}:00-05:00`).toLoca
     <div class="later__when">
       <div>
         <label for="later-day">Day</label>
-        <input type="date" id="later-day" value={picked.day} min={todayInOrg()} max={todayInOrg(inDays(MAX_DAYS_AHEAD))} required />
+        <input type="date" id="later-day" value={picked.day} min={todayInOrg()} max={todayInOrg(inDays(MAX_DAYS_AHEAD - 1))} required />
       </div>
       <div>
         <label for="later-time">Time in Ontario</label>

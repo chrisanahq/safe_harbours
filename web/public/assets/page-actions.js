@@ -110,9 +110,12 @@
     btn.addEventListener('click', () => during(btn, 'One moment…', async () => {
       const error = waiting.querySelector('.versions__error');
       say(error, '');
+      // Nothing is saved until the page is there again, so nothing can be typed either.
+      const editor = waiting.closest('.editor');
+      editor.inert = true;
       const r = await window.shWholePage(LATER, { action: btn.dataset.do, kind, item, id });
       if (r.ok) window.location.reload();
-      else say(error, r.error);
+      else { editor.inert = false; say(error, r.error); }
       return r.ok;
     }));
   }
@@ -123,8 +126,8 @@
     waiting.replaceChildren(window.shEl('p', { textContent: words }));
   }
   document.addEventListener('sh-published', () => {
-    if (!waiting.dataset.due) return;
-    ended(`You published this yourself, so nothing more goes live ${waiting.dataset.when}`);
+    if (waiting.dataset.due) ended(`You published this yourself, so nothing more goes live ${waiting.dataset.when}`);
+    else waiting.hidden = true;
     byId('livenote').hidden = false;
     laterBtn.hidden = false;
   });

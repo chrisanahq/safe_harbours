@@ -12,7 +12,7 @@ export function orgUtcOffset(day: string): string {
   return m ? m[1] : '+00:00';
 }
 
-// Swedish writes a date and time the way the table does: "2027-01-05 09:00".
+// Swedish writes a date and time as YYYY-MM-DD HH:MM, which is what is wanted here.
 const orgClock = new Intl.DateTimeFormat('sv-SE', { timeZone: ORG_TZ, dateStyle: 'short', timeStyle: 'short' });
 
 /** The moment it is `time` (HH:MM) at the office on `day` (YYYY-MM-DD), or null when that is no day or time. */

@@ -5,7 +5,7 @@ import type { Article } from './articles';
 import { requireDb } from './db';
 import { hiddenBy, no, readItem, storeStatements, type Outcome, type Snapshot } from './history';
 import { invalidatePageCache } from './landing-pages';
-import { cancelWaiting, keepFirstStatement, keepStatements, publishKeeping, type ItemKind } from './versions';
+import { dropWaiting, isWaiting, keepFirstStatement, keepStatements, publishKeeping, type ItemKind } from './versions';
 
 /**
  * Put a copy live, all or nothing. What was to go live later no longer does: an older
@@ -16,18 +16,24 @@ export async function publishCopy(kind: ItemKind, item: string, copy: Snapshot, 
   const hidden = kind === 'page' ? null : await hiddenBy(kind, item);
   if (hidden) return no(`Not published. ${hidden}`);
   const { live } = await readItem(kind, item);
+  // One article is featured at a time. The flag is cleared on the others' drafts as well,
+  // and on what waits of the one that is featured now: left there, it would take the place
+  // back the next time one is published. (One that waits to become featured still will.)
+  const takesPlace = kind === 'article' && (copy.body as Article).featured;
   await publishKeeping(
     [
       ...first,
       ...(live ? [await keepFirstStatement({ kind, item, ...live })] : []),
+      ...dropWaiting(kind, item, copy.body, by),
       ...keepStatements({ kind, item, reason: 'published', ...copy, by }),
-      cancelWaiting(kind, item),
+      ...(takesPlace
+        ? [requireDb().prepare(`UPDATE versions SET body = json_set(body, '$.featured', json('false')) WHERE ${isWaiting('article')}
+             AND item IN (SELECT 'article/' || slug FROM articles WHERE state = 'published' AND featured = 1 AND slug != ?)`).bind(item)]
+        : []),
     ],
     [
       ...storeStatements('published', kind, item, copy.body),
-      // One article is featured at a time. The flag is cleared on the others' drafts as
-      // well: left there, it would take the place back the next time one is published.
-      ...(kind === 'article' && (copy.body as Article).featured ? [requireDb().prepare('UPDATE articles SET featured = 0 WHERE slug != ? AND featured = 1').bind(item)] : []),
+      ...(takesPlace ? [requireDb().prepare('UPDATE articles SET featured = 0 WHERE slug != ? AND featured = 1').bind(item)] : []),
     ],
   );
   if (kind === 'campaign') invalidatePageCache(item);

@@ -14,7 +14,7 @@ import { findPage } from './pages';
 import { onThisSite, OWN_NAME } from './redirect-target';
 import { invalidateRedirectCache, listRedirectsStrict, redirectStatement, removeRedirectStatement } from './redirects';
 import { isSlugSegment, isValidCampaignSlug, normalizeSlug } from './reserved-slugs';
-import { cancelWaiting, isWaiting, keepFirstStatement, listVersions, moveVersions, moveWaiting, RESTAMP, TABLE, type ItemKind } from './versions';
+import { dropWaiting, isWaiting, keepFirstStatement, listVersions, moveVersions, moveWaiting, RESTAMP, TABLE, type ItemKind } from './versions';
 
 /** A page's own addresses, and the older ones that still lead to it. */
 async function allAddressesOf(kind: Movable, item: string): Promise<string[]> {
@@ -92,7 +92,7 @@ export async function beforeOffline(kind: Movable, item: string): Promise<Offlin
 export async function takeOffline(kind: Movable, item: string, seen: Seen = {}): Promise<Outcome> {
   const changed = await changedElsewhere(kind, item, seen);
   if (changed) return no(changed);
-  const { live } = await readItem(kind, item);
+  const { draft, live } = await readItem(kind, item);
   if (!live) return no('This is offline already. Reload the page to see the latest.');
   const needed = await neededByForm(await allAddressesOf(kind, item));
   if (needed) return no(needed);
@@ -104,7 +104,7 @@ export async function takeOffline(kind: Movable, item: string, seen: Seen = {}):
     d.prepare(`UPDATE ${from} SET state = 'draft' WHERE ${where} AND state = 'published' AND NOT EXISTS (SELECT 1 FROM ${from} WHERE ${where} AND state = 'draft')`).bind(item, item),
     d.prepare(`DELETE FROM ${from} WHERE ${where} AND state = 'published'`).bind(item),
     d.prepare(`UPDATE ${from} SET ${RESTAMP} WHERE ${where}`).bind(item),
-    cancelWaiting(kind, item),
+    ...dropWaiting(kind, item, (draft ?? live).body, ''),
   ]);
   if (kind === 'campaign') invalidatePageCache(item);
   return { ok: true, item };

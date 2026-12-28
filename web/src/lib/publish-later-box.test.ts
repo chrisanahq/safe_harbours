@@ -11,13 +11,13 @@ const lookAt = vi.fn();
 const whole = vi.fn<(url: string, body: object) => Promise<{ ok: boolean; error?: string; data: object }>>();
 
 function start({ waiting = false, due = '2027-01-05T14:00:00.000Z' } = {}) {
-  document.body.innerHTML = `
+  document.body.innerHTML = `<div class="editor">
     <button id="publish-later" ${waiting ? 'hidden' : ''}></button><p id="livenote" ${waiting ? 'hidden' : ''}></p>
     ${waiting ? `<div id="waiting" data-id="7" data-due="${due}" data-when="Tuesday, January 5 at 9:00 a.m."><button data-look></button><button data-time></button>
       <button data-do="newer">Use it</button><button data-do="cancel">Don’t</button><p class="versions__error" hidden></p></div>` : ''}
     <div id="page-actions" data-kind="campaign" data-item="spring"><p id="page-actions-error" hidden></p></div>
     <dialog id="later-dialog"><form><h2 id="later-title"></h2><input id="later-day" value="2027-01-05"><select id="later-time"><option selected>09:00</option></select>
-      <div id="later-new"></div><p class="versions__error" hidden></p><button type="submit"></button><button type="button" data-close></button></form></dialog>`;
+      <div id="later-new"></div><p class="versions__error" hidden></p><button type="submit"></button><button type="button" data-close></button></form></dialog></div>`;
   Object.assign(HTMLDialogElement.prototype, { showModal(this: HTMLDialogElement) { this.open = true; }, close(this: HTMLDialogElement) { this.open = false; } });
   // jsdom's own location can't be watched, so the script is given one that can.
   const run = new Function('window', readWeb('public/assets/page-actions.js')) as (w: object) => void; // eslint-disable-line @typescript-eslint/no-implied-eval -- runs the shipped script under test
@@ -70,6 +70,19 @@ describe('“Publish later” in an editor', () => {
     expect(lookAt).toHaveBeenCalledExactlyOnceWith(7, 'what goes live Tuesday, January 5 at 9:00 a.m.');
   });
 
+  it('lets nothing be typed that could not be saved, until it is known that nothing was changed', async () => {
+    let answer: (r: { ok: boolean; error?: string; data: object }) => void = () => undefined;
+    whole.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const { press } = start({ waiting: true });
+    const editor = document.querySelector<HTMLElement>('.editor');
+    await press('[data-do="cancel"]');
+    expect(editor?.inert).toBe(true);
+    answer({ ok: false, error: 'It has gone live.', data: {} });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(editor?.inert).toBe(false);
+    expect(document.querySelector('#waiting .versions__error')).toMatchObject({ textContent: 'It has gone live.', hidden: false });
+  });
+
   it('says that publishing by hand took it away', () => {
     start({ waiting: true });
     document.dispatchEvent(new Event('sh-published'));
@@ -85,6 +98,8 @@ describe('“Publish later” in an editor', () => {
     expect(document.querySelector('[data-do="cancel"]')).not.toBeNull();
     vi.advanceTimersByTime(60_000);
     expect(byId('waiting').textContent).toBe('It’s time for this to go live. Reload the page to see it.');
+    document.dispatchEvent(new Event('sh-published')); // published by hand after all
+    expect([byId('waiting').hidden, byId('livenote').hidden, byId('publish-later').hidden]).toEqual([true, false, false]);
   });
 
   it('leaves one that is late as it is', () => {

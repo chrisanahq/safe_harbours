@@ -9,7 +9,7 @@ import { requireDb } from './db';
 import { getPageStrict, invalidatePageCache, pageStatement, type Page, type PageBlock } from './landing-pages';
 import { findPage } from './pages';
 import { listRedirectsStrict } from './redirects';
-import { cancelWaiting, emptyOldTrash, fileVersions, getVersion, keepFirstStatement, keepStatements, removeStatement, storedAt, TABLE, type ItemKind } from './versions';
+import { dropWaiting, emptyOldTrash, fileVersions, getVersion, keepFirstStatement, keepStatements, removeStatement, storedAt, TABLE, type ItemKind } from './versions';
 
 /** `item`: the page's key or the address of what was changed or made. */
 export type Outcome = { ok: true; item: string } | { ok: false; error: string };
@@ -176,9 +176,9 @@ export async function deleteItem(kind: Movable, item: string, by: string): Promi
     // What visitors were reading is kept as a version of its own, so bringing the
     // draft back never loses it (a publish keeps one, but not before that existed).
     ...(live ? [await keepFirstStatement({ kind, item, ...live })] : []),
+    ...dropWaiting(kind, item, last?.body, by),
     ...(last ? [fileVersions(kind, item, at, 'trash'), ...keepStatements({ kind, item, reason: 'deleted', title: last.title, body: last.body, by, at })] : []),
     d.prepare(`DELETE FROM ${from} WHERE ${where}`).bind(item),
-    cancelWaiting(kind, item),
     ...emptyOldTrash(),
   ]);
   if (kind === 'campaign') invalidatePageCache(item);

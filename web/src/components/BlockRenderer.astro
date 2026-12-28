@@ -223,7 +223,7 @@ const menu = block.kind === 'menu' ? menuIn([block]) : null;
   .composed-text { max-width: 70ch; margin-inline: auto; padding: 1rem 0; }
 
   /* A heading and "Image + text" are sections of their own here, but belong together on
-     the page: the space is around the group, and the same as in the theme's "How it Works". */
+     the page, as in the theme's "How it Works": the space is around the group. */
   .composed-heading { padding-top: 7.5rem; }
   .composed-heading .section-title { margin-bottom: 0; padding-inline: 0.9375rem; }
   .composed-heading h2 { color: #2d3648; font-size: 2.625rem; line-height: 1.4; }
@@ -234,10 +234,16 @@ const menu = block.kind === 'menu' ? menuIn([block]) : null;
   .cms-block-wrap:has(> .composed-heading, > .composed-row) + .cms-block-wrap > .composed-row { padding-top: 0; }
   .cms-block-wrap:has(+ .cms-block-wrap > .composed-row) > .composed-row { padding-bottom: 0; }
 
+  /* First on a page: clear of the header, which stays over the top of it. */
+  .cms-block-wrap:first-child > .composed-heading { padding-top: 10rem; }
+  .cms-block-wrap:first-child > .composed-row { padding-top: 7.5rem; }
+
   @media (width < 640px) {
     .composed-heading { padding-top: 4rem; }
     .composed-heading .section-title { padding-inline: 0.625rem; }
     .zig-zag.composed-row { padding-block: 1.5rem; }
+    .cms-block-wrap:first-child > .composed-heading { padding-top: 7.5rem; }
+    .cms-block-wrap:first-child > .composed-row { padding-top: 6.375rem; }
     .composed-row .zig-zag-image { margin-bottom: 1.25rem; }
   }
 </style>

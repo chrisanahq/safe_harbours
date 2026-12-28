@@ -147,6 +147,7 @@
 
     async function publish() {
       if (publishing || refused) return;
+      window.shLook(null); // it is the draft that goes live, so show that
       publishing = true;
       holdPublish(true); publishBtn.textContent = 'Publishing…';
       const done = (pending) => { publishing = false; publishBtn.textContent = 'Publish changes'; markPending(pending); };

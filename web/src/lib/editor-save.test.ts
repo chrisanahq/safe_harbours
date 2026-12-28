@@ -91,6 +91,15 @@ describe('saving in the admin editors', () => {
     expect(ended).toHaveBeenCalledTimes(1);
   });
 
+  it('goes back to the draft in the preview when that is published', () => {
+    const { publish } = start();
+    const ended = vi.fn();
+    document.addEventListener('sh-look-ended', ended);
+    (window as unknown as { shLook: (src: string) => void }).shLook('/admin/versions/7');
+    publish.click();
+    expect(ended).toHaveBeenCalledOnce();
+  });
+
   it('hands the page over as soon as its text is there, however it came to be redrawn', async () => {
     const ready = vi.fn();
     const { editor } = start(undefined, { onPreviewLoad: (doc: unknown) => { ready(doc); } });

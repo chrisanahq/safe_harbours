@@ -1,7 +1,9 @@
-// Redirects from the table, as the middleware answers them.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { env } from '../test/cloudflare-workers';
+// What the middleware does on a visit: redirects from the table, and publishing what is due.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { env, settled } from '../test/cloudflare-workers';
 import { testDb } from '../test/d1';
+import { getPageStrict, savePageDraft } from './lib/landing-pages';
+import { publishLater } from './lib/later';
 import { saveRedirect } from './lib/redirects';
 import { onRequest } from './middleware';
 
@@ -33,5 +35,22 @@ describe('a redirected address', () => {
     expect(await visit('/old?preview=1', true)).toBe('the page');
     expect(await visit('/old', true)).toBe('/new');
     expect(await visit('/old?preview=1')).toBe('/new?preview=1');
+  });
+});
+
+describe('a page that was to go live by now', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('does because someone visits, whatever page they ask for', async () => {
+    vi.useFakeTimers({ now: new Date('2027-03-01T15:00:00Z') });
+    await savePageDraft({ slug: 'spring', title: 'Spring', description: '', blocks: [], noindex: false, inNav: false });
+    await publishLater('campaign', 'spring', '2027-03-02', '09:00', '');
+    await visit('/our-story');
+    await settled();
+    expect(await getPageStrict('spring', 'published')).toBeNull();
+    vi.setSystemTime(new Date('2027-03-02T14:00:01Z'));
+    expect(await visit('/our-story')).toBe('the page');
+    await settled();
+    expect((await getPageStrict('spring', 'published'))?.title).toBe('Spring');
   });
 });

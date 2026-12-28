@@ -121,7 +121,7 @@ Main pages, the menu, campaign pages and articles all have it.
   changes stay in the draft ("They wait"), because the editors save while someone types.
   "Use what's here now" swaps the copy for the present draft and keeps the time.
 - **There is no timer.** A visit to a public page makes the Worker look for what is due, at
-  most once a minute per copy of the Worker and after the visitor has their answer
+  most once a minute per copy of the Worker and without keeping the visitor waiting
   (`lookForDue`). Opening an editor or a list looks too. So a page is live within a minute or
   two of its time while the site has visitors. With none it is late, and the next visit puts
   it right without having seen it.
@@ -129,10 +129,14 @@ Main pages, the menu, campaign pages and articles all have it.
   that fails unless the copy still waits exactly as it was read (`onlyIfWaiting`). Two visits
   at once, a cancel, a new time or a move in between: the whole batch is undone.
 - **Publishing by hand, taking offline and deleting cancel it** (in the same batch), and the
-  editor says so. Changing the address takes it along, with the links to that address in a
+  editor says so. If the waiting text differs from the draft or from what is published
+  instead, it is kept as an old version (`dropWaiting`), as it is after "Don't publish it"
+  and "Use what's here now". Changing the address takes it along, with the links to that address in a
   waiting menu and in waiting "related" lists. Throwing the draft away does not cancel it.
-- **One that can't go live stays,** is tried again at each look, and its editor and the list
-  say that it is late and why, for example a redirect at its address.
+- **One that can't go live stays,** and is tried again at each look. The list says that it is
+  late, and its editor also why, for example a redirect at its address.
+- **Featuring another article** clears the flag on what waits of the article that is featured
+  now, so it doesn't take the place back. One that waits to become featured still will.
 - **A picture in a waiting copy can't be deleted** from the library.
 
 ### Copy, take offline, change the address
@@ -184,7 +188,7 @@ form's cards, list items and boxes (`matchPage` in `composer.js`):
   (`data/site-pictures.ts`). A description written there is offered the next time the
   picture is used; each use keeps its own.
 - **Deleting** is for uploads only, and refused while a page, campaign page or article
-  uses the picture, live or in a draft. Old versions and the trash do not stop it: the
+  uses the picture, live, in a draft or waiting to go live. Old versions and the trash do not stop it: the
   window says how many would have a gap.
 - **Some sections show a picture until another is chosen** (`shows` in `lib/blocks.ts`,
   `STANDARD_PICTURES` in `lib/picture.ts`). "Missing" shows it; an empty picture is a

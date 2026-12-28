@@ -10,7 +10,7 @@ import { orgMoment, orgWords } from './dates';
 import { db, requireDb } from './db';
 import { changedElsewhere, hiddenBy, no, readItem, same, type Outcome, type Seen } from './history';
 import { publishCopy } from './publish';
-import { cancelWaiting, changeDue, isNoLongerWaiting, listWaiting, onlyIfWaiting, readWaiting, waitStatements, type ItemKind, type Waiting } from './versions';
+import { changeDue, dropWaiting, isNoLongerWaiting, listWaiting, onlyIfWaiting, readWaiting, waitStatements, type ItemKind, type Waiting } from './versions';
 
 /** How far ahead a time may be, in days. Its weekday and day are shown without the year. */
 export const MAX_DAYS_AHEAD = 360;
@@ -45,15 +45,18 @@ async function keepUntil(due: string, kind: ItemKind, item: string, by: string, 
 /** Publish what the editor sees now at a time they pick. */
 export async function publishLater(kind: ItemKind, item: string, day: string, time: string, by: string, seen: Seen = {}): Promise<Outcome> {
   const at = dueAt(day, time);
-  return 'error' in at ? no(at.error) : keepUntil(at.due, kind, item, by, seen);
+  if ('error' in at) return no(at.error);
+  // Only from an editor that was opened before the time was picked: the others show it.
+  if (await waitingOf(kind, item)) return no('A time was already picked for this. Reload the page to see it.');
+  return keepUntil(at.due, kind, item, by, seen);
 }
 
-const waitingOne = async (kind: ItemKind, item: string, id: number) => (await listWaiting()).find((w) => w.id === id && w.kind === kind && w.item === item);
+const waitingOf = async (kind: ItemKind, item: string) => (await listWaiting()).find((w) => w.kind === kind && w.item === item);
 
 /** Let what the editor sees now wait, in place of the copy that waits, for the same time. */
 export async function useNewer(kind: ItemKind, item: string, id: number, by: string, seen: Seen = {}): Promise<Outcome> {
-  const waiting = await waitingOne(kind, item, id);
-  return waiting ? keepUntil(waiting.due, kind, item, by, seen) : no(NOT_WAITING);
+  const waiting = await waitingOf(kind, item);
+  return waiting?.id === id ? keepUntil(waiting.due, kind, item, by, seen) : no(NOT_WAITING);
 }
 
 /** Give the copy that waits another time. It stays as it is. */
@@ -64,10 +67,11 @@ export async function changeTime(kind: ItemKind, item: string, id: number, day: 
 }
 
 /** Don't publish it after all. The draft stays as it is. */
-export async function cancelLater(kind: ItemKind, item: string, id: number): Promise<Outcome> {
-  if (!(await waitingOne(kind, item, id))) return no(NOT_WAITING);
-  const { meta } = await cancelWaiting(kind, item).run();
-  return meta.changes > 0 ? { ok: true, item } : no(NOT_WAITING); // it went live just now
+export async function cancelLater(kind: ItemKind, item: string, id: number, by: string): Promise<Outcome> {
+  const [waiting, { draft, live }] = await Promise.all([waitingOf(kind, item), readItem(kind, item)]);
+  if (waiting?.id !== id) return no(NOT_WAITING);
+  const deleted = (await requireDb().batch(dropWaiting(kind, item, (draft ?? live)?.body, by))).at(-1);
+  return deleted?.meta.changes ? { ok: true, item } : no(NOT_WAITING); // it went live just now
 }
 
 // ---------------------------------------------------------------------------
@@ -107,7 +111,7 @@ export async function publishDue(origin: string): Promise<string | undefined> {
 const LOOK_EVERY_MS = 60_000;
 let nextLook = 0;
 
-/** On a visit: see whether anything is due, after the visitor has their answer. Never fails or slows the visit. */
+/** On a visit: see whether anything is due, without keeping the visitor waiting for it. Never fails the visit. */
 export function lookForDue(origin: string): void {
   if (Date.now() < nextLook || !db()) return;
   nextLook = Date.now() + LOOK_EVERY_MS;
@@ -133,15 +137,14 @@ export interface ForEditor {
 
 /** What waits to go live of one page or article, for its editor. If its time has come it is published first. Throws on a failed read. */
 export async function waitingFor(kind: ItemKind, item: string, origin: string): Promise<ForEditor | null> {
-  const find = async () => (await listWaiting()).find((w) => w.kind === kind && w.item === item);
-  let waiting = await find();
+  let waiting = await waitingOf(kind, item);
   let late: string | null = null;
   if (waiting && isDue(waiting)) {
     late = await publishWaiting(waiting, origin).then(
       (r) => (r.ok ? null : r.error),
       (err: unknown) => { console.error('later: publish failed', kind, item, err); return 'The site keeps trying.'; },
     );
-    waiting = await find();
+    waiting = await waitingOf(kind, item);
   }
   return waiting ? { id: waiting.id, due: waiting.due, when: orgWords(new Date(waiting.due)), late } : null;
 }
