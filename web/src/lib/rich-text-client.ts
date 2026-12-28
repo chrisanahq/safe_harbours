@@ -6,7 +6,7 @@
 // Bridges via the hidden input so the two scripts stay decoupled.
 import {
   createEditor, $getRoot, $getSelection, $isNodeSelection, $isRangeSelection, $insertNodes, $createNodeSelection, $createParagraphNode, $getNearestNodeFromDOMNode,
-  $setSelection, CLICK_COMMAND, FORMAT_TEXT_COMMAND, COMMAND_PRIORITY_LOW, HISTORY_PUSH_TAG, PASTE_COMMAND, REDO_COMMAND, UNDO_COMMAND,
+  $setSelection, CLICK_COMMAND, FORMAT_TEXT_COMMAND, COMMAND_PRIORITY_LOW, HISTORY_PUSH_TAG, PASTE_COMMAND, REDO_COMMAND, SELECTION_INSERT_CLIPBOARD_NODES_COMMAND, UNDO_COMMAND,
 } from 'lexical';
 import { registerRichText, HeadingNode, QuoteNode, $createHeadingNode } from '@lexical/rich-text';
 import { ListNode, ListItemNode, registerList, INSERT_UNORDERED_LIST_COMMAND, INSERT_ORDERED_LIST_COMMAND } from '@lexical/list';
@@ -19,7 +19,7 @@ import { $findMatchingParent, $insertNodeToNearestRoot, mergeRegister } from '@l
 import { TableNode, TableRowNode, TableCellNode, registerTablePlugin, registerTableSelectionObserver } from '@lexical/table';
 import { completeUrl, sanitizeUrl } from './sanitize';
 import { convertWordLists, hasWordList } from './word-paste';
-import { $insertPicture, $isPictureNode, $liftPictures, PictureNode } from './rich-text-picture';
+import { $insertPicture, $isPictureNode, $liftPictures, $pastePictures, PictureNode } from './rich-text-picture';
 
 function attach(rt: Element) {
   const el = rt as HTMLElement;
@@ -103,6 +103,7 @@ function attach(rt: Element) {
   if (pictures) {
     mergeRegister(
       editor.registerNodeTransform(PictureNode, $liftPictures),
+      editor.registerCommand(SELECTION_INSERT_CLIPBOARD_NODES_COMMAND, $pastePictures, COMMAND_PRIORITY_LOW),
       editor.registerCommand(CLICK_COMMAND, (event) => {
         const figure = event.target instanceof Element ? event.target.closest('.rt-picture') : null;
         const node = figure && $getNearestNodeFromDOMNode(figure);

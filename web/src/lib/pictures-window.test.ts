@@ -164,10 +164,22 @@ describe('the library in the window', () => {
     expect(document.activeElement).toBe(button('Choose a picture…'));
   });
 
+  it('keeps the library’s words when one use of the picture has none', async () => {
+    const { input } = page({ kind: 'image', value: '{}' });
+    await press('Choose a picture…');
+    document.querySelectorAll<HTMLButtonElement>('.pictures__one')[1].click();
+    describeAs('');
+    await press('Use this picture');
+    expect(JSON.parse(input.value)).not.toHaveProperty('alt');
+    expect(sent.some((s) => s.method === 'POST')).toBe(false);
+  });
+
   it('deletes only on a second click, and says what would have a gap', async () => {
     uses = { on: [], old: 2 };
     await open(0);
     await press('Delete');
+    button('Click again to delete it for good').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })); // a double click is one click
+    await settle();
     expect(sent.some((s) => s.method === 'DELETE')).toBe(false);
     expect(q('.pictures__used').textContent).toContain('2 old versions or deleted pages show it');
     await press('Click again to delete it for good');

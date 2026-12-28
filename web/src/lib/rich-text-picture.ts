@@ -3,10 +3,10 @@
 // picture; the article page adds its other sizes (lib/article-contents.ts).
 import { PICTURE_ADDRESS } from './sanitize';
 import { $createListNode, $isListItemNode, $isListNode, type ListItemNode, type ListNode } from '@lexical/list';
-import { $dfs } from '@lexical/utils';
+import { $isAtStartOfNode } from '@lexical/utils';
 import {
   $applyNodeReplacement, $createParagraphNode, $findMatchingParent, $getPreviousSelection, $getRoot, $getSelection, $isElementNode, $isRangeSelection, $isRootOrShadowRoot, DecoratorNode,
-  type DOMConversionMap, type DOMExportOutput, type LexicalNode, type NodeKey, type PointType, type SerializedLexicalNode, type Spread,
+  type BaseSelection, type DOMConversionMap, type DOMExportOutput, type LexicalNode, type NodeKey, type SerializedLexicalNode, type Spread,
 } from 'lexical';
 
 export interface ArticlePicture { src: string; alt: string; w?: number; h?: number }
@@ -66,6 +66,9 @@ export class PictureNode extends DecoratorNode<null> {
 export const $createPictureNode = (picture: ArticlePicture): PictureNode => $applyNodeReplacement(new PictureNode(picture));
 export const $isPictureNode = (node: unknown): node is PictureNode => node instanceof PictureNode;
 
+/** The pictures in a node, itself included. */
+const $picturesIn = (n: LexicalNode): PictureNode[] => ($isPictureNode(n) ? [n] : $isElementNode(n) ? n.getChildren().flatMap($picturesIn) : []);
+
 /** A list inside a list sits in an item of its own, after the one it belongs to. */
 const $holdsList = (n: LexicalNode | null): n is ListItemNode => $isListItemNode(n) && $isListNode(n.getFirstChild());
 
@@ -110,13 +113,6 @@ function $put(node: PictureNode, at: LexicalNode | null, above = false): void {
   }
 }
 
-/** Whether the cursor is at the very start of the block it is in. */
-function $atStart(point: PointType): boolean {
-  const block = $blockAround(point.getNode());
-  for (let n: LexicalNode | null = point.getNode(); n && !n.is(block); n = n.getParent()) if (n.getPreviousSibling()) return false;
-  return point.offset === 0;
-}
-
 /** Puts a picture where the cursor is, and the cursor below it. */
 export function $insertPicture(picture: ArticlePicture): void {
   const node = $createPictureNode(picture);
@@ -126,10 +122,23 @@ export function $insertPicture(picture: ArticlePicture): void {
     const at = point.getNode();
     // Beside a picture or a line, the cursor is between two blocks.
     if ($isRootOrShadowRoot(at)) $put(node, at.getChildAtIndex(Math.max(point.offset - 1, 0)), point.offset === 0);
-    else $put(node, at, sel.isCollapsed() && $atStart(point));
+    else {
+      const block = $blockAround(at);
+      $put(node, at, sel.isCollapsed() && $isElementNode(block) && $isAtStartOfNode(point, block));
+    }
   } else $put(node, sel?.getNodes().at(-1) ?? $getRoot().getLastChild());
   if (!node.getNextSibling()) node.insertAfter($createParagraphNode()); // somewhere to go on typing
   node.getNextSibling()?.selectStart();
+}
+
+/** Pasted pictures go where the Picture button would put them. False when there is anything else among them. */
+export function $pastePictures({ nodes, selection }: { nodes: LexicalNode[]; selection: BaseSelection }): boolean {
+  const pictures = nodes.flatMap($picturesIn);
+  // A picture has no text, and a line break or a rule counts as some.
+  if (!$isRangeSelection(selection) || !pictures.length || nodes.some((n) => n.getTextContent() !== '')) return false;
+  if (!selection.isCollapsed()) selection.removeText(); // what is selected is replaced, as by any paste
+  for (const n of pictures) $insertPicture(n.getPicture());
+  return true;
 }
 
 /** A picture pasted inside a paragraph, a link or a step: moved below it. Stored inside one, it would gain blank lines. */
@@ -138,8 +147,14 @@ export function $liftPictures(node: PictureNode): void {
   const block = $blockAround(node);
   if (!block) return;
   // The last one first, each right below the block, so they keep their order.
-  for (const inside of $dfs(block).map((d) => d.node).filter($isPictureNode).reverse()) {
+  for (const inside of $picturesIn(block).reverse()) {
+    const around = inside.getParents();
     inside.remove();
+    // A link or a bullet that held only the picture goes with it.
+    for (const n of around) {
+      if (n.is(block) || !n.isEmpty()) break;
+      n.remove();
+    }
     $put($createPictureNode(inside.getPicture()), block);
   }
 }

@@ -245,6 +245,31 @@ describe('pictures in an article', () => {
     expect(blocks(box.value.value)).toBe(expected);
   });
 
+  const IMG = `<img src="${location.origin}${SRC}" alt="A boat" width="600" height="400">`;
+  it.each([
+    ['at the end of a step', '<ol><li>aa</li><li>bb</li></ol>', 'aa', 2, 2, IMG, 'ol:aa figure ol2:bb'],
+    ['after the third of four', '<ol><li>aa</li><li>bb</li><li>cc</li><li>dd</li></ol>', 'cc', 2, 2, IMG, 'ol:aa,bb,cc figure ol4:dd'],
+    ['at the end of a step with bullets under it', '<ol><li>aa<ul><li>xx</li></ul></li><li>bb</li></ol>', 'aa', 2, 2, IMG, 'ol:aaxx figure ol2:bb'],
+    ['in the middle of a paragraph', '<p>aaaa</p><p>zz</p>', 'aaaa', 2, 2, `<figure>${IMG}</figure>`, 'p:aaaa figure p:zz'],
+    ['in a paragraph of its own, in the middle of a step', '<ol><li>aaaa</li><li>bb</li></ol>', 'aaaa', 2, 2, `<p>${IMG}</p>`, 'ol:aaaa figure ol2:bb'],
+    ['two at once, copied from a browser', '<p>aa</p><p>zz</p>', 'aa', 2, 2, `<html>\n<body>\n<!--StartFragment-->${IMG}\n${IMG}<!--EndFragment-->\n</body>\n</html>`, 'p:aa figure figure p:zz'],
+    ['over selected words, which it replaces', '<p>aa bb</p><p>zz</p>', 'aa bb', 2, 5, IMG, 'p:aa figure p:zz'],
+    ['over a whole paragraph', '<p>aa</p><p>zz</p>', 'aa', 0, 2, IMG, 'figure p:zz'],
+    ['inside a link and a box', '<p>aa</p><p>zz</p>', 'aa', 2, 2, `<a href="/a"><div>${IMG}</div></a>`, 'p:aa figure p:zz'],
+  ])('pasted go where the button would put them: %s', async (_, html, text, from, to, clip, expected) => {
+    const box = await article(html);
+    await box.select(text);
+    const node = getSelection()?.anchorNode;
+    if (!node) throw new Error('nothing is selected');
+    getSelection()?.setBaseAndExtent(node, from, node, to);
+    document.dispatchEvent(new Event('selectionchange'));
+    await settle();
+    await box.paste(clip);
+    expect(blocks(box.value.value)).toBe(expected);
+    await box.press('undo');
+    expect(box.value.value).toBe(html);
+  });
+
   it('go at the end when the cursor was never in the text', async () => {
     choose();
     const box = await article('<p>One</p>');

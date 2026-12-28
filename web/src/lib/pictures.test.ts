@@ -8,6 +8,7 @@ import { saveArticleDraft } from './articles';
 import { publish, replaceBlocks } from './content';
 import { savePageDraft } from './landing-pages';
 import { STANDARD_PICTURES, uploadWidths } from './picture';
+import { saveRedirect } from './redirects';
 import { addNote, deletePicture, describePicture, listPictures, usesOf } from './pictures';
 
 const id = (n: number) => `0f8fad5b-d9cb-469f-a165-${String(n).padStart(12, '0')}`;
@@ -122,12 +123,14 @@ describe('the picture library', () => {
 
   it('refuses to delete one that is in use, even only in a draft, or that came with the site', async () => {
     await store(1);
-    const before = media.files.size;
     await replaceBlocks('our-story', 'main', [{ kind: 'imageText', body: JSON.stringify({ img: { jpg: at(1) } }) }]);
     expect(await deletePicture(at(1))).toEqual({ ok: false, error: 'This picture is still used on Our Story. Take it off there, and publish, first.' });
+    await store(2);
+    await saveRedirect('/flyer', at(2), 301);
+    expect(await deletePicture(at(2))).toMatchObject({ ok: false, error: expect.stringContaining('the redirect from /flyer') as string });
     expect(await deletePicture(STANDARD_PICTURES.cta.src)).toMatchObject({ ok: false });
     expect(await deletePicture('/media/private/last-jobs.json')).toMatchObject({ ok: false });
-    expect(media.files.size).toBe(before);
+    expect(media.files.size).toBe(2 * 2 * uploadWidths(600).length);
   });
 
   it('answers only someone who is signed in, and says so when it cannot read', async () => {

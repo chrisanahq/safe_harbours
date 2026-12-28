@@ -84,7 +84,8 @@
     if (!p.uploaded || on.length) return;
     const del = el('button', { type: 'button', className: 'btn btn--quiet', textContent: 'Delete' });
     let sure = false;
-    del.addEventListener('click', async () => {
+    del.addEventListener('click', async (e) => {
+      if (e.detail > 1) return; // the second half of a double click confirms nothing
       if (!sure) {
         sure = true;
         del.textContent = 'Click again to delete it for good';
@@ -126,8 +127,9 @@
     if (!img.h && big.naturalWidth) img.h = Math.round((img.w * big.naturalHeight) / big.naturalWidth);
     delete img.alt;
     if (alt) img.alt = alt;
-    if (describe && alt !== p.alt) {
-      p.alt = alt; // and for the next time it is used
+    // And for the next time it is used. None means decoration here, not that the library's words are wrong.
+    if (describe && alt && alt !== p.alt) {
+      p.alt = alt;
       void window.shRequest(API, { json: { src: p.src, alt } });
     }
     const f = finish;

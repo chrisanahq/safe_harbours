@@ -92,7 +92,7 @@ export async function describePicture(src: string, alt: string): Promise<boolean
 }
 
 export interface Uses {
-  /** The pages and articles it is on, live or in a draft. */
+  /** The pages and articles it is on, live or in a draft, and the redirects that lead to it. */
   on: string[];
   /** How many old versions and trashed items show it. */
   old: number;
@@ -113,16 +113,21 @@ export async function usesOf(src: string): Promise<Uses> {
   const using = (table: string, item: string, title: string, uses: string) =>
     d.prepare(`SELECT ${item} AS item, ${title} AS title, MAX(state = 'draft') AS inDraft, EXISTS (SELECT 1 FROM ${table} o WHERE o.${item} = t.${item} AND o.state = 'draft') AS hasDraft
                  FROM ${table} t WHERE ${uses} GROUP BY ${item}`);
-  const [pages, campaigns, articles, old] = await Promise.all([
+  const [pages, campaigns, articles, redirects, old] = await Promise.all([
     using('content_blocks', 'page', "''", `instr(body, ?1) > 0 OR ${showsStandard('t.kind', 't.body')}`).bind(words, standard).all<Row>(),
     using('pages', 'slug', 'MAX(title)', `instr(blocks, ?1) > 0 OR EXISTS (SELECT 1 FROM json_each(t.blocks) b WHERE ${showsStandard("json_extract(b.value, '$.kind')", "json_extract(b.value, '$.body')")})`).bind(words, standard).all<Row>(),
     using('articles', 'slug', 'MAX(title)', "instr(hero_image || ' ' || thumbnail || ' ' || body, ?1) > 0").bind(words).all<Row>(),
+    d.prepare('SELECT from_path FROM redirects WHERE instr(to_path, ?) > 0').bind(words).all<{ from_path: string }>(),
     d.prepare('SELECT COUNT(*) AS n FROM versions WHERE instr(body, ?) > 0').bind(words).first<{ n: number }>(),
   ]);
   // Taken off in the draft, but still what visitors see.
   const named = (r: Row, name: string) => (r.hasDraft && !r.inDraft ? `${name} (until you publish it)` : name);
   return {
-    on: [...pages.results.map((r) => named(r, findPage(r.item)?.name ?? r.item)), ...[...campaigns.results, ...articles.results].map((r) => named(r, r.title || r.item))],
+    on: [
+      ...pages.results.map((r) => named(r, findPage(r.item)?.name ?? r.item)),
+      ...[...campaigns.results, ...articles.results].map((r) => named(r, r.title || r.item)),
+      ...redirects.results.map((r) => `the redirect from ${r.from_path}`),
+    ],
     old: old?.n ?? 0,
   };
 }
