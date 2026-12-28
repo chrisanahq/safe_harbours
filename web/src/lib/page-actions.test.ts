@@ -6,10 +6,11 @@ import { testDb } from '../../test/d1';
 import type { MenuData } from '../data/nav';
 import { POST as saveArticle } from '../pages/api/admin/articles';
 import { GET, POST } from '../pages/api/admin/page-actions';
-import { POST as savePage } from '../pages/api/admin/pages';
+import { DELETE as deletePage, POST as savePage } from '../pages/api/admin/pages';
 import { POST as publishRoute } from '../pages/api/admin/pages/publish';
 import { POST as addRedirect } from '../pages/api/admin/redirects';
 import { getArticleStrict, listArticles, resourcesListing, saveArticleDraft, uniqueSlug, type Article } from './articles';
+import { withLook } from './blocks';
 import { getBlocksStrict, getSettings, kindAndBody, replaceBlocks, setSettings, thankYouPathFor } from './content';
 import { FOSTER_PARENT_ROLE } from './enquiry';
 import { rssFeed } from './feed';
@@ -102,9 +103,10 @@ describe('copying', () => {
       await replaceBlocks(page, 'main', blocks);
       const copy = await copyItem('page', page);
       if (!copy.ok) throw new Error(copy.error);
-      expect(await getPageStrict(copy.item, 'draft')).toMatchObject({ blocks, noindex: true, inNav: false, description: '' });
-      expect(await ask(savePage, { slug: copy.item, blocks, base: await currentStamp('campaign', copy.item) })).toMatchObject({ ok: true, notes: [] });
-      expect(read((await getPageStrict(copy.item, 'draft'))?.blocks), page).toEqual(read(blocks));
+      const copied = withLook(blocks, page);
+      expect(await getPageStrict(copy.item, 'draft')).toMatchObject({ blocks: copied, noindex: true, inNav: false, description: '' });
+      expect(await ask(savePage, { slug: copy.item, blocks: copied, base: await currentStamp('campaign', copy.item) })).toMatchObject({ ok: true, notes: [] });
+      expect(read((await getPageStrict(copy.item, 'draft'))?.blocks), page).toEqual(read(copied));
       expect(kindAndBody(await getBlocksStrict(page, 'main', 'draft'))).toEqual(blocks);
     }
   });
@@ -129,7 +131,7 @@ describe('taking a page offline', () => {
     await live();
     noDraft('pages');
     db.sqlite.exec('DELETE FROM versions'); // published before versions were kept
-    expect(await takeOffline('campaign', 'spring')).toEqual({ ok: true, item: 'spring' });
+    expect(await takeOffline('campaign', 'spring', BY)).toEqual({ ok: true, item: 'spring' });
     expect(await getPageStrict('spring', 'published')).toBeNull();
     expect(await getPageStrict('spring', 'draft')).toEqual(campaign());
     const [kept] = (await listVersions('campaign', 'spring')) ?? [];
@@ -141,7 +143,7 @@ describe('taking a page offline', () => {
   it('leaves unpublished changes as they are', async () => {
     await liveArticle();
     await draftArticle({ body: '<p>Half a sentence</p>' });
-    expect(await takeOffline('article', 'a')).toMatchObject({ ok: true });
+    expect(await takeOffline('article', 'a', BY)).toMatchObject({ ok: true });
     expect(await getArticleStrict('a', 'published')).toBeNull();
     expect((await getArticleStrict('a', 'draft'))?.body).toBe('<p>Half a sentence</p>');
     const [kept] = (await listVersions('article', 'a')) ?? [];
@@ -154,8 +156,8 @@ describe('taking a page offline', () => {
     await menu({ main: [{ label: 'Spring', href: '/spring' }, { label: 'A', href: '/resources/a' }, { label: 'Careers', href: '/careers' }] });
     expect(await getPublishedPageCached('spring')).not.toBeNull();
     expect(await inMenu()).toEqual(['/spring', '/resources/a', '/careers']);
-    await takeOffline('campaign', 'spring');
-    await takeOffline('article', 'a');
+    await takeOffline('campaign', 'spring', BY);
+    await takeOffline('article', 'a', BY);
     expect(await getPublishedPageCached('spring')).toBeNull();
     expect(await listIndexablePublishedPages()).toEqual([]);
     const listed = await listArticles();
@@ -167,13 +169,13 @@ describe('taking a page offline', () => {
   it('is refused for the thank-you page of a form, and for a page that is not live', async () => {
     await live();
     await thankYou('/spring/?from=form');
-    const refused = await takeOffline('campaign', 'spring');
+    const refused = await takeOffline('campaign', 'spring', BY);
     expect(refused).toMatchObject({ ok: false });
     expect(refused).toEqual(await beforeOffline('campaign', 'spring'));
     expect(await getPageStrict('spring', 'published')).not.toBeNull();
     await thankYou('/spring-2');
-    expect(await takeOffline('campaign', 'spring')).toMatchObject({ ok: true });
-    expect(await takeOffline('campaign', 'spring')).toMatchObject({ ok: false });
+    expect(await takeOffline('campaign', 'spring', BY)).toMatchObject({ ok: true });
+    expect(await takeOffline('campaign', 'spring', BY)).toMatchObject({ ok: false });
   });
 
   it('tells which live pages link to it, matching the whole address only', async () => {
@@ -197,14 +199,14 @@ describe('taking a page offline', () => {
     tick();
     expect(await beforeOffline('campaign', 'summer')).toMatchObject({ links: ['One'] });
     await thankYou('/spring');
-    expect(await takeOffline('campaign', 'summer')).toMatchObject({ ok: false });
+    expect(await takeOffline('campaign', 'summer', BY)).toMatchObject({ ok: false });
   });
 
   it('is told to someone else who has it open, whose next save does not go through', async () => {
     await live();
     noDraft('pages');
     const base = await currentStamp('campaign', 'spring');
-    await takeOffline('campaign', 'spring', { base });
+    await takeOffline('campaign', 'spring', BY, { base });
     expect(await ask(savePage, { slug: 'spring', blocks: text('Late'), base })).toMatchObject({ status: 409, error: CHANGED_ELSEWHERE });
     expect(await getPageStrict('spring', 'draft')).toEqual(campaign());
     expect(await getPageStrict('spring', 'published')).toBeNull();
@@ -212,7 +214,7 @@ describe('taking a page offline', () => {
     await publishDraft('campaign', 'spring', BY);
     const seen = await currentStamp('campaign', 'spring');
     await draft({ title: 'Theirs' });
-    expect(await takeOffline('campaign', 'spring', { base: seen })).toEqual({ ok: false, error: CHANGED_ELSEWHERE });
+    expect(await takeOffline('campaign', 'spring', BY, { base: seen })).toEqual({ ok: false, error: CHANGED_ELSEWHERE });
     expect(await getPageStrict('spring', 'published')).not.toBeNull();
   });
 
@@ -220,13 +222,13 @@ describe('taking a page offline', () => {
     await live();
     db.sqlite.exec("DELETE FROM versions; CREATE TRIGGER broken BEFORE DELETE ON pages BEGIN SELECT RAISE(ABORT, 'broken'); END");
     const before = everything();
-    await expect(takeOffline('campaign', 'spring')).rejects.toThrow('broken');
+    await expect(takeOffline('campaign', 'spring', BY)).rejects.toThrow('broken');
     expect(everything()).toEqual(before);
   });
 
   it('does not say of an offline page that it was never published', async () => {
     await live();
-    await takeOffline('campaign', 'spring');
+    await takeOffline('campaign', 'spring', BY);
     const answer = await discardDraft('campaign', 'spring', BY);
     expect(answer).toMatchObject({ ok: false });
     expect(JSON.stringify(answer)).not.toMatch(/never/);
@@ -274,7 +276,7 @@ describe('changing the address', () => {
     await changeAddress('campaign', 'spring', 'summer');
     expect(await redirects()).toEqual({});
     await publishDraft('campaign', 'summer', BY);
-    await takeOffline('campaign', 'summer');
+    await takeOffline('campaign', 'summer', BY);
     await changeAddress('campaign', 'summer', 'autumn');
     expect(await redirects()).toEqual({ '/summer': '/autumn' });
   });
@@ -282,11 +284,24 @@ describe('changing the address', () => {
   it('leaves the redirect an editor put on the old address while the page was offline', async () => {
     await live({ slug: 'winter' });
     await changeAddress('campaign', 'winter', 'spring');
-    await takeOffline('campaign', 'spring');
+    await takeOffline('campaign', 'spring', BY);
     await saveRedirect('/spring', '/contact-us', 301);
+    await menu({ main: [{ label: 'Spring', href: '/spring' }] });
+    await thankYou('/spring');
     expect(await changeAddress('campaign', 'spring', 'spring-2027')).toMatchObject({ ok: true });
-    // An older address went there too, by way of it, and still does.
+    // An older address, the menu and a form went there too, by way of it, and still do.
     expect(await redirects()).toEqual({ '/winter': '/spring', '/spring': '/contact-us' });
+    expect(await inMenu()).toEqual(['/spring']);
+    expect(await thankYouPathFor(FOSTER_PARENT_ROLE)).toBe('/spring');
+  });
+
+  it('leaves links to a job that was at its address under /careers before', async () => {
+    await saveRedirect('/careers/spring', '/careers/cook', 301);
+    await live();
+    await menu({ main: [{ label: 'Spring', href: '/spring' }, { label: 'Cook', href: '/careers/spring' }] });
+    await live({ slug: 'cook', blocks: [{ kind: 'jobApplication', body: JSON.stringify({ title: 'Cook' }) }] });
+    expect(await changeAddress('campaign', 'spring', 'summer')).toMatchObject({ ok: true });
+    expect(await inMenu()).toEqual(['/summer', '/careers/spring']);
   });
 
   it('goes there and back, with no loop and no chain', async () => {
@@ -417,6 +432,69 @@ describe('changing the address', () => {
   });
 });
 
+describe('two people on one page in the same moment', () => {
+  /** Someone else's change, made after everything was looked at and just before it is written. */
+  const meanwhile = (theirs: () => Promise<unknown>) => {
+    const write = db.d1.batch;
+    let after: unknown;
+    vi.spyOn(db.d1, 'batch').mockImplementationOnce(async (writes) => { await theirs(); after = everything(); return write(writes); });
+    return () => { expect(after).toBeDefined(); expect(everything()).toEqual(after); };
+  };
+  const theirDraft = () => draft({ title: 'Theirs' });
+
+  it.each<[string, () => Promise<unknown>, () => Promise<unknown>]>([
+    ['putting an old version back', async () => restoreVersion((await listVersions('campaign', 'spring'))?.at(-1)?.id ?? 0, BY), theirDraft],
+    ['throwing the draft away', () => discardDraft('campaign', 'spring', BY), theirDraft],
+    ['deleting', () => deleteItem('campaign', 'spring', BY), theirDraft],
+    ['taking offline', () => takeOffline('campaign', 'spring', BY), theirDraft],
+    ['changing the address', () => changeAddress('campaign', 'spring', 'summer'), theirDraft],
+    ['changing the address of a page that moves', () => changeAddress('campaign', 'spring', 'summer'), () => changeAddress('campaign', 'spring', 'autumn')],
+    ['changing the address of a page that is deleted', () => changeAddress('campaign', 'spring', 'summer'), () => deleteItem('campaign', 'spring', BY)],
+    ['deleting a page that moves', () => deleteItem('campaign', 'spring', BY), () => changeAddress('campaign', 'spring', 'autumn')],
+    ['changing the address to one that is taken', () => changeAddress('campaign', 'spring', 'summer'), () => live({ slug: 'summer', title: 'Another page' })],
+  ])('%s changes nothing, and says so', async (_what, mine, theirs) => {
+    await live();
+    await draft({ title: 'Changed' });
+    await menu({ main: [{ label: 'Spring', href: '/spring' }] });
+    const nothingElse = meanwhile(theirs);
+    expect(await mine()).toEqual({ ok: false, error: expect.stringMatching(/^Someone (else|changed)/) as string });
+    nothingElse();
+  });
+
+  it('does not mix a page with one that was just begun at its new address', async () => {
+    await live();
+    noDraft('pages'); // so nothing in the table itself stands in the way
+    const nothingElse = meanwhile(() => draft({ slug: 'summer', title: 'Another page' }));
+    expect(await changeAddress('campaign', 'spring', 'summer')).toEqual({ ok: false, error: CHANGED_ELSEWHERE });
+    nothingElse();
+  });
+
+  it('counts a main page’s sections and an article as well', async () => {
+    await replaceBlocks('our-story', 'main', [...text('One'), ...text('Two')]);
+    await publishDraft('page', 'our-story', BY);
+    tick();
+    const story = meanwhile(() => replaceBlocks('our-story', 'main', text('Theirs')));
+    expect(await discardDraft('page', 'our-story', BY)).toEqual({ ok: false, error: CHANGED_ELSEWHERE });
+    story();
+    await liveArticle();
+    const kept = meanwhile(() => draftArticle({ title: 'Theirs' }));
+    expect(await takeOffline('article', 'a', BY)).toEqual({ ok: false, error: CHANGED_ELSEWHERE });
+    kept();
+  });
+
+  it('is told to who deletes it, and asking again deletes it', async () => {
+    await live();
+    await liveArticle();
+    for (const [route, body, theirs] of [[deletePage, { slug: 'spring' }, theirDraft], [saveArticle, { action: 'delete', slug: 'a' }, () => draftArticle({ title: 'Theirs' })]] as const) {
+      const nothingElse = meanwhile(theirs);
+      expect(await ask(route, body)).toMatchObject({ status: 409, ok: false, error: expect.stringContaining('wasn’t deleted') as string });
+      nothingElse();
+      expect(await ask(route, body)).toEqual({ status: 200, ok: true });
+    }
+    expect([await getPageStrict('spring', 'published'), await getArticleStrict('a', 'published')]).toEqual([null, null]);
+  });
+});
+
 describe('a redirect and a page at one address', () => {
   it('is avoided when a page or article is made', async () => {
     await saveRedirect('/spring', '/our-story', 301);
@@ -437,13 +515,27 @@ describe('a redirect and a page at one address', () => {
     }
     expect(await ask(addRedirect, { from: '/spring', to: '/contact-us' })).toMatchObject({ error: expect.stringContaining('“Spring”') as string });
     expect(await redirects()).toEqual({});
-    await takeOffline('campaign', 'spring');
+    await takeOffline('campaign', 'spring', BY);
     expect(await ask(addRedirect, { from: '/spring', to: '/contact-us' })).toMatchObject({ ok: true });
+  });
+
+  it('counts under /careers for a job page only', async () => {
+    const job = [{ kind: 'jobApplication', body: JSON.stringify({ title: 'Worker' }) }];
+    await saveRedirect('/careers/spring', '/our-story', 301);
+    await live();
+    expect((await getPageStrict('spring', 'published'))?.title).toBe('Spring');
+    await deleteItem('campaign', 'spring', BY);
+    expect(await bringBack((await listTrash('campaign'))[0].id)).toMatchObject({ ok: true });
+    await draft({ blocks: job });
+    expect(await ask(publishRoute, { slug: 'spring' })).toMatchObject({ status: 400, error: expect.stringContaining('/careers/spring, sends visitors to /our-story') as string });
+    expect(await getPageStrict('spring', 'published')).toBeNull();
+    await deleteItem('campaign', 'spring', BY);
+    expect(await bringBack((await listTrash('campaign'))[0].id)).toMatchObject({ ok: false });
   });
 
   it('is refused when the page is published again', async () => {
     await live();
-    await takeOffline('campaign', 'spring');
+    await takeOffline('campaign', 'spring', BY);
     await saveRedirect('/spring', '/contact-us', 301);
     expect(await ask(publishRoute, { slug: 'spring' })).toMatchObject({ status: 400, error: expect.stringContaining('/contact-us') as string });
     expect(await getPageStrict('spring', 'published')).toBeNull();

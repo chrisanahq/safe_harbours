@@ -9,6 +9,7 @@ import { getBlocksStrict, kindAndBody, replaceBlocks } from './content';
 import { bringBack, changedElsewhere, CHANGED_ELSEWHERE, currentStamp, deleteItem, discardDraft, GONE_ELSEWHERE, restoreVersion } from './history';
 import { getPageStrict, savePageDraft, type Page } from './landing-pages';
 import { publishDraft } from './publish';
+import { saveRedirect } from './redirects';
 import { getVersion, listTrash, listVersions } from './versions';
 
 const BY = 'editor@example.org';
@@ -103,6 +104,25 @@ describe('putting a version back', () => {
     const [, first] = await kept('article', 'a');
     await restoreVersion(first.id, BY);
     expect(await getArticleStrict('a', 'draft')).toEqual(article({ indexOrder: 9, featured: false }));
+  });
+
+  it('names an article’s related ones by the address they have now, also when it comes out of the trash', async () => {
+    await saveArticleDraft(article({ related: ['b', 'c', 'd'] }));
+    await publishDraft('article', 'a', BY);
+    await saveArticleDraft(article({ related: [] }));
+    // Since then "b" moved twice, "c" became "d", and "d" is where it was.
+    await saveRedirect('/resources/b', '/resources/b-2?from=b', 301);
+    await saveRedirect('/resources/b-2', '/resources/b-3', 301);
+    await saveRedirect('/resources/c', '/resources/d', 301);
+    const [first] = await kept('article', 'a');
+    await restoreVersion(first.id, BY);
+    expect((await getArticleStrict('a', 'draft'))?.related).toEqual(['b-3', 'd']);
+    await deleteItem('article', 'a', BY);
+    await saveRedirect('/resources/d', '/resources', 301); // gone: there is no article to name instead
+    await saveRedirect('/resources/b-3', '/resources/b-4', 301);
+    const [trashed] = await listTrash('article');
+    await bringBack(trashed.id);
+    expect((await getArticleStrict('a', 'draft'))?.related).toEqual(['b-4', 'd']);
   });
 
   it('leaves "hide from search engines" as it is now', async () => {

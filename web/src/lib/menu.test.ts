@@ -8,13 +8,14 @@ import { getBlocksForEditing, hasUnpublishedChanges, replaceBlocks } from './con
 import { discardDraft, restoreVersion } from './history';
 import { savePageDraft } from './landing-pages';
 import { getMenus, menusFrom, moveInMenu } from './menu';
+import { changeAddress, takeOffline } from './page-actions';
 import { publishDraft } from './publish';
-import { saveRedirect } from './redirects';
+import { invalidateRedirectCache, lookupRedirect, saveRedirect } from './redirects';
 import { listVersions } from './versions';
 
 let db: ReturnType<typeof testDb>;
 beforeEach(() => { db = testDb(); Object.assign(env, { DB: db.d1 }); });
-afterEach(() => { Reflect.deleteProperty(env, 'DB'); vi.restoreAllMocks(); });
+afterEach(() => { for (const k of ['DB', 'FILEDROP_JOB_POSTINGS']) Reflect.deleteProperty(env, k); invalidateRedirectCache(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 const store = (data: Partial<MenuData>) => replaceBlocks('menu', 'main', [{ kind: 'menu', body: JSON.stringify(data) }]);
 const live = () => publishDraft('page', 'menu', 'someone');
@@ -67,6 +68,42 @@ describe('the menus', () => {
     expect(await getMenus(true)).toMatchObject({ main: [{ label: 'Story' }, { label: 'Flyer' }], footer: [] });
     await publishDraft('campaign', 'spring', 'someone');
     expect(words((await getMenus(true)).main)).toEqual(['Story', 'Spring(Under)', 'Flyer']);
+  });
+
+  it('go by the page an older address leads to: hidden while that one is offline', async () => {
+    const shown = async () => (await getMenus(true)).main.map((i) => i.href);
+    await page('spring');
+    await publishDraft('campaign', 'spring', 'someone');
+    await changeAddress('campaign', 'spring', 'summer');
+    await saveRedirect('/flyer', '/Spring?from=flyer', 302); // by way of another one
+    await saveRedirect('/story', '/our-story', 301);
+    await store({ main: ['/flyer', '/spring', '/summer', '/story'].map((href) => ({ label: href, href })) });
+    expect(await shown()).toEqual(['/flyer', '/spring', '/summer', '/story']);
+    await takeOffline('campaign', 'summer', 'someone');
+    expect(await shown()).toEqual(['/story']);
+    await publishDraft('campaign', 'summer', 'someone');
+    expect(await shown()).toEqual(['/flyer', '/spring', '/summer', '/story']);
+  });
+
+  it('hide a page’s address under /careers with the page, but never a job of FileDrop’s', async () => {
+    await page('cook');
+    await store({ main: [{ label: 'Cook', href: '/careers/cook' }] });
+    expect(words((await getMenus(true)).main)).toEqual([]);
+    await publishDraft('campaign', 'cook', 'someone');
+    expect(words((await getMenus(true)).main)).toEqual(['Cook']);
+    await takeOffline('campaign', 'cook', 'someone');
+    expect(words((await getMenus(true)).main)).toEqual([]);
+    env.FILEDROP_JOB_POSTINGS = 'on';
+    expect(words((await getMenus(true)).main)).toEqual(['Cook']);
+  });
+
+  it('show a link within 5 seconds of its redirect being made in another copy of the Worker', async () => {
+    vi.useFakeTimers({ now: new Date('2027-01-01T15:00:00Z') });
+    await lookupRedirect('/flyer'); // remembered: no redirect there
+    db.sqlite.exec("INSERT INTO redirects (from_path, to_path) VALUES ('/flyer', '/careers')");
+    await store({ main: [{ label: 'Flyer', href: '/flyer' }] });
+    vi.advanceTimersByTime(5000);
+    expect(words((await getMenus(true)).main)).toEqual(['Flyer']);
   });
 
   it('know a page of this site however its link was typed or pasted', async () => {

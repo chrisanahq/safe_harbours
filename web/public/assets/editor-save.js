@@ -30,6 +30,7 @@
     const errmsg = byId('errmsg');
     const retryBtn = byId('retry');
     const preview = byId('preview');
+    const draftSrc = preview.getAttribute('src');
     const publishBtn = byId('publish');
     const laterBtn = byId('publish-later'); // its own work is in page-actions.js
     const holdPublish = (held) => { publishBtn.disabled = held; if (laterBtn) laterBtn.disabled = held; };
@@ -92,7 +93,12 @@
     const reloadPreview = () => {
       awaited = true;
       let before = null;
-      try { before = preview.contentDocument; preview.contentWindow.location.reload(); } catch { preview.src = preview.getAttribute('src'); }
+      // Still showing an old version, or on its way back from one: go to the draft instead.
+      try {
+        before = preview.contentDocument;
+        const at = preview.contentWindow.location;
+        if (/^\/admin\/versions\//.test(at.pathname)) at.replace(draftSrc); else at.reload();
+      } catch { preview.src = draftSrc; }
       whenThere(before);
     };
 
@@ -164,7 +170,7 @@
       if (live) live.hidden = false;
       if (live && offline) offline.hidden = false;
       done(rev !== at); // typed on while it was publishing
-      document.dispatchEvent(new Event('sh-published'));
+      document.dispatchEvent(new CustomEvent('sh-published', { detail: r.data }));
       if (opts.onPublished) opts.onPublished();
     }
     publishBtn.addEventListener('click', publish);
@@ -228,7 +234,6 @@
 
     // --- the preview frame ----------------------------------------------------------
     // Show something else in it (an old version), or the draft again with null.
-    const draftSrc = preview.getAttribute('src');
     let looking = false;
     window.shLook = (src) => {
       if (!src && !looking) return;

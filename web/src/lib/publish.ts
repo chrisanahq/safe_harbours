@@ -2,10 +2,11 @@
 // someone clicks Publish, or the time they picked has come (lib/later.ts). Nothing
 // reaches visitors any other way. A copy of what goes live is kept (lib/versions.ts).
 import type { Article } from './articles';
+import { orgWords } from './dates';
 import { requireDb } from './db';
 import { hiddenBy, no, readItem, storeStatements, type Outcome, type Snapshot } from './history';
 import { invalidatePageCache } from './landing-pages';
-import { dropWaiting, isWaiting, keepFirstStatement, keepStatements, publishKeeping, waitingToBeFeatured, type ItemKind } from './versions';
+import { dropWaiting, isWaiting, keepFirstStatement, keepStatements, listWaiting, publishKeeping, waitingToBeFeatured, type ItemKind } from './versions';
 
 /**
  * Put a copy live, all or nothing. What was to go live later no longer does: an older
@@ -13,7 +14,7 @@ import { dropWaiting, isWaiting, keepFirstStatement, keepStatements, publishKeep
  * them all (onlyIfWaiting). The caller flushes the cache (lib/cache.ts flushItem).
  */
 export async function publishCopy(kind: ItemKind, item: string, copy: Snapshot, by: string, first: D1PreparedStatement[] = []): Promise<Outcome> {
-  const hidden = kind === 'page' ? null : await hiddenBy(kind, item);
+  const hidden = await hiddenBy(kind, item, copy.body);
   if (hidden) return no(`Not published. ${hidden}`);
   const { live } = await readItem(kind, item);
   // One article is featured at a time. The flag is cleared on the others' drafts as well,
@@ -44,9 +45,13 @@ export async function publishCopy(kind: ItemKind, item: string, copy: Snapshot, 
 
 /**
  * Publish the draft. A failed read throws, and with no draft nothing is published, so
- * neither can ever replace the live page with nothing.
+ * neither can ever replace the live page with nothing. `cancelled`: when something else was
+ * to go live, in words. The editor may have been opened before that time was picked.
  */
-export async function publishDraft(kind: ItemKind, item: string, by: string): Promise<Outcome> {
-  const { draft } = await readItem(kind, item);
-  return draft ? publishCopy(kind, item, draft, by) : no('There is no draft to publish.');
+export async function publishDraft(kind: ItemKind, item: string, by: string): Promise<Outcome & { cancelled?: string }> {
+  const [{ draft }, waiting] = await Promise.all([readItem(kind, item), listWaiting()]);
+  if (!draft) return no('There is no draft to publish.');
+  const outcome = await publishCopy(kind, item, draft, by);
+  const due = waiting.find((w) => w.kind === kind && w.item === item)?.due;
+  return outcome.ok && due ? { ...outcome, cancelled: orgWords(new Date(due)) } : outcome;
 }

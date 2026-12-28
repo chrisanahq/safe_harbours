@@ -178,6 +178,9 @@ export function findPage(key: string): EditablePage | undefined {
   return EDITABLE_PAGES.find((p) => p.key === key);
 }
 
+/** Whose theme settings a main page is drawn with (_mirror/): its own, but for the two the theme never had. */
+export const themeOf = (key: string): string => ({ 'our-impact': 'our-story', menu: 'home' })[key] ?? key;
+
 /** True if (page, slot) is a real editable area — guards the write endpoints. */
 export function isEditableArea(key: string, slot: string): boolean {
   const p = findPage(key);

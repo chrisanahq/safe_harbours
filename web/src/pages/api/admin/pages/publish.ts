@@ -20,8 +20,9 @@ export const POST: APIRoute = async ({ request }) => {
   const slug = (payload.slug ?? '').trim().toLowerCase();
   if (!slug) return json({ ok: false, error: 'slug required' }, 400);
 
+  let outcome: Awaited<ReturnType<typeof publishDraft>>;
   try {
-    const outcome = await publishDraft('campaign', slug, await editorOf(request));
+    outcome = await publishDraft('campaign', slug, await editorOf(request));
     if (!outcome.ok) return json(outcome, 400);
     await flushItem(new URL(request.url).origin, 'campaign', slug);
   } catch (err) {
@@ -29,5 +30,5 @@ export const POST: APIRoute = async ({ request }) => {
     return json({ ok: false, error: 'Could not publish. Please try again.' }, 500);
   }
 
-  return json({ ok: true });
+  return json({ ok: true, cancelled: outcome.cancelled });
 };

@@ -1,11 +1,12 @@
 // A picture between two paragraphs in the article text box (lib/rich-text-client.ts).
 // Its HTML is <figure><img src alt width height></figure>: only the address of the
 // picture; the article page adds its other sizes (lib/article-contents.ts).
+// Also what keeps a list's numbers right when anything is pasted into it ($keepCounting).
 import { PICTURE_ADDRESS } from './sanitize';
 import { $createListNode, $isListItemNode, $isListNode, type ListItemNode, type ListNode } from '@lexical/list';
 import { $isAtStartOfNode } from '@lexical/utils';
 import {
-  $applyNodeReplacement, $createParagraphNode, $findMatchingParent, $getPreviousSelection, $getRoot, $getSelection, $isElementNode, $isRangeSelection, $isRootOrShadowRoot, DecoratorNode,
+  $applyNodeReplacement, $createParagraphNode, $findMatchingParent, $getEditor, $getPreviousSelection, $getRoot, $getSelection, $isElementNode, $isRangeSelection, $isRootOrShadowRoot, DecoratorNode,
   type BaseSelection, type DOMConversionMap, type DOMExportOutput, type LexicalNode, type NodeKey, type SerializedLexicalNode, type Spread,
 } from 'lexical';
 
@@ -72,6 +73,9 @@ const $picturesIn = (n: LexicalNode): PictureNode[] => ($isPictureNode(n) ? [n] 
 /** A list inside a list sits in an item of its own, after the one it belongs to. */
 const $holdsList = (n: LexicalNode | null): n is ListItemNode => $isListItemNode(n) && $isListNode(n.getFirstChild());
 
+/** How many of a list's items have a number of their own. */
+const $steps = (items: LexicalNode[]): number => items.filter((n) => !$holdsList(n)).length;
+
 /** The whole paragraph, heading, quote or table a node is in; in a list, the step. */
 function $blockAround(at: LexicalNode): LexicalNode | null {
   const block = $findMatchingParent(at, (n) => $isRootOrShadowRoot(n.getParent()));
@@ -89,9 +93,43 @@ function $putInList(node: PictureNode, list: ListNode, item: LexicalNode, above:
   list.insertAfter(node);
   if (!rest.length) return;
   const type = list.getListType();
-  const second = $createListNode(type, type === 'number' ? list.getStart() + first.filter((n) => !$holdsList(n)).length : 1);
+  const second = $createListNode(type, type === 'number' ? list.getStart() + $steps(first) : 1);
   node.insertAfter(second);
   second.append(...rest);
+}
+
+/**
+ * Call this right before a paste. Blocks pasted into a list cut it in two, and Lexical starts
+ * the second part at the number of a step it has only just made, which is not counted yet:
+ * the numbers repeat. So once the blocks are in, the second part goes on from the first, and
+ * the steps under the last step of the first stay with it.
+ */
+export function $keepCounting(pasted: LexicalNode[]): void {
+  const sel = $getSelection();
+  if (!$isRangeSelection(sel)) return;
+  if (!sel.isCollapsed()) sel.removeText(); // what is selected is replaced, as by any paste
+  const step = $findMatchingParent(sel.anchor.getNode(), $isListItemNode);
+  const list = step?.getParent();
+  const around = list?.getParent();
+  if (!step || !$isListNode(list) || !around) return;
+  const below = list.getNextSibling();
+  // Inside an update, this one runs right after it, as part of the same undo step.
+  $getEditor().update(() => {
+    const rest = below ? below.getPreviousSibling() : around.getLastChild();
+    if (!$isListNode(rest) || rest.is(list) || pasted.some((n) => n.is(rest))) return; // the list was not cut
+    if (step.isAttached()) {
+      for (let under = rest.getFirstChild(); $holdsList(under); under = rest.getFirstChild()) list.append(under);
+      if (rest.isEmpty()) { rest.remove(); return; }
+    }
+    if (list.getListType() !== 'number') return;
+    // Lists that touch are about to become one, which starts where the first does.
+    const goesOn = (n: LexicalNode | null): n is ListNode => $isListNode(n) && n.getListType() === 'number';
+    let next = list.getStart() + $steps(list.getChildren());
+    for (let n = list.getNextSibling(); goesOn(n); n = n.getNextSibling()) next += $steps(n.getChildren());
+    let second = rest;
+    for (let n = rest.getPreviousSibling(); goesOn(n); n = n.getPreviousSibling()) second = n;
+    if (!second.is(list)) second.setStart(next);
+  });
 }
 
 /**

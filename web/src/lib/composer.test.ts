@@ -345,3 +345,119 @@ describe('pictures in the form', () => {
     expect(change.mock.calls.map(([i]) => i)).toEqual([box(editor.card(0)), box(editor.card(0))]);
   });
 });
+
+describe('the menu', () => {
+  interface Drag { onStart: (e: { item: Element }) => void; onEnd: (e: { item: Element }) => void }
+
+  /** A menu in one line: in "A -a B", “a” sits under “A”. */
+  function openMenu(line: string) {
+    const lists = new Map<Element | null, Drag>();
+    vi.stubGlobal('Sortable', function (at: Element, on: Drag) { lists.set(at, on); });
+    const main = line.split(' ').map((w) => ({ label: w.replace('-', ''), href: '/x', ...(w.startsWith('-') && { under: true }) }));
+    const editor = openEditor([{ kind: 'menu', body: JSON.stringify({ main, footer: [] }) }]);
+    vi.spyOn(document.getElementById('preview') as HTMLIFrameElement, 'contentWindow', 'get').mockReturnValue({ location: { reload: vi.fn() } } as unknown as Window);
+    const items = () => [...editor.card(0).querySelectorAll('[data-rep="main"] > [data-rep-item]')];
+    const part = (word: string, sel: string) => {
+      const found = items().find((el) => el.querySelector<HTMLInputElement>('[data-subfield="label"]')?.value === word)?.querySelector<HTMLElement>(sel);
+      if (!found) throw new Error(`no ${sel} in ${word}`);
+      return found;
+    };
+    const arrow = (word: string, dir: string) => part(word, `[data-rep-move="${dir}"]`) as HTMLButtonElement;
+    return {
+      part, arrow,
+      under: (word: string) => part(word, '[data-subfield="under"]') as HTMLInputElement,
+      /** Let go of an item so that it is the nth, counted from 0. What it was dragged past has moved up. */
+      drag: (word: string, n: number) => {
+        const item = part(word, '.rep-head').parentElement;
+        const list = item?.parentElement;
+        const on = lists.get(list ?? null);
+        if (!item || !list || !on) throw new Error('can’t be dragged');
+        on.onStart({ item });
+        item.remove();
+        list.insertBefore(item, items().at(n) ?? null);
+        on.onEnd({ item });
+      },
+      /** As it is saved. */
+      saved: async () => (parse((await editor.save())[0]).data.main as typeof main).map((e) => (e.under ? '-' : '') + e.label).join(' '),
+      switchUnder: (word: string, on: boolean) => { editor.change(part(word, '[data-subfield="under"]'), (el) => { el.checked = on; }); },
+    };
+  }
+  /** Each item with the one it sits under, but for those left out. */
+  const places = (line: string, leaveOut = '') => {
+    let above = '';
+    return line.split(' ').map((w) => { if (!w.startsWith('-')) above = w; return w.startsWith('-') ? `${w} of ${above}` : w; }).filter((w) => !leaveOut || !w.startsWith(`${leaveOut} of `)).sort();
+  };
+
+  it('moves an item with what sits under it, past the whole item beside it, and stays on the button', async () => {
+    const menu = openMenu('A -a B -b -c C');
+    menu.arrow('B', 'up').focus();
+    menu.arrow('B', 'up').click();
+    expect(await menu.saved()).toBe('B -b -c A -a C');
+    expect(menu.arrow('B', 'up').disabled).toBe(true);
+    expect(document.activeElement).toBe(menu.arrow('B', 'down')); // the other one: nothing is above it now
+    for (let n = 0; n < 2; n += 1) (document.activeElement as HTMLElement).click();
+    expect(await menu.saved()).toBe('A -a C B -b -c');
+    expect(menu.arrow('B', 'down').disabled).toBe(true); // though two items follow it
+    expect(document.activeElement).toBe(menu.arrow('B', 'up'));
+    menu.drag('B', 1); // let go between A and what sits under it
+    expect(await menu.saved()).toBe('A -a B -b -c C');
+  });
+
+  // Every item to every place: whatever is moved, the others stay under what they sat under.
+  it('never leaves an item behind, hands it to another, or puts it under nothing', async () => {
+    const line = 'A -a -b B C -c D';
+    const words = line.split(' ');
+    for (const w of words) {
+      const word = w.replace('-', '');
+      const moves: [string, (menu: ReturnType<typeof openMenu>) => void][] = [
+        ...words.map((_, n): (typeof moves)[number] => [`drag ${word} to ${n}`, (menu) => { menu.drag(word, n); }]),
+        ...['up', 'down'].map((dir): (typeof moves)[number] => [`${word} ${dir}`, (menu) => { menu.arrow(word, dir).click(); }]),
+      ];
+      for (const [what, move] of moves) {
+        const menu = openMenu(line);
+        move(menu);
+        const after = await menu.saved();
+        expect(after.startsWith('-'), `${what}: ${after}`).toBe(false);
+        // One that sits under another goes where it is put.
+        const own = w.startsWith('-') ? w : '';
+        expect(places(after, own).filter((p) => !own || p !== word), `${what}: ${after}`).toEqual(places(line, own));
+      }
+    }
+  });
+
+  it('makes the first one an item of its own, also when it was stored as sitting under nothing', async () => {
+    const menu = openMenu('A -a B');
+    menu.arrow('a', 'up').click();
+    expect(await menu.saved()).toBe('a A B');
+    expect(menu.under('a').disabled).toBe(true);
+    menu.arrow('a', 'down').click();
+    expect(await menu.saved()).toBe('A a B');
+    expect([menu.under('a').disabled, menu.under('A').disabled]).toEqual([false, true]);
+    const odd = openMenu('-a -b C'); // visitors see “b” under “a”
+    odd.drag('C', 0);
+    expect(await odd.saved()).toBe('C a -b');
+  });
+
+  it('goes by the switch as it stands', async () => {
+    const menu = openMenu('A -a');
+    expect(menu.arrow('A', 'down').disabled).toBe(true);
+    menu.switchUnder('a', false);
+    expect(menu.arrow('A', 'down').disabled).toBe(false);
+    menu.arrow('A', 'down').click();
+    expect(await menu.saved()).toBe('a A');
+    menu.switchUnder('A', true);
+    expect(menu.arrow('a', 'down').disabled).toBe(true);
+  });
+
+  it('asks before removing an item, and what sat under it becomes items of their own', async () => {
+    const menu = openMenu('A -a B -b -c C');
+    const ask = (word: string) => { menu.part(word, '[data-rep-remove]').click(); return menu.part(word, '.confirm').firstChild?.textContent?.trim(); };
+    expect(ask('C')).toBe('Delete this?');
+    expect(ask('B')).toBe('Delete only this one?');
+    menu.part('B', '.no').click();
+    expect(await menu.saved()).toBe('A -a B -b -c C');
+    ask('B');
+    menu.part('B', '.yes').click();
+    expect(await menu.saved()).toBe('A -a b c C');
+  });
+});

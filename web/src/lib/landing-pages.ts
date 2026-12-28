@@ -99,7 +99,8 @@ export async function getPageForEditing(slug: string): Promise<Page | null> {
 // The catch-all route runs for EVERY unmatched URL — including bot/404 traffic.
 // Without a cache that's a D1 read per 404. We memoise the published lookup (slug
 // → Page | null, INCLUDING misses) per isolate for a short TTL, mirroring the
-// edge-cache window. A publish/delete clears the entry in the isolate that served
+// edge-cache window. A miss is kept for a few seconds only, so a page that just went live,
+// or moved here, is soon found. A publish/delete clears the entry in the isolate that served
 // it; other isolates self-heal within the TTL (same staleness model as the edge
 // cache). Date.now() is fine here — this is Worker code, not a workflow script.
 interface CacheEntry {
@@ -107,10 +108,11 @@ interface CacheEntry {
   exp: number;
 }
 const PAGE_TTL_MS = 60_000;
+const MISS_TTL_MS = 5000;
 const LOOKUP_MAX = 2000;
 const lookupCache = new Map<string, CacheEntry>();
 
-/** Published page for the public catch-all, memoised per isolate (~60s, incl. misses). */
+/** Published page for the public catch-all, memoised per isolate (~60s; misses ~5s). */
 export async function getPublishedPageCached(slug: string): Promise<Page | null> {
   const now = Date.now();
   const hit = lookupCache.get(slug);
@@ -119,7 +121,7 @@ export async function getPublishedPageCached(slug: string): Promise<Page | null>
   // Every unknown address asked for lands here. Start over when the list gets
   // long, so a crawler walking made-up addresses cannot grow it without limit.
   if (lookupCache.size >= LOOKUP_MAX) lookupCache.clear();
-  lookupCache.set(slug, { page, exp: now + PAGE_TTL_MS });
+  lookupCache.set(slug, { page, exp: now + (page ? PAGE_TTL_MS : MISS_TTL_MS) });
   return page;
 }
 

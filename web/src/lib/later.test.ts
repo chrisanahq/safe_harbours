@@ -2,7 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { env, settled } from '../../test/cloudflare-workers';
 import { testDb } from '../../test/d1';
+import { POST as publishArticle } from '../pages/api/admin/articles/publish';
 import { POST } from '../pages/api/admin/later';
+import { POST as publishPage } from '../pages/api/admin/pages/publish';
+import { POST as publishMain } from '../pages/api/admin/publish';
 import { getArticleStrict, saveArticleDraft, type Article } from './articles';
 import { getBlocksStrict, kindAndBody, replaceBlocks } from './content';
 import { bringBack, CHANGED_ELSEWHERE, currentStamp, deleteItem, discardDraft, restoreVersion } from './history';
@@ -133,7 +136,7 @@ describe('a copy that waits for its time', () => {
     await publishDraft('campaign', 'spring', BY);
     expect(await listWaiting()).toEqual([]);
     await ready();
-    expect(await takeOffline('campaign', 'spring')).toMatchObject({ ok: true });
+    expect(await takeOffline('campaign', 'spring', BY)).toMatchObject({ ok: true });
     expect(await listWaiting()).toEqual([]);
     await ready();
     await deleteItem('campaign', 'spring', BY);
@@ -147,7 +150,7 @@ describe('a copy that waits for its time', () => {
     ['“Don’t publish it”', async (id: number) => cancelLater('campaign', 'spring', id, BY)],
     ['“Use what’s here now”', async (id: number) => useNewer('campaign', 'spring', id, BY)],
     ['publishing by hand', async () => publishDraft('campaign', 'spring', BY)],
-    ['taking it offline', async () => takeOffline('campaign', 'spring')],
+    ['taking it offline', async () => takeOffline('campaign', 'spring', BY)],
     ['moving it, then deleting it', async () => { await changeAddress('campaign', 'spring', 'summer'); await deleteItem('campaign', 'summer', BY); expect(await listVersions('campaign', 'summer')).toEqual([]); const [t] = await listTrash('campaign'); return bringBack(t.id); }],
   ])('keeps the text that waited as an old version after %s, when the draft is another text by then', async (_how, act) => {
     for (const [title, kept] of [['Ready', 0], ['Next', 1]] as const) {
@@ -159,7 +162,8 @@ describe('a copy that waits for its time', () => {
       await savePageDraft(campaign({ title }));
       expect(await act((await theOne()).id)).toMatchObject({ ok: true });
       const item = (await getPageStrict('summer', 'draft')) ? 'summer' : 'spring';
-      expect((await listVersions('campaign', item))?.filter((v) => v.reason === 'draft').map((v) => v.title)).toEqual(Array.from({ length: kept }, () => 'Ready'));
+      // With who did it, also when it was taken offline.
+      expect((await listVersions('campaign', item))?.filter((v) => v.reason === 'draft').map((v) => [v.title, v.by])).toEqual(Array.from({ length: kept }, () => ['Ready', BY]));
     }
   });
 
@@ -373,11 +377,30 @@ describe('looking for what is due', () => {
 });
 
 describe('the endpoint', () => {
-  const ask = async (body: object, signedIn = true) => {
+  const ask = async (body: object, signedIn = true, route = POST) => {
     const request = new Request(`${SITE}/api/admin/later`, { method: 'POST', headers: signedIn ? { cookie: 'sh_admin=pw' } : {}, body: JSON.stringify(body) });
-    const res = await POST({ request } as Parameters<typeof POST>[0]);
+    const res = await route({ request } as Parameters<typeof POST>[0]);
     return { status: res.status, ...(await res.json<{ ok: boolean; error?: string }>()) };
   };
+
+  it('of a publish by hand says that something was to go live later, and when; once, and for that page only', async () => {
+    const publish = async () => [await ask({ page: 'our-story', slot: 'main' }, true, publishMain), await ask({ slug: 'spring' }, true, publishPage), await ask({ slug: 'a' }, true, publishArticle)];
+    await replaceBlocks('our-story', 'main', text('One'));
+    await savePageDraft(campaign());
+    await saveArticleDraft(article());
+    await savePageDraft(campaign({ slug: 'a' }));
+    await plan('campaign', 'a'); // the page "a", not the article
+    expect(await publish()).toEqual(Array.from({ length: 3 }, () => ({ status: 200, ok: true })));
+    await replaceBlocks('our-story', 'main', text('Two'));
+    await savePageDraft(campaign({ title: 'Two' }));
+    await saveArticleDraft(article({ title: 'Two' }));
+    await plan('page', 'our-story');
+    await plan();
+    await plan('article', 'a');
+    expect(await publish()).toEqual(Array.from({ length: 3 }, () => ({ status: 200, ok: true, cancelled: 'Tuesday, January 5 at 9:00 a.m.' })));
+    expect((await listWaiting()).map((w) => `${w.kind} ${w.item}`)).toEqual(['campaign a']);
+    expect((await publish())[1]).toEqual({ status: 200, ok: true });
+  });
 
   it('needs a sign-in and a page there is', async () => {
     const set = { action: 'set', kind: 'page', item: 'our-story', day: '2027-01-05', time: '09:00' };

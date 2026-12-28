@@ -49,7 +49,7 @@ const inWords = (time: string) => new Date(`2027-01-05T${time}:00-05:00`).toLoca
     : `This ${noun} is up to date with the live site.`}
 </p>
 {waiting && (
-  <div class="waiting" id="waiting" data-id={waiting.id} data-due={waiting.due} data-when={waiting.when}>
+  <div class="waiting" id="waiting" data-id={waiting.id} data-due={waiting.due} data-when={waiting.when} data-late={waiting.late === null ? undefined : ''}>
     {waiting.late === null ? (
       <Fragment>
         <p><strong>Goes live {waiting.when}, Ontario time.</strong></p>

@@ -19,7 +19,7 @@ import { $findMatchingParent, $insertNodeToNearestRoot, mergeRegister } from '@l
 import { TableNode, TableRowNode, TableCellNode, registerTablePlugin, registerTableSelectionObserver } from '@lexical/table';
 import { completeUrl, sanitizeUrl } from './sanitize';
 import { convertWordLists, hasWordList } from './word-paste';
-import { $insertPicture, $isPictureNode, $liftPictures, $pastePictures, PictureNode } from './rich-text-picture';
+import { $insertPicture, $isPictureNode, $keepCounting, $liftPictures, $pastePictures, PictureNode } from './rich-text-picture';
 
 function attach(rt: Element) {
   const el = rt as HTMLElement;
@@ -74,11 +74,14 @@ function attach(rt: Element) {
         const dom = new DOMParser().parseFromString(html, 'text/html');
         convertWordLists(dom);
         event.preventDefault();
-        $insertNodes($generateNodesFromDOM(editor, dom));
+        const nodes = $generateNodesFromDOM(editor, dom);
+        $keepCounting(nodes);
+        $insertNodes(nodes);
         return true;
       },
       COMMAND_PRIORITY_LOW,
     ),
+    editor.registerCommand(SELECTION_INSERT_CLIPBOARD_NODES_COMMAND, ({ nodes }) => { $keepCounting(nodes); return false; }, COMMAND_PRIORITY_LOW),
   );
   if (tables) mergeRegister(registerTablePlugin(editor), registerTableSelectionObserver(editor, true));
 

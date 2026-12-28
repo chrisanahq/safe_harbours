@@ -102,10 +102,21 @@
   }
   laterBtn?.addEventListener('click', () => pickTime('set', 'Publish later', 'Publish at this time'));
 
+  // Someone else picked a time after this was opened, so no box here says so: say it now.
+  document.addEventListener('sh-published', (e) => {
+    const { cancelled } = e.detail || {};
+    if (!cancelled || waiting?.dataset.due) return;
+    byId('waiting-ended')?.remove();
+    const note = window.shEl('div', { id: 'waiting-ended', className: 'waiting' }, window.shEl('p', { textContent: `Something was to go live ${cancelled} It no longer does, because you published this. If it was a different text, it is under “Old versions”.` }));
+    note.setAttribute('role', 'status');
+    row.before(note);
+  });
+
   // The box that says what waits to go live, while there is something.
   if (!waiting) return;
+  const late = waiting.dataset.late !== undefined; // its time has passed
   waiting.querySelector('[data-time]').addEventListener('click', () => pickTime('time', 'Change the time', 'Change the time'));
-  waiting.querySelector('[data-look]').addEventListener('click', () => window.shLookAt(id, `what goes live ${waiting.dataset.when}`));
+  waiting.querySelector('[data-look]').addEventListener('click', () => window.shLookAt(id, `what ${late ? 'was to go' : 'goes'} live ${waiting.dataset.when}`));
   for (const btn of waiting.querySelectorAll('[data-do]')) {
     btn.addEventListener('click', () => during(btn, 'One moment…', async () => {
       const error = waiting.querySelector('.versions__error');
@@ -126,7 +137,7 @@
     waiting.replaceChildren(window.shEl('p', { textContent: words }));
   }
   document.addEventListener('sh-published', () => {
-    if (waiting.dataset.due) ended(`You published this yourself, so nothing more goes live ${waiting.dataset.when}`);
+    if (waiting.dataset.due) ended(late ? 'You published this yourself, so nothing waits to go live any more.' : `You published this yourself, so nothing more goes live ${waiting.dataset.when}`);
     else waiting.hidden = true;
     byId('livenote').hidden = false;
     laterBtn.hidden = false;

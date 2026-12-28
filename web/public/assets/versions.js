@@ -104,7 +104,7 @@
     discard.hidden = document.getElementById('livenote').dataset.pending !== 'true' || !isLive;
   });
   // What waits to go live is not part of the draft, and stays.
-  const andWaiting = () => { const w = document.querySelector('#waiting[data-due]'); return w ? ` What is to go live ${w.dataset.when} stays: “Don’t publish it” stops that too.` : ''; };
+  const andWaiting = () => { const w = document.querySelector('#waiting[data-due]'); return w ? ` What ${w.dataset.late !== undefined ? 'was' : 'is'} to go live ${w.dataset.when} stays: “Don’t publish it” stops that too.` : ''; };
   discard.addEventListener('click', () => ask(`Throw away everything in your draft, and go back to what is live? A copy of your draft is kept in this list.${andWaiting()}`, 'Throw it away', () => replaceDraft({ action: 'discard', kind, item })));
   dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
   confirmBox.querySelector('[data-no]').addEventListener('click', () => { confirmBox.hidden = true; });

@@ -92,8 +92,10 @@ the links at the bottom.
 
 - **Add an item:** click **+ Add menu item**, type its words, then start typing in
   **Page or link** and pick a page, or paste any address.
-- **Move it:** use ↑ and ↓, or drag ⠿. Items under it don't move along: move them too. The last item of the top menu shows as the yellow
-  button, so keep Contact Us last.
+- **Move it:** use ↑ and ↓, or drag ⠿. Items that sit under it move along. The last item
+  of the top menu shows as the yellow button, so keep Contact Us last.
+- **Remove it:** click **Remove**, then confirm. Items that sat under it stay, as items of
+  their own.
 - **Put it under another:** place it below that item and tick **Sits under the item
   above**. On a computer it opens below that item; on a phone it always shows.
 - **Publish:** visitors see the new menu within about a minute. **Old versions** brings

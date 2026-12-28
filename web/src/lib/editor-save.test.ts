@@ -16,11 +16,11 @@ const sent = (call: { body: string }) => JSON.parse(call.body) as Sent;
 const said = (call: { body: string }) => sent(call).text;
 
 /** The editor's page, with every request held until the test answers it. */
-function start(base?: string, more: object = {}) {
+function start(base?: string, more: object = {}, src = '') {
   document.body.innerHTML = `
     <a id="back" href="/admin">Back</a><span id="save"></span>
     <div id="errbar" hidden><span id="errmsg"></span><button id="retry"></button></div>
-    <button id="publish"></button><button id="publish-later" disabled></button><p id="livenote"></p><iframe id="preview"></iframe>`;
+    <button id="publish"></button><button id="publish-later" disabled></button><p id="livenote"></p><iframe id="preview" ${src && `src="${src}"`}></iframe>`;
   const calls: { url: string; body: string; keepalive?: boolean; answer: (a: Answer) => Promise<void> }[] = [];
   vi.stubGlobal('fetch', (url: string, init: { body: string; keepalive?: boolean }) => new Promise((resolve, reject) => {
     calls.push({
@@ -98,6 +98,22 @@ describe('saving in the admin editors', () => {
     (window as unknown as { shLook: (src: string) => void }).shLook('/admin/versions/7');
     publish.click();
     expect(ended).toHaveBeenCalledOnce();
+  });
+
+  it('draws the draft after an old version was looked at, also when the save is there before the preview is', async () => {
+    const { calls, type, publish, editor } = start(undefined, { onPublished: () => { editor.redraw(); } }, '/spring?preview=1'); // as for an article
+    const at = { pathname: '/admin/versions/7', reload: vi.fn(), replace: vi.fn() };
+    Object.defineProperty(document.getElementById('preview'), 'contentWindow', { value: { location: at } });
+    (window as unknown as { shLook: (src: string) => void }).shLook('/admin/versions/7');
+    type('x');
+    publish.click();
+    await calls[0].answer(ok());
+    await calls[1].answer(ok());
+    expect(at.reload).not.toHaveBeenCalled(); // that would bring the old version back
+    expect(at.replace.mock.calls).toEqual([['/admin/versions/7'], ['/spring?preview=1'], ['/spring?preview=1']]);
+    at.pathname = '/spring'; // it is there now
+    editor.redraw();
+    expect(at.reload).toHaveBeenCalledOnce();
   });
 
   it('hands the page over as soon as its text is there, however it came to be redrawn', async () => {
@@ -345,15 +361,16 @@ describe('saving in the admin editors', () => {
     const { calls, type, publish } = start();
     const later = document.getElementById('publish-later') as HTMLButtonElement;
     const published = vi.fn();
-    document.addEventListener('sh-published', published);
+    document.addEventListener('sh-published', (e) => { published((e as CustomEvent<object>).detail); });
     type('a');
     expect(later.disabled).toBe(false);
     publish.click();
     expect(later.disabled).toBe(true);
     await calls[0].answer(ok());
     expect(published).not.toHaveBeenCalled();
-    await calls[1].answer(ok());
-    expect(published).toHaveBeenCalledOnce();
+    await calls[1].answer(ok({ cancelled: 'Tuesday, January 5 at 9:00 a.m.' }));
+    // With what the server said: that something else was to go live (page-actions.js).
+    expect(published).toHaveBeenCalledExactlyOnceWith({ ok: true, cancelled: 'Tuesday, January 5 at 9:00 a.m.' });
     expect(later.disabled).toBe(true);
   });
 

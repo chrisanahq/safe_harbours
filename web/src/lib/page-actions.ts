@@ -1,8 +1,9 @@
 // What the buttons beside "Old versions" do: copy a page, take it offline, change
 // its address. One way for campaign pages and articles; a main page can only be
 // copied. Each change is one batch, so it happens whole or not at all.
-import { articleFrom, addressesOf, changedElsewhere, GONE_ELSEWHERE, no, readItem, type Movable, type Outcome, type Seen } from './history';
+import { articleFrom, addressesOf, changedElsewhere, GONE_ELSEWHERE, ifUnchanged, no, readItem, type Movable, type Outcome, type Seen } from './history';
 import { firstIndexOrder, saveArticleDraft, slugify, uniqueSlug } from './articles';
+import { withLook } from './blocks';
 import { getSettingsStrict, settingStatement } from './content';
 import { todayInOrg } from './dates';
 import { requireDb } from './db';
@@ -14,7 +15,7 @@ import { findPage } from './pages';
 import { onThisSite, OWN_NAME } from './redirect-target';
 import { invalidateRedirectCache, listRedirectsStrict, redirectStatement, removeRedirectStatement } from './redirects';
 import { isSlugSegment, isValidCampaignSlug, normalizeSlug } from './reserved-slugs';
-import { dropWaiting, isWaiting, keepFirstStatement, listVersions, moveVersions, moveWaiting, RESTAMP, TABLE, type ItemKind } from './versions';
+import { dropWaiting, isWaiting, keepFirstStatement, listVersions, moveVersions, moveWaiting, onlyIfUnchanged, RESTAMP, stampsOf, TABLE, type ItemKind } from './versions';
 
 /** A page's own addresses, and the older ones that still lead to it. */
 async function allAddressesOf(kind: Movable, item: string): Promise<string[]> {
@@ -47,7 +48,7 @@ export async function copyItem(kind: ItemKind, item: string, seen: Seen = {}): P
     return { ok: true, item: slug };
   }
   const slug = await uniquePageSlug(slugify(title));
-  const blocks = kind === 'page' ? (from.body as PageBlock[]) : (from.body as Page).blocks;
+  const blocks = kind === 'page' ? withLook(from.body as PageBlock[], item) : (from.body as Page).blocks;
   await savePageDraft({ slug, title, description: '', blocks, noindex: true, inNav: false });
   return { ok: true, item: slug };
 }
@@ -89,7 +90,8 @@ export async function beforeOffline(kind: Movable, item: string): Promise<Offlin
 }
 
 /** Take a page off the site. It stays in the editor as a draft, and can be published again. What was to go live later no longer does. */
-export async function takeOffline(kind: Movable, item: string, seen: Seen = {}): Promise<Outcome> {
+export async function takeOffline(kind: Movable, item: string, by: string, seen: Seen = {}): Promise<Outcome> {
+  const was = await stampsOf(kind, item);
   const changed = await changedElsewhere(kind, item, seen);
   if (changed) return no(changed);
   const { draft, live } = await readItem(kind, item);
@@ -98,14 +100,15 @@ export async function takeOffline(kind: Movable, item: string, seen: Seen = {}):
   if (needed) return no(needed);
   const d = requireDb();
   const { from, where } = TABLE[kind];
-  await d.batch([
+  const stopped = await ifUnchanged(kind, item, was, [
     await keepFirstStatement({ kind, item, ...live }),
     // What is live becomes the draft, unless there is one.
     d.prepare(`UPDATE ${from} SET state = 'draft' WHERE ${where} AND state = 'published' AND NOT EXISTS (SELECT 1 FROM ${from} WHERE ${where} AND state = 'draft')`).bind(item, item),
     d.prepare(`DELETE FROM ${from} WHERE ${where} AND state = 'published'`).bind(item),
     d.prepare(`UPDATE ${from} SET ${RESTAMP} WHERE ${where}`).bind(item),
-    ...dropWaiting(kind, item, (draft ?? live).body, ''),
+    ...dropWaiting(kind, item, (draft ?? live).body, by),
   ]);
+  if (stopped) return no(stopped);
   if (kind === 'campaign') invalidatePageCache(item);
   return { ok: true, item };
 }
@@ -131,6 +134,7 @@ export async function changeAddress(kind: Movable, item: string, typed: string, 
   if (!(kind === 'article' ? isSlugSegment(to) : isValidCampaignSlug(to))) {
     return no('That web address can’t be used. Use lowercase letters, numbers and dashes, and not a name the site itself uses.');
   }
+  const was = await stampsOf(kind, item);
   const changed = await changedElsewhere(kind, item, seen);
   if (changed) return no(changed);
   const [now, there] = await Promise.all([readItem(kind, item), readItem(kind, to)]);
@@ -151,11 +155,12 @@ export async function changeAddress(kind: Movable, item: string, typed: string, 
   const atNew = redirects.filter((r) => [...moves.values()].includes(r.from));
   const other = atNew.find((r) => moved(r.to) === null);
   if (other) return no(`${other.from} sends visitors to ${other.to}. Choose another address, or remove that redirect under Redirects first.`);
-  // A redirect that is on the old address already was put there by an editor, once the page
-  // was offline: it stays, and so does what leads to it.
+  // A redirect that is on an old address already was put there by an editor, while no page
+  // was seen there: it stays, and so does what leads to it.
   const chosen = new Set(redirects.map((r) => r.from));
+  const follows = (stored: string) => (chosen.has(onThisSite(stored)?.path ?? '') ? null : moved(stored));
   const following = redirects.flatMap((r) => {
-    const next = atNew.includes(r) || chosen.has(onThisSite(r.to)?.path ?? '') ? null : moved(r.to);
+    const next = atNew.includes(r) ? null : follows(r.to);
     return next === null ? [] : [redirectStatement(r.from, next, r.status)];
   });
 
@@ -164,23 +169,25 @@ export async function changeAddress(kind: Movable, item: string, typed: string, 
   const left = wasLive ? [...moves].filter(([old]) => (hasJob || !old.startsWith('/careers/')) && !chosen.has(old)) : [];
 
   const conversions = safeFormConversions((await getSettingsStrict())[CONVERSIONS]);
-  const forms = Object.values(conversions).filter((c) => c.thankYou && moved(c.thankYou) !== null);
-  for (const c of forms) c.thankYou = moved(c.thankYou ?? '') ?? c.thankYou;
+  const forms = Object.values(conversions).filter((c) => c.thankYou && follows(c.thankYou) !== null);
+  for (const c of forms) c.thankYou = follows(c.thankYou ?? '') ?? c.thankYou;
 
   const d = requireDb();
   const { from, where } = TABLE[kind];
-  await d.batch([
+  const stopped = await ifUnchanged(kind, item, was, [
+    onlyIfUnchanged(kind, to, null), // still nothing at the new address
     d.prepare(`UPDATE ${from} SET slug = ?, ${RESTAMP} WHERE ${where}`).bind(to, item),
     moveVersions(kind, item, to),
     moveWaiting(kind, item, to),
     ...atNew.map((r) => removeRedirectStatement(r.from)),
     ...following,
     ...left.map(([old, next]) => redirectStatement(old, next, 301)),
-    ...(await moveInMenu(moves)),
+    ...(await moveInMenu(new Map([...moves].filter(([old]) => !chosen.has(old))))),
     ...(forms.length ? [settingStatement(CONVERSIONS, JSON.stringify(conversions))] : []),
     // "Related articles" hold bare addresses, which no redirect carries.
     ...(kind === 'article' ? moveRelated(item, to) : []),
   ]);
+  if (stopped) return no(stopped);
   invalidateRedirectCache();
   for (const slug of [item, to]) invalidatePageCache(slug);
   return { ok: true, item: to };

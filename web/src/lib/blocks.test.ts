@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BLOCK_KINDS, BLOCK_SPECS, campaignLook, cleanBlocks, cleanDate, formEmptyValue, specsForEditor, storedValues, type BlockSpec, type FieldSpec, type KindAndBody } from './blocks';
+import { BLOCK_KINDS, BLOCK_SPECS, campaignLook, cleanBlocks, cleanDate, formEmptyValue, specsForEditor, storedValues, withLook, type BlockSpec, type FieldSpec, type KindAndBody } from './blocks';
+import { findPage } from './pages';
 import { readWeb as read, seededPages } from './seed-rows';
 
 const specs: Record<string, BlockSpec> = BLOCK_SPECS;
@@ -26,7 +27,22 @@ describe('the one list of section types', () => {
   it('gives a campaign page with a main page’s own sections that page’s theme settings', () => {
     const { home, 'contact-us': contact, 'our-story': story } = seededPages();
     expect([home, contact, story, []].map(campaignLook)).toEqual(['home', 'contact-us', 'landing', 'landing']);
-    for (const kind of BLOCK_KINDS) expect(read(`_mirror/${campaignLook([{ kind }])}.meta.json`)).toContain('bodyClass');
+    for (const kind of BLOCK_KINDS) expect(read(`_mirror/${campaignLook([{ kind, body: '{}' }])}.meta.json`)).toContain('bodyClass');
+  });
+
+  it('draws a copy of a main page as that page itself is drawn, also once its first section was changed, moved or removed', () => {
+    for (const [page, blocks] of Object.entries(seededPages())) {
+      const path = findPage(page)?.path;
+      const theme = /<ThemeLayout name="([^"]+)"/.exec(read(`src/pages${path === '/' ? '/index' : path}.astro`))?.[1];
+      const copy = withLook(blocks, page);
+      expect(campaignLook(copy), page).toBe(theme);
+      const changed = copy.map((b) => ({ ...b, body: JSON.stringify({ ...(JSON.parse(b.body) as object), heading: 'New words' }) }));
+      const saved = cleanBlocks([{ kind: 'heading', body: '{"text":"Added"}' }, ...changed], storedValues(copy));
+      expect(saved.ok && campaignLook(saved.blocks), page).toBe(theme);
+      if (copy.length > 1) expect(campaignLook(copy.slice(1)), page).toBe(theme);
+    }
+    // Only the name of a main page counts.
+    expect(campaignLook([{ kind: 'text', body: '{"look":"no-such-page"}' }, { kind: 'text', body: 'not json' }])).toBe('landing');
   });
 
   it('is the only list: the editor script carries no copy of its own', () => {
