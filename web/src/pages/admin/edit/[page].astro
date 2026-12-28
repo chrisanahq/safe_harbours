@@ -11,7 +11,7 @@
 export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
-import OldVersions from '../../../components/OldVersions.astro';
+import PageActions from '../../../components/PageActions.astro';
 import SiteAddresses from '../../../components/SiteAddresses.astro';
 import { currentStamp } from '../../../lib/history';
 import { isAuthed } from '../../../lib/admin';
@@ -88,7 +88,7 @@ const composerConfig = {
           ? 'You have unpublished changes. Click “Publish changes” to put them on the live site.'
           : `This ${noun} is up to date with the live site.`}
       </p>
-      <OldVersions kind="page" item={page.key} noun={noun} live={true} />
+      <PageActions kind="page" item={page.key} noun={noun} live={true} />
       <p class="muted hint">
         {isMenu
           ? 'Everything saves by itself. Once you publish, the menu changes on every page within about a minute. An item whose page is offline hides by itself.'

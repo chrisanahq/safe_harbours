@@ -241,18 +241,18 @@ export function slugify(s: string): string {
     .toLowerCase()
     .trim()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 80);
+    .slice(0, 80)
+    .replace(/^-+|-+$/g, '');
   return out || 'article';
 }
 
-/** A slug not yet used by any article (appends -2, -3, … on collision). */
+/** A slug not yet used by any article, or by a redirect, which would hide the article (appends -2, -3, … on collision). */
 export async function uniqueSlug(base: string): Promise<string> {
   const d = requireDb();
   let slug = base;
   let n = 2;
   for (;;) {
-    const hit = await d.prepare('SELECT 1 FROM articles WHERE slug = ? LIMIT 1').bind(slug).first();
+    const hit = await d.prepare("SELECT 1 FROM articles WHERE slug = ?1 UNION ALL SELECT 1 FROM redirects WHERE from_path = '/resources/' || ?1").bind(slug).first();
     if (!hit) return slug;
     slug = `${base}-${n}`;
     n += 1;

@@ -249,6 +249,40 @@ describe('saving in the admin editors', () => {
     expect(said(calls[1])).toBe('two');
   });
 
+  it('saves first before something is done with the whole page, and saves nothing after it', async () => {
+    const { calls, type } = start('opened');
+    const whole = (window as unknown as { shWholePage: (url: string, body: object, o?: { stays?: boolean }) => Promise<{ ok: boolean }> }).shWholePage;
+    type('last words');
+    const done = whole('/do', { action: 'move' });
+    expect(calls.map((c) => c.url)).toEqual(['/save']);
+    await calls[0].answer(ok({ base: 'later' }));
+    expect(calls[1].url).toBe('/do');
+    expect(JSON.parse(calls[1].body)).toEqual({ action: 'move', base: 'later', mine: [] });
+    type('typed meanwhile');
+    await vi.advanceTimersByTimeAsync(2000);
+    await calls[1].answer(ok());
+    expect((await done).ok).toBe(true);
+    window.dispatchEvent(new Event('pagehide'));
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(calls).toHaveLength(2);
+    // Copied, or refused: this page is still here, and what was typed is saved.
+    const copied = whole('/do', { action: 'copy' }, { stays: true });
+    await vi.advanceTimersByTimeAsync(0);
+    await calls[2].answer(ok());
+    expect((await copied).ok).toBe(true);
+    expect(said(calls[3])).toBe('typed meanwhile');
+  });
+
+  it('does nothing with the whole page when what is on screen can’t be saved first', async () => {
+    const { calls, type } = start();
+    const whole = (window as unknown as { shWholePage: (url: string, body: object) => Promise<{ ok: boolean }> }).shWholePage;
+    type('mine');
+    const done = whole('/do', {});
+    await calls[0].answer({ status: 500, json: () => Promise.resolve({ ok: false }) });
+    expect((await done).ok).toBe(false);
+    expect(calls).toHaveLength(1);
+  });
+
   it('finishes the save before following a link out of the editor', () => {
     const { calls, type } = start();
     type('last words');

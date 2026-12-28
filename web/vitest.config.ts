@@ -1,5 +1,5 @@
 /// <reference types="vitest/config" />
-// Unit tests for the modules in src/lib, and the import tool. Modules that read
+// Unit tests for the modules in src/lib, the middleware, and the import tool. Modules that read
 // the Worker's settings get a stand-in for `cloudflare:workers`
 // (test/cloudflare-workers.ts). Run with `npm test`. Astro's own Vite settings, so
 // that a test can draw a page (lib/page-wording.test.ts).

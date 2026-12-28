@@ -11,6 +11,7 @@ export const prerender = false;
 
 import ThemeLayout from '../layouts/ThemeLayout.astro';
 import BlockRenderer from '../components/BlockRenderer.astro';
+import { campaignLook } from '../lib/blocks';
 import { getPageForView, getPublishedPageCached } from '../lib/landing-pages';
 import { isReservedSlug } from '../lib/reserved-slugs';
 import { isProbe } from '../lib/not-found';
@@ -35,6 +36,6 @@ if (!page) return Astro.rewrite('/404');
 // The query goes along: an ad's tracking tags, and the preview flag.
 if (jobOf(page.blocks)) return Astro.redirect(`/careers/${slug}${Astro.url.search}`, 302);
 ---
-<ThemeLayout name="landing" title={page.title || 'Safe Harbours'} description={page.description} noindex={page.noindex}>
+<ThemeLayout name={campaignLook(page.blocks)} title={page.title || 'Safe Harbours'} description={page.description} noindex={page.noindex}>
   {page.blocks.map((b, i) => <BlockRenderer block={b} index={i} />)}
 </ThemeLayout>

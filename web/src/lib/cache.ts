@@ -42,3 +42,11 @@ export async function flushPublicPages(origin: string, paths: string[]): Promise
     }
   }
 }
+
+/**
+ * Flush a campaign page or article after it was published, moved or taken down:
+ * its address and the page that lists it. A campaign page may have just become, or
+ * stopped being, a job page, so its address under /careers goes too.
+ */
+export const flushItem = (origin: string, kind: 'campaign' | 'article', ...slugs: string[]): Promise<void> =>
+  flushPublicPages(origin, kind === 'article' ? ['/resources', ...slugs.map((s) => `/resources/${s}`)] : ['/careers', ...slugs.flatMap((s) => [`/${s}`, `/careers/${s}`])]);

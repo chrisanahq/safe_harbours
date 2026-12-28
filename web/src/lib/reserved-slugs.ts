@@ -64,6 +64,14 @@ export const ROOT_FILES: ReadonlySet<string> = new Set([
 /** The old addresses public/_redirects sends on, before the site's code runs (keep in sync with that file). */
 export const STATIC_REDIRECT_SOURCES: ReadonlySet<string> = new Set(['home', 'contact', 'complaints', 'blog', 'thank-you']);
 
+/** The pages whose addresses are in the code: every main page, and the ones the site draws itself. */
+export const FIXED_PAGES: ReadonlySet<string> = new Set([
+  'feed', // the articles' feed (pages/feed.ts)
+  '404', // the "page not found" page (pages/404.astro)
+  // Every editable fixed page path (e.g. "our-story", "program-description/complaints").
+  ...EDITABLE_PAGES.map((p) => norm(p.path)),
+]);
+
 // A campaign slug under any of these is reserved no matter how deep it goes.
 const RESERVED_PREFIXES = new Set([
   ...SYSTEM_PREFIXES,
@@ -78,11 +86,7 @@ const RESERVED_EXACT = new Set<string>([
   'index',
   ...ROOT_FILES,
   ...STATIC_REDIRECT_SOURCES,
-  // Static routes that aren't in the editable registry.
-  'feed', // the articles' feed (pages/feed.ts)
-  '404', // the "page not found" page (pages/404.astro)
-  // Every editable fixed page path (e.g. "our-story", "program-description/complaints").
-  ...EDITABLE_PAGES.map((p) => norm(p.path)),
+  ...FIXED_PAGES,
 ]);
 
 /** True if `slug` collides with an app route, asset prefix, redirect alias, or fixed page. */

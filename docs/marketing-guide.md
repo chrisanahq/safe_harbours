@@ -63,6 +63,9 @@ Foster Parent, Contact, etc.).
 5. When you're happy, click **Publish changes**. The live site updates within a
    few seconds.
 
+**Copy** (under the page's name) makes a campaign page with the same sections, for you
+to change. The original stays as it is.
+
 > **Preview a draft before publishing:** the right-hand panel *is* your draft
 > preview. Use the **Desktop / Tablet / Mobile** buttons to check how it looks on
 > phones. The public never sees the draft — only you do, while signed in.
@@ -115,8 +118,19 @@ moment you publish, no developer needed.
 (use your actual web address). Tracking bits like `?utm_source=…` on the end are
 fine — they won't break anything.
 
+**Copy a page:** click **Copy** under its name. The copy opens as a draft, so nothing is
+live until you publish it.
+
+**Take a page offline:** click **Take offline**. Visitors see "Page not found", and the
+menu leaves it out. It stays in your list as a draft; publish it again whenever you like.
+
+**Change the address:** click **Change the address** and type the new one. It changes at
+once. Old links, ads and bookmarks keep working: they lead to the new address.
+
 **Delete a page:** open it and click **Delete this page** at the bottom (you'll
 be asked to confirm). You can bring it back for 30 days.
+
+These work the same way for articles.
 
 > New campaign pages are **hidden from search** and **not added to the site menu**
 > by default, so a half-built page never leaks out before you're ready.
@@ -142,7 +156,8 @@ To remove one, click **Remove** next to it (click again to confirm).
 
 - Both addresses must be **on this site** (start with `/`). You can't redirect to
   another website from here — that's on purpose, for safety.
-- You can't redirect built-in areas like `/admin`.
+- You can't redirect built-in areas like `/admin`, or a page that is live: visitors would
+  never see it. Take it offline or change its address first.
 - You can't create a loop (A → B → A) — it'll warn you.
 
 ---
@@ -238,6 +253,8 @@ want to compare two approaches now, the practical way is:
   brought back.
 - **I want to start my changes over.** Click **Old versions**, then **Throw away my
   unpublished changes**.
+- **A page won't publish, because its address sends visitors elsewhere.** There is a
+  redirect on it. Remove that under **Redirects**, then publish.
 - **I deleted a campaign page or an article.** It is under **Recently deleted** at the
   bottom of the list for 30 days. **Bring back** makes it a draft again.
 - **It says someone else changed this.** Two people, or two tabs, had the same page

@@ -52,6 +52,12 @@ export async function storedAt(kind: ItemKind, item: string, state: 'draft' | 'p
   return r?.at ?? null;
 }
 
+/**
+ * In an UPDATE: a new stamp for the row, so an editor who has it open is told it
+ * changed (lib/history.ts). Its time stays: for a live row that is when it went live.
+ */
+export const RESTAMP = "updated_at = substr(updated_at, 1, 24) || ' ' || hex(randomblob(8))";
+
 const INFO = 'id, kind, item, reason, title, made_at AS at, made_by AS "by"';
 const INSERT = 'INSERT INTO versions (kind, item, reason, title, body, made_at, made_by)';
 const values = (c: Copy) => [c.kind, c.item, c.reason, c.title, JSON.stringify(c.body), c.at ?? new Date().toISOString(), c.by];
@@ -76,7 +82,7 @@ export function keepStatements(c: Copy): D1PreparedStatement[] {
  * It carries the time it went live, where that is known, and no name.
  */
 export async function keepFirstStatement(c: Omit<Copy, 'reason' | 'by' | 'at'>): Promise<D1PreparedStatement> {
-  const at = (await storedAt(c.kind, c.item, 'published')) ?? '';
+  const at = ((await storedAt(c.kind, c.item, 'published')) ?? '').split(' ')[0];
   return requireDb()
     .prepare(`${INSERT} SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE NOT EXISTS (SELECT 1 FROM versions WHERE kind = ?1 AND item = ?2 AND reason = ?3)`)
     .bind(...values({ ...c, reason: 'published', by: '', at }));
@@ -140,11 +146,13 @@ export async function listTrash(kind: ItemKind): Promise<VersionInfo[]> {
 // them, and they can be given back or emptied with it. No address holds a "#".
 const inTrash = (item: string, deletedAt: string) => `${item}#${deletedAt}`;
 
+/** The write that files an item's old versions under another name (its new address). What is in the trash stays there. */
+export const moveVersions = (kind: ItemKind, from: string, into: string): D1PreparedStatement =>
+  requireDb().prepare("UPDATE versions SET item = ? WHERE kind = ? AND item = ? AND reason != 'deleted'").bind(into, kind, from);
+
 /** The write that files an item's old versions with its trash row (deleted at `deletedAt`), or takes them out again. */
-export const fileVersions = (kind: ItemKind, item: string, deletedAt: string, to: 'trash' | 'item'): D1PreparedStatement => {
-  const [from, into] = to === 'trash' ? [item, inTrash(item, deletedAt)] : [inTrash(item, deletedAt), item];
-  return requireDb().prepare("UPDATE versions SET item = ? WHERE kind = ? AND item = ? AND reason != 'deleted'").bind(into, kind, from);
-};
+export const fileVersions = (kind: ItemKind, item: string, deletedAt: string, to: 'trash' | 'item'): D1PreparedStatement =>
+  to === 'trash' ? moveVersions(kind, item, inTrash(item, deletedAt)) : moveVersions(kind, inTrash(item, deletedAt), item);
 
 /** The writes that empty the trash of what was deleted more than 30 days ago, old versions included. */
 export const emptyOldTrash = (): D1PreparedStatement[] => {

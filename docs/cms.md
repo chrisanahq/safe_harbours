@@ -63,9 +63,10 @@ description.
 | Typing on the page itself, in the preview (all three editors) | `public/assets/edit-on-page.js` (tests: `lib/edit-on-page.test.ts`) |
 | Saving, publishing, leaving and the preview frame (all three editors) | `public/assets/editor-save.js` (tests: `lib/editor-save.test.ts`). Saves run one at a time; leaving waits for them |
 | Old versions, throwing a draft away, the trash, and "changed since you opened it" | `lib/versions.ts` (the table), `lib/history.ts` (what restoring and deleting mean; tests on a real SQLite: `lib/history.test.ts`), `components/OldVersions.astro`, `components/RecentlyDeleted.astro`, `public/assets/versions.js`, `pages/admin/versions/[id].astro` |
+| Copy, Take offline, Change the address (the buttons beside "Old versions") | `lib/page-actions.ts` (tests on a real SQLite: `lib/page-actions.test.ts`), `components/PageActions.astro`, `public/assets/page-actions.js`, `pages/api/admin/page-actions.ts` |
 | The formatted text box | `lib/rich-text-client.ts` (Lexical; undo, links, dividing lines), `lib/word-paste.ts` |
 | Admin shell / editors | `layouts/AdminLayout.astro`, `pages/admin/**` |
-| Write endpoints | `pages/api/admin/{blocks,publish,settings,upload,pages,pages/publish,redirects,articles,articles/publish}.ts` (plus `login.ts` and `logout.ts` for the local password sign-in) |
+| Write endpoints | `pages/api/admin/{blocks,publish,settings,upload,pages,pages/publish,redirects,articles,articles/publish,versions,page-actions}.ts` (plus `login.ts` and `logout.ts` for the local password sign-in) |
 | Tag / pixel / conversion injection | `layouts/ThemeLayout.astro` |
 | Consent gating | `components/ConsentBanner.astro` (Google Consent Mode v2 + a `sh-consent-granted` event) |
 | Edge cache + flush | `middleware.ts`, `lib/cache.ts`, `lib/cache-key.ts` |
@@ -84,7 +85,7 @@ if it predates the check.
 | `ga4_id` / `gtm_id` | `lib/tag-ids.ts` | injected raw into an inline `<script>` |
 | Marketing pixel IDs | `lib/pixel-ids.ts` | per-vendor ID format |
 | Form event names | `lib/form-conversions.ts` | GA4 event-name rules |
-| Redirect source and target | `lib/redirect-target.ts` (`readRedirectInput`) | **an allow-list:** plain ASCII path segments (letters, digits, `-_.~`) between single slashes, no `.`/`..` parts. The source may not be one of the site's own addresses or a fixed redirect in `public/_redirects` (one shared list, `lib/reserved-slugs.ts`); the target may not be a fixed redirect's source, and its `?query`/`#fragment` holds printable ASCII without spaces. Stored exactly as checked, so one address has one spelling. The `Location` header goes through `locationFor`, which refuses anything that would leave the site. **Never `lib/sanitize.sanitizeUrl`, which allows any host → open redirect** |
+| Redirect source and target | `lib/redirect-target.ts` (`readRedirectInput`) | **an allow-list:** plain ASCII path segments (letters, digits, `-_.~`) between single slashes, no `.`/`..` parts. The source may not be one of the site's own addresses or a fixed redirect in `public/_redirects` (one shared list, `lib/reserved-slugs.ts`), a main page, or an address where a page, article or open job is live: the redirect would hide it (`livePageAt`); the target may not be a fixed redirect's source, and its `?query`/`#fragment` holds printable ASCII without spaces. Stored exactly as checked, so one address has one spelling. The `Location` header goes through `locationFor`, which refuses anything that would leave the site. **Never `lib/sanitize.sanitizeUrl`, which allows any host → open redirect** |
 | Thank-you URL | `lib/redirect-target.ts` (`isSameOriginTarget`) | same-site path only |
 | Campaign slug | `lib/reserved-slugs.ts` | one part (no slash inside), stored as `normalizeSlug` returns it; can't shadow app routes / assets / redirects |
 | Block bodies | `lib/blocks.ts` → `cleanBlocks` (+ `lib/sanitize.ts`) | field by field, from the one list of section types: a value identical to what the page already stores is kept exactly, a changed value is cleaned by its kind (text, formatted text, link, picture, choice), and a save that cannot be read is refused |
@@ -104,7 +105,30 @@ if it predates the check.
   saw (`currentStamp`). If the page has been saved, published, thrown away or
   deleted elsewhere since, the save is refused (409). Each save also carries a mark
   of its own, stored after the time in a draft's `updated_at`, so an editor whose
-  answer got lost is not told that someone else was there.
+  answer got lost is not told that someone else was there. A write that changes a row
+  without saving it anew (a move, a link that follows one) gives it a new mark and
+  leaves its time (`RESTAMP`).
+
+### Copy, take offline, change the address
+
+Campaign pages and articles have all three; a main page can only be copied (owner,
+2026-12-28), and the menu not even that. What is on screen is saved first
+(`shWholePage` in `editor-save.js`), and each change is one batch.
+
+- **Copy** makes a draft of what the editor sees. A main page becomes a campaign page,
+  hidden from search. Sections a campaign page can't add come along and can be edited.
+  The theme styles some of them on their own page only, so the copy is drawn with that
+  page's settings (`look` in `lib/blocks.ts`).
+- **Take offline** removes the published row and leaves a draft, and keeps what was live
+  as an old version. Refused for a form's thank-you page.
+- **Change the address** renames the rows and the old versions, and takes along what
+  leads to the page: older redirects (so there is never a chain), the menu, thank-you
+  pages and other articles' "related" lists. The old address gets a permanent redirect
+  if the page was ever live. Links inside texts are left alone: the redirect carries them.
+- **A redirect always wins over a page.** So a page is not made, brought back, moved to
+  or published at an address that has one (`hiddenBy` in `lib/history.ts`).
+- **A visitor's query** (`?gclid=…`) goes along with a redirect that has none of its own.
+  An editor's own preview (`?preview=1`) is never redirected.
 
 Write endpoints follow one pattern: validate input → `try/catch` the D1/R2 write →
 `console.error` + a friendly error JSON. A write never throws uncaught.

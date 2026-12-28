@@ -324,12 +324,14 @@ export async function thankYouPathFor(formKey: string): Promise<string | undefin
   }
 }
 
+/** The write that stores one setting. */
+export const settingStatement = (k: string, v: string): D1PreparedStatement =>
+  requireDb().prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind(k, v);
+
 /** Upsert a batch of settings. Throws if they could not be saved. */
 export async function setSettings(entries: Record<string, string>): Promise<void> {
-  const d = requireDb();
-  const stmt = d.prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v');
-  const batch = Object.entries(entries).map(([k, v]) => stmt.bind(k, v));
-  if (batch.length) await d.batch(batch);
+  const batch = Object.entries(entries).map(([k, v]) => settingStatement(k, v));
+  if (batch.length) await requireDb().batch(batch);
 }
 
 /**
