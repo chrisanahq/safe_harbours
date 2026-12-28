@@ -5,7 +5,7 @@ import type { Article } from './articles';
 import { requireDb } from './db';
 import { hiddenBy, no, readItem, storeStatements, type Outcome, type Snapshot } from './history';
 import { invalidatePageCache } from './landing-pages';
-import { dropWaiting, isWaiting, keepFirstStatement, keepStatements, publishKeeping, type ItemKind } from './versions';
+import { dropWaiting, isWaiting, keepFirstStatement, keepStatements, publishKeeping, waitingToBeFeatured, type ItemKind } from './versions';
 
 /**
  * Put a copy live, all or nothing. What was to go live later no longer does: an older
@@ -18,8 +18,10 @@ export async function publishCopy(kind: ItemKind, item: string, copy: Snapshot, 
   const { live } = await readItem(kind, item);
   // One article is featured at a time. The flag is cleared on the others' drafts as well,
   // and on what waits of the one that is featured now: left there, it would take the place
-  // back the next time one is published. (One that waits to become featured still will.)
+  // back the next time one is published. One that waits to become featured still will, so
+  // it keeps the flag, in its draft too.
   const takesPlace = kind === 'article' && (copy.body as Article).featured;
+  const willTakeIt = takesPlace ? await waitingToBeFeatured() : '[]';
   await publishKeeping(
     [
       ...first,
@@ -33,7 +35,7 @@ export async function publishCopy(kind: ItemKind, item: string, copy: Snapshot, 
     ],
     [
       ...storeStatements('published', kind, item, copy.body),
-      ...(takesPlace ? [requireDb().prepare('UPDATE articles SET featured = 0 WHERE slug != ? AND featured = 1').bind(item)] : []),
+      ...(takesPlace ? [requireDb().prepare('UPDATE articles SET featured = 0 WHERE slug != ? AND featured = 1 AND slug NOT IN (SELECT value FROM json_each(?))').bind(item, willTakeIt)] : []),
     ],
   );
   if (kind === 'campaign') invalidatePageCache(item);

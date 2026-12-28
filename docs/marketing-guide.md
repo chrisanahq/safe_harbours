@@ -73,8 +73,8 @@ Menu, campaign pages and articles.
 - A box at the top says when it goes live. There you can look at it, change the time, or
   click **Don't publish it**. The lists of pages and articles show the time too.
 - If you publish it yourself first, take the page offline or delete it, nothing more goes
-  live at that time. The text that was waiting is under **Old versions**, if it was
-  different.
+  live at that time. If the text that was waiting is not the same as your draft, it is kept
+  under **Old versions**. For something you deleted, click **Bring back** first.
 
 **Copy** (under the page's name) makes a campaign page with the same sections, for you
 to change. The original stays as it is. The Menu, Careers and Resources have no Copy.
@@ -261,8 +261,8 @@ want to compare two approaches now, the practical way is:
   on the version you want, and publish. A copy is kept each time you publish (the
   last 50), with the date and who did it.
 - **How do I delete a picture for good?** Click it in the **Choose a picture** window,
-  then **Delete**. This works for pictures you uploaded that no page or article uses, and
-  none that is waiting to go live.
+  then **Delete**. This works for pictures you uploaded that aren't on any page or
+  article, including one that is waiting to go live.
   If you just took it off a page, publish that page first. A deleted picture can't be
   brought back.
 - **I want to start my changes over.** Click **Old versions**, then **Throw away my

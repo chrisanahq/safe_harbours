@@ -148,7 +148,7 @@ describe('a copy that waits for its time', () => {
     ['“Use what’s here now”', async (id: number) => useNewer('campaign', 'spring', id, BY)],
     ['publishing by hand', async () => publishDraft('campaign', 'spring', BY)],
     ['taking it offline', async () => takeOffline('campaign', 'spring')],
-    ['moving it, then deleting it', async () => { await changeAddress('campaign', 'spring', 'summer'); await deleteItem('campaign', 'summer', BY); const [t] = await listTrash('campaign'); return bringBack(t.id); }],
+    ['moving it, then deleting it', async () => { await changeAddress('campaign', 'spring', 'summer'); await deleteItem('campaign', 'summer', BY); expect(await listVersions('campaign', 'summer')).toEqual([]); const [t] = await listTrash('campaign'); return bringBack(t.id); }],
   ])('keeps the text that waited as an old version after %s, when the draft is another text by then', async (_how, act) => {
     for (const [title, kept] of [['Ready', 0], ['Next', 1]] as const) {
       db.sqlite.exec('DELETE FROM versions; DELETE FROM pages; DELETE FROM redirects');
@@ -161,6 +161,16 @@ describe('a copy that waits for its time', () => {
       const item = (await getPageStrict('summer', 'draft')) ? 'summer' : 'spring';
       expect((await listVersions('campaign', item))?.filter((v) => v.reason === 'draft').map((v) => v.title)).toEqual(Array.from({ length: kept }, () => 'Ready'));
     }
+  });
+
+  it('keeps it once when the draft it came from was thrown away before', async () => {
+    await savePageDraft(campaign({ title: 'Live' }));
+    await publishDraft('campaign', 'spring', BY);
+    await savePageDraft(campaign({ title: 'Ready' }));
+    await plan();
+    await discardDraft('campaign', 'spring', BY);
+    await cancelLater('campaign', 'spring', (await theOne()).id, BY);
+    expect((await listVersions('campaign', 'spring'))?.map((v) => v.title)).toEqual(['Ready', 'Live']);
   });
 
   it('keeps nothing twice when it goes live at its time', async () => {
@@ -183,6 +193,20 @@ describe('a copy that waits for its time', () => {
     await publishDue(SITE);
     expect(await getArticleStrict('a', 'published')).toEqual(article({ featured: false, body: '<p>Two</p>' }));
     expect((await getArticleStrict('b', 'published'))?.featured).toBe(true);
+  });
+
+  it('becomes featured at its time, in its draft as well, though another was featured since', async () => {
+    await saveArticleDraft(article({ featured: true }));
+    await plan('article', 'a');
+    await saveArticleDraft(article({ slug: 'b', featured: true }));
+    await saveArticleDraft(article({ slug: 'c', featured: true }));
+    await publishDraft('article', 'b', BY);
+    expect((await getArticleStrict('c', 'draft'))?.featured).toBe(false);
+    at(DUE);
+    await publishDue(SITE);
+    expect(await getArticleStrict('a', 'published')).toEqual(article({ featured: true }));
+    expect(await getArticleStrict('a', 'draft')).toEqual(article({ featured: true })); // so the next publish keeps it
+    expect((await getArticleStrict('b', 'published'))?.featured).toBe(false);
   });
 
   it('leaves the copies of other pages alone', async () => {

@@ -166,11 +166,12 @@ export async function listWaiting(): Promise<Waiting[]> {
  * The writes that take away the copy of a page or article that waits, if there is one; the
  * last of them is the delete. `instead`: the text that stays, or takes its place. When the
  * copy is another text than that, it is kept as an old version, like any draft that is
- * replaced: by then it can be the only place that text is.
+ * replaced: by then it can be the only place that text is. (Unless it was kept already.)
  */
 export const dropWaiting = (kind: ItemKind, item: string, instead: unknown, by: string): D1PreparedStatement[] => [
   requireDb()
-    .prepare(`${INSERT} SELECT ?1, ?2, 'draft', title, body, ?3, ?4 FROM versions WHERE kind = '${WAITING}' AND item = ?5 AND body != ?6`)
+    .prepare(`${INSERT} SELECT ?1, ?2, 'draft', title, body, ?3, ?4 FROM versions WHERE kind = '${WAITING}' AND item = ?5 AND body != ?6
+        AND body NOT IN (SELECT body FROM versions WHERE kind = ?1 AND item = ?2 AND reason = 'draft')`)
     .bind(kind, item, new Date().toISOString(), by, nameOf(kind, item), JSON.stringify(instead ?? null)),
   dropOldest(kind, item, 'draft'),
   requireDb().prepare(`DELETE FROM versions WHERE kind = '${WAITING}' AND item = ?`).bind(nameOf(kind, item)),
@@ -181,6 +182,22 @@ export const waitStatements = (c: Pick<Copy, 'kind' | 'item' | 'title' | 'body' 
   ...dropWaiting(c.kind, c.item, c.body, c.by),
   requireDb().prepare(`${INSERT} VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(WAITING, nameOf(c.kind, c.item), due, c.title, JSON.stringify(c.body), new Date().toISOString(), c.by),
 ];
+
+/** The articles (a JSON list) that wait to become featured, and aren't now. None when the table has not been made yet. */
+export async function waitingToBeFeatured(): Promise<string> {
+  try {
+    const r = await requireDb()
+      .prepare(
+        `SELECT json_group_array(substr(item, length('article/') + 1)) AS slugs FROM versions WHERE ${isWaiting('article')} AND json_extract(body, '$.featured')
+           AND item NOT IN (SELECT 'article/' || slug FROM articles WHERE state = 'published' AND featured = 1)`,
+      )
+      .first<{ slugs: string }>();
+    return r?.slugs ?? '[]';
+  } catch (err) {
+    if (isMissingTable(err)) return '[]';
+    throw err;
+  }
+}
 
 /** Give a waiting copy another time. False when it no longer waits. */
 export async function changeDue({ id, kind, item }: Omit<Waiting, 'due'>, due: string): Promise<boolean> {
