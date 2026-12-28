@@ -12,7 +12,7 @@ export interface MirrorMeta {
   script: string;
 }
 
-const mirrorMetas = import.meta.glob('../../_mirror/*.meta.json', { import: 'default', eager: true }) as Record<string, MirrorMeta>;
+const mirrorMetas = import.meta.glob<MirrorMeta>('../../_mirror/*.meta.json', { import: 'default', eager: true });
 
 /** The mirrored theme settings for `_mirror/<name>.meta.json`, or undefined. */
 export function mirrorMeta(name: string): MirrorMeta | undefined {

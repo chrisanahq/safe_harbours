@@ -99,9 +99,14 @@ describe('requestAiReview', () => {
   });
 
   it('posts a Sonnet 5.6-compatible request body (no temperature, high max_tokens, output_config.effort)', async () => {
-    const calls: { url: string; init: RequestInit }[] = [];
-    const fetchMock = vi.fn((url: string | URL | Request, init?: RequestInit) => {
-      calls.push({ url: String(url), init: init ?? {} });
+    const calls: { url: string; headers: Record<string, string>; body: string }[] = [];
+    const fetchMock: typeof fetch = (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      calls.push({
+        url,
+        headers: (init?.headers ?? {}) as Record<string, string>,
+        body: typeof init?.body === 'string' ? init.body : '',
+      });
       return Promise.resolve(new Response(JSON.stringify({
         stop_reason: 'end_turn',
         content: [{
@@ -117,13 +122,13 @@ describe('requestAiReview', () => {
           }),
         }],
       }), { status: 200 }));
-    });
+    };
 
     const outcome = await requestAiReview({
       apiKey: 'sk-ant-test',
       model: 'claude-sonnet-5-6',
       input: sampleInput,
-      fetchImpl: fetchMock as typeof fetch,
+      fetchImpl: fetchMock,
     });
     expect(outcome.ok).toBe(true);
     if (outcome.ok) {
@@ -132,9 +137,9 @@ describe('requestAiReview', () => {
     }
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toBe('https://api.anthropic.com/v1/messages');
-    expect((calls[0].init.headers as Record<string, string>)['x-api-key']).toBe('sk-ant-test');
+    expect(calls[0].headers['x-api-key']).toBe('sk-ant-test');
 
-    const sent = JSON.parse(String(calls[0].init.body)) as Record<string, unknown>;
+    const sent = JSON.parse(calls[0].body) as Record<string, unknown>;
     expect(sent.model).toBe('claude-sonnet-5-6');
     expect(sent).not.toHaveProperty('temperature');
     expect(sent).not.toHaveProperty('top_p');
@@ -147,9 +152,9 @@ describe('requestAiReview', () => {
       apiKey: 'sk-ant-test',
       model: 'claude-haiku-4-5',
       input: sampleInput,
-      fetchImpl: fetchMock as typeof fetch,
+      fetchImpl: fetchMock,
     });
-    const haikuSent = JSON.parse(String(calls[1].init.body)) as Record<string, unknown>;
+    const haikuSent = JSON.parse(calls[1].body) as Record<string, unknown>;
     expect(haikuSent).not.toHaveProperty('output_config');
   });
 
@@ -157,7 +162,7 @@ describe('requestAiReview', () => {
     const truncated = await requestAiReview({
       apiKey: 'k',
       input: sampleInput,
-      fetchImpl: (() => Promise.resolve(new Response(JSON.stringify({ stop_reason: 'max_tokens', content: [] }), { status: 200 }))) as typeof fetch,
+      fetchImpl: () => Promise.resolve(new Response(JSON.stringify({ stop_reason: 'max_tokens', content: [] }), { status: 200 })),
     });
     expect(truncated.ok).toBe(false);
     if (!truncated.ok) expect(truncated.error).toContain('cut off');
@@ -165,7 +170,7 @@ describe('requestAiReview', () => {
     const refused = await requestAiReview({
       apiKey: 'k',
       input: sampleInput,
-      fetchImpl: (() => Promise.resolve(new Response(JSON.stringify({ stop_reason: 'refusal', content: [] }), { status: 200 }))) as typeof fetch,
+      fetchImpl: () => Promise.resolve(new Response(JSON.stringify({ stop_reason: 'refusal', content: [] }), { status: 200 })),
     });
     expect(refused.ok).toBe(false);
     if (!refused.ok) expect(refused.error).toContain('declined');
@@ -176,16 +181,16 @@ describe('requestAiReview', () => {
     const unauthorized = await requestAiReview({
       apiKey: 'bad-key',
       input: sampleInput,
-      fetchImpl: (() => Promise.resolve(new Response('nope', { status: 401 }))) as typeof fetch,
+      fetchImpl: () => Promise.resolve(new Response('nope', { status: 401 })),
     });
     expect(unauthorized.ok).toBe(false);
     if (!unauthorized.ok) expect(unauthorized.error).toContain('API key');
 
     // Exhaust the 10-call per-minute isolate budget (1 already used above).
-    const okFetch = (() => Promise.resolve(new Response(JSON.stringify({
+    const okFetch: typeof fetch = () => Promise.resolve(new Response(JSON.stringify({
       stop_reason: 'end_turn',
       content: [{ type: 'text', text: JSON.stringify({ summary: 'ok', searchTips: [], aiCitationTips: [] }) }],
-    }), { status: 200 }))) as typeof fetch;
+    }), { status: 200 }));
     for (let i = 0; i < 9; i++) {
       await requestAiReview({ apiKey: 'k', input: sampleInput, fetchImpl: okFetch });
     }

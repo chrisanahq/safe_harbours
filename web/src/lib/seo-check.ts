@@ -1245,7 +1245,7 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
         ? 'Confirmation pages stay out of /sitemap.xml and /llms.txt intentionally.'
         : 'Pages marked “Hide from search engines” are left out of /sitemap.xml and /llms.txt until made public.',
     });
-  } else if (input.kind === 'article' && input.article && input.article.indexOrder === null && !input.article.featured) {
+  } else if (input.kind === 'article' && input.article?.indexOrder === null && !input.article.featured) {
     aiItems.push({
       id: 'ai-crawlers',
       category: 'ai',

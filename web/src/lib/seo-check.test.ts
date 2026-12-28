@@ -4,21 +4,26 @@ import { seededPages } from './seed-rows';
 import { evaluateSeo, extractFromBlocks } from './seo-check';
 
 const GOOD_ARTICLE_BODY = `
-<p>Becoming a foster parent in Ontario through Safe Harbours gives you 24/7 on-call support, dedicated case management, and trauma-informed training from our Hamilton team.</p>
+<p>When you become a foster parent in Ontario through Safe Harbours, you receive 24/7 on-call support and trauma-informed training. Our Hamilton case management team guides every family from initial enquiry through placement.</p>
 <h2>How do you become a foster parent in Ontario?</h2>
-<p>Families start with an initial call, complete the SAFE home study and PRIDE training over roughly 4 to 6 months, and welcome a child once approved under Ontario Regulation 155/18.</p>
+<p>Families start with a friendly phone call with our recruitment team. Next, applicants complete the SAFE home study and PRIDE pre-service training over 4 to 6 months. Every home meets Ontario Regulation 155/18 safety standards before welcoming a child.</p>
 <ul>
   <li>24/7 crisis and on-call support for every foster family</li>
-  <li>Dedicated Child and Youth Workers supporting placements</li>
-  <li>Monthly financial reimbursement for daily care costs</li>
+  <li>Dedicated Child and Youth Workers supporting daily placements</li>
+  <li>Monthly financial reimbursement covering daily care costs</li>
 </ul>
 <h2>What ongoing support does Safe Harbours provide?</h2>
-<p>Our team visits regularly, coordinates respite care, and works closely with Children's Aid Societies across Ontario. Learn more on our <a href="/become-a-foster-parent">Become a Foster Parent</a> page or review <a href="https://www.ontario.ca/page/foster-care">Ontario's foster care guide</a>.</p>
+<p>Our case workers visit regularly and coordinate planned respite care. We work closely with Children's Aid Societies across Hamilton, Halton, and the Golden Horseshoe. Learn more on our <a href="/become-a-foster-parent">Become a Foster Parent</a> page or review <a href="https://www.ontario.ca/page/foster-care">Ontario's foster care guide</a>.</p>
 <blockquote>"Having someone answer the phone at 2 a.m. changed everything for our family."</blockquote>
 <h2>Who can apply to foster?</h2>
-<p>Single adults, couples, homeowners, and renters over 21 years old can apply. Every applicant completes background checks, reference checks, and first aid certification so children feel safe and supported from day one.</p>
-<p>Many prospective families ask whether they can foster while working full time or raising biological children. Safe Harbours reviews each household's schedule, support network, and child care plan so every placement is sustainable for the whole family.</p>
-<p>Training continues after approval with workshops on attachment, emotional regulation, cultural connection, and working alongside birth families. Our Hamilton and Golden Horseshoe staff stay connected every week to celebrate progress and problem-solve early.</p>
+<p>Single adults, couples, homeowners, and renters over 21 years old can apply. Every household completes police record checks, medical forms, and standard first aid certification. You do not need previous parenting experience to provide a steady, caring home.</p>
+<p>Many prospective families ask whether they can foster while working full time. Safe Harbours reviews each household's daily routine, local support network, and child care plan. Together we match children whose needs fit your family's rhythm.</p>
+<h2>What happens during training and licensing?</h2>
+<p>Pre-service PRIDE training runs over 9 practical sessions led by experienced facilitators. You learn about attachment, trauma-informed responses, cultural identity, and working respectfully alongside birth families. Home study visits happen in your own living room at a comfortable pace.</p>
+<p>Once licensed, you choose the age group and placement type that suits your home. Some families start with weekend respite care before moving into full-time treatment foster care. Others welcome sibling groups so brothers and sisters stay together in their community.</p>
+<h2>How do placements begin?</h2>
+<p>Before any child moves in, our team shares everything known about their strengths, routines, school, and health care. Whenever possible, we arrange short transition visits first so the child can meet you and see their bedroom. During the first month, your resource worker checks in several times a week to answer questions early and celebrate progress.</p>
+<p>Ongoing workshops continue throughout the year in Hamilton and online. Foster parents also connect with peer mentors who understand the joys and challenges of treatment foster care firsthand. Reaching out for a conversation never commits you to apply — it simply gives you clear answers.</p>
 <img src="/assets/uploads/2026/02/best_foster1.jpg" alt="Foster family reading together in Ontario" />
 `;
 

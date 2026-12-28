@@ -99,7 +99,7 @@ function renderCheckList(shEl: ShEl, container: HTMLElement | null, items: SeoCh
     );
     const li = shEl('li', { className: 'seo-check' }, dot, body);
     li.dataset.status = item.status;
-    container.append(li);
+    container.appendChild(li);
   }
 }
 
@@ -225,11 +225,11 @@ function makeSuggestionCard(
       useBtn.textContent = 'Applied';
       setTimeout(() => { useBtn.textContent = useLabel; }, 1600);
     });
-    actions.append(useBtn);
+    actions.appendChild(useBtn);
   }
   const copyBtn = shEl('button', { type: 'button', className: 'btn btn--quiet seo-ai-card__btn', textContent: 'Copy' });
   copyBtn.addEventListener('click', () => { void copyText(text, copyBtn); });
-  actions.append(copyBtn);
+  actions.appendChild(copyBtn);
 
   const top = shEl(
     'div',
@@ -245,15 +245,13 @@ function renderAiReview(shEl: ShEl, container: HTMLElement, review: AiReviewResu
   container.hidden = false;
 
   if (review.summary) {
-    container.append(shEl('p', { className: 'seo-ai-summary', textContent: review.summary }));
+    container.appendChild(shEl('p', { className: 'seo-ai-summary', textContent: review.summary }));
   }
 
   const addTips = (title: string, tips: string[]) => {
     if (tips.length === 0) return;
-    container.append(
-      shEl('h4', { className: 'seo-subhead', textContent: title }),
-      shEl('ul', { className: 'seo-ai-tips' }, ...tips.map((tip) => shEl('li', { textContent: tip }))),
-    );
+    container.appendChild(shEl('h4', { className: 'seo-subhead', textContent: title }));
+    container.appendChild(shEl('ul', { className: 'seo-ai-tips' }, ...tips.map((tip) => shEl('li', { textContent: tip }))));
   };
   addTips('Search suggestions', review.searchTips);
   addTips('AI citation suggestions', review.aiCitationTips);
@@ -265,7 +263,7 @@ function renderAiReview(shEl: ShEl, container: HTMLElement, review: AiReviewResu
       else if (cfg.kind === 'campaign') setFieldValue(document.querySelector<HTMLInputElement>('[data-page-meta="title"]'), review.suggestedTitle);
       else setFieldValue(document.getElementById('f-title') as HTMLInputElement | null, review.suggestedTitle.replace(/\s*\|\s*Safe Harbours\s*$/i, '').trim());
     };
-    suggestionsWrap.append(makeSuggestionCard(shEl, 'Suggested search title', review.suggestedTitle, applyTitle));
+    suggestionsWrap.appendChild(makeSuggestionCard(shEl, 'Suggested search title', review.suggestedTitle, applyTitle));
   }
   if (review.suggestedDescription) {
     const applyDesc = () => {
@@ -273,16 +271,14 @@ function renderAiReview(shEl: ShEl, container: HTMLElement, review: AiReviewResu
       else if (cfg.kind === 'campaign') setFieldValue(document.querySelector<HTMLInputElement>('[data-page-meta="description"]'), review.suggestedDescription);
       else setFieldValue(document.getElementById('f-excerpt') as HTMLTextAreaElement | null, review.suggestedDescription);
     };
-    suggestionsWrap.append(makeSuggestionCard(shEl, 'Suggested search description', review.suggestedDescription, applyDesc));
+    suggestionsWrap.appendChild(makeSuggestionCard(shEl, 'Suggested search description', review.suggestedDescription, applyDesc));
   }
   if (review.suggestedLeadAnswer) {
-    suggestionsWrap.append(makeSuggestionCard(shEl, 'Clearer AI-quotable opening paragraph', review.suggestedLeadAnswer));
+    suggestionsWrap.appendChild(makeSuggestionCard(shEl, 'Clearer AI-quotable opening paragraph', review.suggestedLeadAnswer));
   }
   if (suggestionsWrap.childElementCount > 0) {
-    container.append(
-      shEl('h4', { className: 'seo-subhead', textContent: 'Ready-to-use drafts (nothing changes unless you click)' }),
-      suggestionsWrap,
-    );
+    container.appendChild(shEl('h4', { className: 'seo-subhead', textContent: 'Ready-to-use drafts (nothing changes unless you click)' }));
+    container.appendChild(suggestionsWrap);
   }
 
   if (review.suggestedQuestions.length > 0) {
@@ -290,18 +286,19 @@ function renderAiReview(shEl: ShEl, container: HTMLElement, review: AiReviewResu
     for (const q of review.suggestedQuestions) {
       const copyBtn = shEl('button', { type: 'button', className: 'btn btn--quiet seo-ai-card__btn', textContent: 'Copy' });
       copyBtn.addEventListener('click', () => { void copyText(q, copyBtn); });
-      qList.append(shEl('li', { className: 'seo-ai-question' }, shEl('span', { textContent: q }), copyBtn));
+      qList.appendChild(shEl('li', { className: 'seo-ai-question' }, shEl('span', { textContent: q }), copyBtn));
     }
-    container.append(shEl('h4', { className: 'seo-subhead', textContent: 'Question headings / FAQ ideas people ask AI' }), qList);
+    container.appendChild(shEl('h4', { className: 'seo-subhead', textContent: 'Question headings / FAQ ideas people ask AI' }));
+    container.appendChild(qList);
   }
 
-  container.append(shEl('p', { className: 'seo-ai-foot muted', textContent: `Reviewed by ${review.model}. Suggestions stay only for this editing session.` }));
+  container.appendChild(shEl('p', { className: 'seo-ai-foot muted', textContent: `Reviewed by ${review.model}. Suggestions stay only for this editing session.` }));
 }
 
 function applyLocalPatch(base: PageSeoMeta, patch: Record<string, string>): PageSeoMeta {
   const next: PageSeoMeta = { ...base };
   for (const key of ['title', 'description', 'focusPhrase'] as const) {
-    if (patch[key] === undefined) continue;
+    if (!Object.hasOwn(patch, key)) continue;
     if (patch[key]) next[key] = patch[key];
     else Reflect.deleteProperty(next, key);
   }
@@ -311,8 +308,9 @@ function applyLocalPatch(base: PageSeoMeta, patch: Record<string, string>): Page
 export function initSeoPanel(): void {
   const panel = document.getElementById('sh-seo-panel');
   const cfgNode = document.getElementById('sh-seo-config');
-  const shEl = window.shEl;
-  if (!panel || !cfgNode || !shEl) return;
+  const rawEl = window.shEl;
+  if (!panel || !cfgNode || !rawEl) return;
+  const shEl: ShEl = rawEl;
 
   let cfg: SeoPanelConfig;
   try {
@@ -423,7 +421,7 @@ export function initSeoPanel(): void {
   // untouched field) + `expected: confirmed` + `mine: unanswered` (this tab's
   // own prior unanswered writes, matching editor-save.js so lost responses and
   // mid-save pagehide keepalives never trigger false 409 conflicts).
-  let confirmed: PageSeoMeta = { ...(cfg.savedEntry ?? {}) };
+  let confirmed: PageSeoMeta = { ...cfg.savedEntry };
   let unanswered: PageSeoMeta[] = [];
   let rev = 0;
   let savedRev = 0;
@@ -453,7 +451,7 @@ export function initSeoPanel(): void {
         if (action === 'reload') window.location.reload();
         else void flushSeo();
       });
-      saveErr.append(btn);
+      saveErr.appendChild(btn);
     }
     saveErr.hidden = false;
   }

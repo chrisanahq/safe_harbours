@@ -34,8 +34,8 @@ let page: Page | null;
 let livePage: Page | null; // visitors can see it now
 let waiting: ForEditor | null; // what is to go live later
 let base: string; // what this editor is looking at: a save is refused if that has changed (lib/history.ts)
-let seoMeta: SeoMetaMap = {};
-let otherPhrases: OtherPhraseEntry[] = [];
+let seoMeta: SeoMetaMap;
+let otherPhrases: OtherPhraseEntry[];
 try {
   waiting = await waitingFor('campaign', slug, Astro.url.origin); // first: it goes live now if it is due
   base = await currentStamp('campaign', slug);

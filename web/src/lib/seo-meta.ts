@@ -111,7 +111,7 @@ export function parseSeoMetaStrict(raw: string | undefined): SeoMetaMap {
 /** Lenient parser for public pages (ThemeLayout, /llms.txt): never throws. */
 export function safeSeoMeta(raw: string | undefined): SeoMetaMap {
   try {
-    const parsed: unknown = raw && raw.trim() ? JSON.parse(raw) : {};
+    const parsed: unknown = raw?.trim() ? JSON.parse(raw) : {};
     if (!isRecord(parsed)) return {};
     const out: SeoMetaMap = {};
     for (const [key, val] of Object.entries(parsed)) {
