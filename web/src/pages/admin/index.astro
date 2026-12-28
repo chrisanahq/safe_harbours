@@ -8,6 +8,7 @@ import { EDITABLE_PAGES } from '../../lib/pages';
 import { notLoaded } from '../../lib/admin-load-error';
 import { usesJobFeed } from '../../lib/careers';
 import { waitingLabels } from '../../lib/later';
+import '../../styles/admin-lists.css';
 
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
 
@@ -23,62 +24,61 @@ try {
 const JOBS = usesJobFeed()
   ? 'Its jobs come from FileDrop: post and change them there.'
   : 'Its jobs are campaign pages with a “Job details and application form” section.';
+
+const GROUPS = ['Main pages', 'Legal and thank-you pages', 'On every page'].map((name) => ({
+  name,
+  pages: EDITABLE_PAGES.filter((p) => (p.group ?? 'Main pages') === name),
+}));
 ---
 <AdminLayout title="Pages" active="pages">
   <main class="wrap">
-    <h1>Edit your website</h1>
+    <header class="head">
+      <h1>Edit your website</h1>
+      <p>Pick a page to change its words and pictures.</p>
+    </header>
 
-    <ol class="how" role="list">
-      <li><strong>1.</strong> Pick a page below.</li>
-      <li><strong>2.</strong> Change the text — it saves as a private draft automatically.</li>
-      <li><strong>3.</strong> Click <strong>Publish changes</strong> when you’re ready to make it live.</li>
-    </ol>
+    <div class="cols">
+      <div class="list">
+        {GROUPS.map((g) => (
+          <section class="card group">
+            <div class="group__head"><h2>{g.name}</h2></div>
+            <ul role="list">
+              {g.pages.map((p) => (
+                <li class="row row--link row--tags">
+                  <div class="row__main">
+                    <a class="row__name" href={`/admin/edit/${p.key}`}>{p.name}</a>
+                    <span class="row__sub">{p.key === 'careers' ? `${p.blurb} ${JOBS}` : p.blurb}</span>
+                  </div>
+                  <div class="row__end">
+                    {waiting('page', p.key) && <span class="tag tag--draft">{waiting('page', p.key)}</span>}
+                    {p.group !== 'On every page' && <span class="row__sub">{p.path}</span>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
 
-    <h2 class="grouphead">Pages you can edit</h2>
-    <ul class="pages" role="list">
-      {EDITABLE_PAGES.map((p) => (
-        <li>
-          <a class="page" href={`/admin/edit/${p.key}`}>
-            <span class="page__name">{p.name}</span>
-            <span class="page__path muted">{p.path}</span>
-            {waiting('page', p.key) && <span class="page__waiting">{waiting('page', p.key)}</span>}
-            <span class="page__blurb muted">{p.key === 'careers' ? `${p.blurb} ${JOBS}` : p.blurb}</span>
-            <span class="page__go" aria-hidden="true">Edit →</span>
-          </a>
-        </li>
-      ))}
-    </ul>
-
-    <h2 class="grouphead">Campaign pages</h2>
-    <ul class="pages" role="list">
-      <li>
-        <a class="page" href="/admin/pages">
-          <span class="page__name">Campaign &amp; landing pages</span>
-          <span class="page__blurb muted">Build self-serve landing pages for campaigns and ads — live the moment you publish.</span>
-          <span class="page__go" aria-hidden="true">Manage →</span>
-        </a>
-      </li>
-    </ul>
+      <div class="rail">
+        <section class="card side help">
+          <h2>How it works</h2>
+          <ol>
+            <li>Pick a page.</li>
+            <li>Change the text. It saves as a private draft automatically.</li>
+            <li>Click <strong>Publish changes</strong> when you’re ready to make it live.</li>
+          </ol>
+        </section>
+        <section class="card side help">
+          <h2>Campaign pages</h2>
+          <p>Build your own landing pages for campaigns and ads. They are live the moment you publish.</p>
+          <a class="btn btn--ghost" href="/admin/pages">Open campaign pages</a>
+        </section>
+      </div>
+    </div>
   </main>
 
   <style>
-    .wrap { max-width: 720px; margin: 0 auto; padding: 2.5rem 1.5rem; }
-    h1 { font-size: 1.6rem; margin: 0 0 1rem; }
-
-    .how { list-style: none; margin: 0 0 2rem; padding: 1rem 1.25rem; display: grid; gap: 0.4rem;
-      background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: 0.95rem; }
-    .how strong { color: var(--brand-deep); margin-right: 0.25rem; }
-    .grouphead { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 1.75rem 0 0.6rem; }
-    .pages { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
-
-    .page { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.2rem 1rem;
-      padding: 1rem 1.25rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
-      text-decoration: none; color: inherit; box-shadow: var(--shadow); transition: border-color 0.15s ease, transform 0.15s ease; }
-    .page:hover { border-color: var(--brand); transform: translateY(-1px); }
-    .page__name { grid-column: 1; font-family: Montserrat, sans-serif; font-weight: 600; font-size: 1.05rem; }
-    .page__path { grid-column: 1; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.76rem; }
-    .page__blurb { grid-column: 1; font-size: 0.9rem; margin-top: 0.15rem; }
-    .page__waiting { grid-column: 1; justify-self: start; margin-top: 0.35rem; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.72rem; font-weight: 600; color: var(--warn); background: var(--saving-bg); }
-    .page__go { grid-column: 2; grid-row: 1 / span 3; color: var(--accent); font-weight: 600; }
+    .side .btn { text-decoration: none; }
   </style>
 </AdminLayout>

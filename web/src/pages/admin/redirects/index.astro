@@ -8,6 +8,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../../lib/admin';
 import { listRedirectsStrict, type Redirect } from '../../../lib/redirects';
 import { notLoaded } from '../../../lib/admin-load-error';
+import '../../../styles/admin-lists.css';
 
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
 
@@ -21,86 +22,77 @@ try {
 ---
 <AdminLayout title="Redirects" active="redirects">
   <main class="wrap">
-    <h1>Redirects</h1>
-    <p class="lede muted">
-      Send an old or retired web address to a new one. Both must be addresses on this site,
-      typed as a path starting with <code>/</code> (for example <code>/old-page</code>, without
-      the site name): letters, numbers, dashes, underscores and dots, between single slashes.
-      Use <strong>Permanent</strong> for a page that has moved for good, <strong>Temporary</strong>
-      while a page is briefly elsewhere.
-    </p>
+    <header class="head">
+      <h1>Redirects</h1>
+      <p>Send an old or retired web address to a new one. Both must be addresses on this site.</p>
+    </header>
 
-    <form class="create" id="add-form">
-      <h2 class="grouphead">Add a redirect</h2>
-      <p class="formerr" id="add-error" role="alert" hidden></p>
-      <div class="create-row">
-        <label class="create-field">
-          <span>From <span class="muted">(old address)</span></span>
-          <input class="field" type="text" id="from" placeholder="/old-page" required />
-        </label>
-        <label class="create-field">
-          <span>To <span class="muted">(new address)</span></span>
-          <input class="field" type="text" id="to" placeholder="/new-page" required />
-        </label>
-        <label class="create-field create-field--narrow">
-          <span>Type</span>
-          <select class="field" id="status">
-            <option value="301">Permanent</option>
-            <option value="302">Temporary</option>
-          </select>
-        </label>
-        <button type="submit" class="btn btn--primary" id="add-btn">Add</button>
+    <div class="cols">
+      <div class="rail">
+        <form class="card side" id="add-form">
+          <h2>Add a redirect</h2>
+          <p class="formerr" id="add-error" role="alert" hidden></p>
+          <label class="labelled">
+            <span>From <span class="muted">(old address)</span></span>
+            <input class="field" type="text" id="from" placeholder="/old-page" required />
+          </label>
+          <label class="labelled">
+            <span>To <span class="muted">(new address)</span></span>
+            <input class="field" type="text" id="to" placeholder="/new-page" required />
+          </label>
+          <p class="hint">
+            Start with <code>/</code> and leave out the site name. Use letters, numbers, dashes, underscores and dots,
+            between single slashes.
+          </p>
+          <label class="labelled">
+            <span>Type</span>
+            <select class="field" id="status">
+              <option value="301">Permanent</option>
+              <option value="302">Temporary</option>
+            </select>
+            <span class="hint">Permanent for a page that has moved for good, Temporary while a page is briefly elsewhere.</span>
+          </label>
+          <button type="submit" class="btn btn--primary" id="add-btn">Add</button>
+        </form>
       </div>
-    </form>
 
-    <h2 class="grouphead">Active redirects</h2>
-    {redirects.length === 0 ? (
-      <p class="empty muted">No redirects yet.</p>
-    ) : (
-      <table class="rtable">
-        <thead>
-          <tr><th scope="col">From</th><th scope="col">To</th><th scope="col">Type</th><th scope="col"><span class="vh">Actions</span></th></tr>
-        </thead>
-        <tbody>
-          {redirects.map((r) => (
-            <tr data-from={r.from}>
-              <td><code>{r.from}</code></td>
-              <td><code>{r.to}</code></td>
-              <td>{r.status === 301 ? 'Permanent' : 'Temporary'}</td>
-              <td class="row-actions"><button type="button" class="btn btn--quiet del-btn" data-from={r.from}>Remove</button></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    )}
+      <div class="list">
+        {redirects.length === 0 ? (
+          <p class="card empty">No redirects yet.</p>
+        ) : (
+          <section class="card group">
+            <div class="group__head"><h2>Active redirects <span class="muted">{redirects.length}</span></h2></div>
+            <ul role="list">
+              {redirects.map((r, i) => (
+                <li class="row row--tags">
+                  <div class="ways" id={`redirect-${i}`}>
+                    <code><span class="vh">From </span>{r.from}</code>
+                    <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10h13m-5-5 5 5-5 5"></path></svg>
+                    <code><span class="vh">to </span>{r.to}</code>
+                  </div>
+                  <div class="row__end">
+                    <span class="tag">{r.status === 301 ? 'Permanent' : 'Temporary'}</span>
+                    <button type="button" class="btn btn--quiet del-btn" data-from={r.from} aria-describedby={`redirect-${i}`}>Remove</button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    </div>
   </main>
 
   <style>
-    .wrap { max-width: 820px; margin: 0 auto; padding: 2.5rem 1.5rem; }
-    h1 { font-size: 1.6rem; margin: 0 0 0.5rem; }
-    .lede { margin: 0 0 2rem; font-size: 0.95rem; max-width: 64ch; }
-    .lede code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
-    .grouphead { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 1.75rem 0 0.6rem; }
+    .ways { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 0.75rem; min-width: 0; }
+    .ways svg { color: var(--muted); }
+    .del-btn { font-size: 0.88rem; color: var(--danger); }
 
-    .create { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.1rem 1.25rem; margin-bottom: 1rem; }
-    .create .grouphead { margin-top: 0; }
-    .create-row { display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 0.75rem; align-items: end; }
-    .create-field { display: grid; gap: 0.3rem; font-size: 0.85rem; font-weight: 600; }
-    .create-field--narrow { min-width: 8rem; }
-    .create-field .muted { font-weight: 400; }
-    .field { width: 100%; font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 0.55rem 0.65rem; background: #fff; }
-    .field:focus { outline: 2px solid var(--brand); border-color: var(--brand); }
-    .formerr { color: var(--danger); background: var(--danger-bg); border-radius: 8px; padding: 0.5rem 0.75rem; font-size: 0.9rem; margin: 0 0 0.75rem; }
-    .formerr[hidden] { display: none; }
-
-    .rtable { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
-    .rtable th, .rtable td { text-align: left; padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--line); }
-    .rtable th { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
-    .rtable code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.82rem; word-break: break-all; }
-    .row-actions { text-align: right; }
-    .del-btn { color: var(--danger); }
-
-    @media (width <= 640px) { .create-row { grid-template-columns: 1fr; } }
+    @media (width <= 620px) {
+      .row { grid-template-columns: minmax(0, 1fr); }
+      .ways { grid-template-columns: auto minmax(0, 1fr); gap: 0.1rem 0.5rem; }
+      .ways code:first-child { grid-column: 1 / -1; }
+    }
   </style>
 
   <script is:inline>

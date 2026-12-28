@@ -15,6 +15,7 @@ import { notLoaded } from '../../../lib/admin-load-error';
 import { isValidCampaignSlug, normalizeSlug } from '../../../lib/reserved-slugs';
 import { slugify } from '../../../lib/articles';
 import { usesJobFeed } from '../../../lib/careers';
+import '../../../styles/admin-lists.css';
 
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
 
@@ -54,102 +55,83 @@ try {
   console.error('admin/pages: list failed', err);
   return notLoaded('The list of pages');
 }
+
+const address = (p: AdminPage) => (p.job ? `/careers/${p.slug}` : `/${p.slug}`);
+// While jobs come from FileDrop, a job page made here is not shown to visitors.
+const replaced = (p: AdminPage) => p.job && jobsElsewhere;
+const GROUPS = [
+  { name: 'Live', pages: pages.filter((p) => p.published && !replaced(p)) },
+  { name: 'Drafts', pages: pages.filter((p) => !p.published && !replaced(p)) },
+  { name: 'Not shown: jobs come from FileDrop', pages: pages.filter(replaced) },
+].filter((g) => g.pages.length > 0);
 ---
 <AdminLayout title="Campaign pages" active="pages">
   <main class="wrap">
-    <h1>Campaign pages</h1>
-    <p class="lede muted">
-      Self-serve landing pages for campaigns and ads — built from the same sections as the
-      rest of the site, live the moment you publish. New pages are hidden from search and the
-      menu until you’re ready.
-    </p>
-    {jobsElsewhere ? (
-    <p class="lede muted">
-      Jobs are posted in <strong>FileDrop</strong>, not here. The Careers page shows whatever is open there.
-    </p>
-    ) : (
-    <p class="lede muted">
-      To post a job, add a <strong>Job details and application form</strong> section to a page. The page
-      then lives at <code>/careers/</code> plus its address, and is listed under Current Openings on the
-      Careers page while it is open.
-    </p>
-    )}
+    <header class="head">
+      <a class="back" href="/admin">← All pages</a>
+      <h1>Campaign pages</h1>
+      <p>
+        Your own landing pages for campaigns and ads, built from the same sections as the rest of the site and live
+        the moment you publish.
+      </p>
+    </header>
 
-    <form class="create" method="POST">
-      <h2 class="grouphead">Create a new page</h2>
-      {error && <p class="formerr" role="alert">{error}</p>}
-      <div class="create-row">
-        <label class="create-field">
-          <span>Page title</span>
-          <input class="field" type="text" name="title" value={titleVal} placeholder="Spring Foster Campaign" required />
-        </label>
-        <label class="create-field">
-          <span>Web address <span class="muted">(optional — made from the title)</span></span>
-          <input class="field" type="text" name="slug" value={slugVal} placeholder="spring-foster-campaign" />
-        </label>
-        <button type="submit" class="btn btn--primary">Create &amp; edit</button>
+    <div class="cols">
+      <div class="rail">
+        <form class="card side" method="POST">
+          <h2>Create a new page</h2>
+          {error && <p class="formerr" role="alert">{error}</p>}
+          <label class="labelled">
+            <span>Page title</span>
+            <input class="field" type="text" name="title" value={titleVal} placeholder="Spring Foster Campaign" required />
+          </label>
+          <label class="labelled">
+            <span>Web address <span class="muted">(optional)</span></span>
+            <input class="field" type="text" name="slug" value={slugVal} placeholder="spring-foster-campaign" />
+            <span class="hint">Leave it empty to make it from the title.</span>
+          </label>
+          <button type="submit" class="btn btn--primary">Create &amp; edit</button>
+          <p class="hint">New pages are hidden from search and the menu until you’re ready.</p>
+        </form>
+
+        <section class="card side help">
+          <h2>Posting a job</h2>
+          {jobsElsewhere ? (
+            <p>Jobs are posted in <strong>FileDrop</strong>, not here. The Careers page shows whatever is open there.</p>
+          ) : (
+            <p>
+              Add a <strong>Job details and application form</strong> section to a page. The page then lives at
+              <code>/careers/</code> plus its address, and is listed under Current Openings on the Careers page while it is open.
+            </p>
+          )}
+        </section>
       </div>
-    </form>
 
-    <h2 class="grouphead">Your pages</h2>
-    {pages.length === 0 ? (
-      <p class="empty muted">No campaign pages yet. Create your first one above.</p>
-    ) : (
-      <ul class="pages" role="list">
-        {pages.map((p) => (
-          <li>
-            <a class="page" href={`/admin/pages/${p.slug}`}>
-              <span class="page__name">{p.title || p.slug}</span>
-              <span class="page__path muted">{p.job ? `/careers/${p.slug}` : `/${p.slug}`}</span>
-              <span class="page__status">
-                {p.job && jobsElsewhere
-                  ? <span class="tag tag--draft">Not shown: jobs come from FileDrop</span>
-                  : p.published ? <span class="tag tag--live">Live</span> : <span class="tag tag--draft">Draft</span>}
-                {p.job && <span class="tag tag--muted">Job</span>}
-                {waiting('campaign', p.slug) && <span class="tag tag--draft">{waiting('campaign', p.slug)}</span>}
-                {p.unpublishedEdits && <span class="tag tag--draft">Unpublished edits</span>}
-                {p.noindex && <span class="tag tag--muted">Hidden from search</span>}
-              </span>
-              <span class="page__go" aria-hidden="true">Edit →</span>
-            </a>
-          </li>
+      <div class="list">
+        {pages.length === 0 && <p class="card empty">No campaign pages yet. Create your first one with the form.</p>}
+        {GROUPS.map((g) => (
+          <section class="card group">
+            <div class="group__head"><h2>{g.name} <span class="muted">{g.pages.length}</span></h2></div>
+            <ul role="list">
+              {g.pages.map((p) => (
+                <li class="row row--link row--tags">
+                  <div class="row__main">
+                    <a class="row__name" href={`/admin/pages/${p.slug}`} aria-label={`${p.title || p.slug}, ${address(p)}`}>{p.title || p.slug}</a>
+                    <span class="row__sub">{address(p)}</span>
+                  </div>
+                  <div class="row__end">
+                    {waiting('campaign', p.slug) && <span class="tag tag--draft">{waiting('campaign', p.slug)}</span>}
+                    {p.unpublishedEdits && <span class="tag tag--draft">Unpublished edits</span>}
+                    {p.job && <span class="tag">Job</span>}
+                    {p.noindex && <span class="tag">Hidden from search</span>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
         ))}
-      </ul>
-    )}
-    <RecentlyDeleted items={deleted} editor="/admin/pages/" />
+        <RecentlyDeleted items={deleted} editor="/admin/pages/" />
+      </div>
+    </div>
   </main>
-
-  <style>
-    .wrap { max-width: 760px; margin: 0 auto; padding: 2.5rem 1.5rem; }
-    h1 { font-size: 1.6rem; margin: 0 0 0.5rem; }
-    .lede { margin: 0 0 2rem; font-size: 0.95rem; max-width: 60ch; }
-    .grouphead { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 1.75rem 0 0.6rem; }
-
-    .create { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.1rem 1.25rem; margin-bottom: 1rem; }
-    .create .grouphead { margin-top: 0; }
-    .create-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 0.75rem; align-items: end; }
-    .create-field { display: grid; gap: 0.3rem; font-size: 0.85rem; font-weight: 600; }
-    .create-field .muted { font-weight: 400; }
-    .field { width: 100%; font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 0.55rem 0.65rem; background: #fff; }
-    .field:focus { outline: 2px solid var(--brand); border-color: var(--brand); }
-    .formerr { color: var(--danger); background: var(--danger-bg); border-radius: 8px; padding: 0.5rem 0.75rem; font-size: 0.9rem; margin: 0 0 0.75rem; }
-
-    .pages { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
-
-    .page { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.2rem 1rem;
-      padding: 1rem 1.25rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
-      text-decoration: none; color: inherit; box-shadow: var(--shadow); transition: border-color 0.15s ease, transform 0.15s ease; }
-    a.page:hover { border-color: var(--brand); transform: translateY(-1px); }
-    .page__name { grid-column: 1; font-family: Montserrat, sans-serif; font-weight: 600; font-size: 1.05rem; }
-    .page__path { grid-column: 1; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.76rem; }
-    .page__status { grid-column: 1; display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.35rem; }
-    .page__go { grid-column: 2; grid-row: 1 / span 3; color: var(--accent); font-weight: 600; }
-
-    .tag { font-size: 0.72rem; font-weight: 600; padding: 0.1rem 0.5rem; border-radius: 999px; }
-    .tag--live { color: var(--ok); background: var(--ok-bg); }
-    .tag--draft { color: var(--warn); background: var(--saving-bg); }
-    .tag--muted { color: var(--muted); background: var(--control-active); }
-
-    @media (width <= 620px) { .create-row { grid-template-columns: 1fr; } }
-  </style>
 </AdminLayout>
