@@ -6,7 +6,7 @@ import { usesJobFeed } from './careers';
 import { getBlocksForView } from './content';
 import { requireDb } from './db';
 import { onThisSite } from './redirect-target';
-import { whereItLeads } from './redirects';
+import { followingNow } from './redirects';
 import { isValidCampaignSlug } from './reserved-slugs';
 import { startingBlocks } from './starting-blocks';
 import { isWaiting, RESTAMP } from './versions';
@@ -57,8 +57,9 @@ export function navItems(entries: MenuEntry[], offline: ReadonlySet<string>): Na
 export async function offlineAmong(hrefs: string[]): Promise<Set<string>> {
   const canBeOffline = (p: string) => isValidCampaignSlug(p) || /^\/resources\/[^/]+$/.test(p) || (!usesJobFeed() && /^\/careers\/[^/]+$/.test(p));
   const leads = new Map<string, string>();
+  const follow = await followingNow();
   for (const path of new Set(hrefs.flatMap((h) => onThisSite(h)?.path ?? []))) {
-    const end = await whereItLeads(path);
+    const end = follow(path);
     if (canBeOffline(end)) leads.set(path, end);
   }
   if (!leads.size) return new Set();
@@ -68,10 +69,11 @@ export async function offlineAmong(hrefs: string[]): Promise<Set<string>> {
         `SELECT value AS path FROM json_each(?1) WHERE value IN (SELECT '/' || slug FROM pages WHERE state = 'published')
            OR value IN (SELECT '/careers/' || slug FROM pages WHERE state = 'published') OR value IN (SELECT '/resources/' || slug FROM articles WHERE state = 'published')`,
       )
-      .bind(JSON.stringify([...leads.values()]))
+      .bind(JSON.stringify([...leads].flat()))
       .all<{ path: string }>();
     const live = new Set(results.map((r) => r.path));
-    return new Set([...leads].filter(([, end]) => !live.has(end)).map(([path]) => path));
+    // A page that is there itself counts, too: it may have moved back since the redirects were read.
+    return new Set([...leads].filter(([path, end]) => !live.has(end) && !live.has(path)).map(([path]) => path));
   } catch (err) {
     console.error('menu: could not check which pages are live', err);
     return new Set();

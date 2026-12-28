@@ -8,7 +8,7 @@
 // handling; the admin's reads, and every write and delete, report a failure.
 import { openJob } from './careers';
 import { db, requireDb } from './db';
-import { createsRedirectCycle, normalizePath, onThisSite } from './redirect-target';
+import { createsRedirectCycle, following, normalizePath } from './redirect-target';
 
 export interface Redirect {
   from: string;
@@ -61,17 +61,8 @@ export async function lookupRedirect(pathname: string, { missing = false } = {})
   return (await getMap(FRESH_MS)).get(path) ?? null;
 }
 
-/** The path a path of this site ends up at, redirects followed. In lower case, as pages are looked up. */
-export async function whereItLeads(path: string): Promise<string> {
-  const map = new Map([...(await getMap(FRESH_MS))].map(([from, { to }]) => [from.toLowerCase(), onThisSite(to)?.path]));
-  let at = path.toLowerCase();
-  for (let i = 0; i < 10; i++) {
-    const next = map.get(at);
-    if (!next) break;
-    at = next;
-  }
-  return at;
-}
+/** `following` the redirects as they are now. */
+export const followingNow = async () => following([...(await getMap(FRESH_MS))].map(([from, { to }]) => ({ from, to })));
 
 /** All redirects, sorted by source path. Throws on a failed read. */
 export async function listRedirectsStrict(): Promise<Redirect[]> {

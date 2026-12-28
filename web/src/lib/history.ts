@@ -9,7 +9,7 @@ import { requireDb } from './db';
 import { jobOf } from './job-pages';
 import { getPageStrict, invalidatePageCache, pageStatement, type Page, type PageBlock } from './landing-pages';
 import { findPage } from './pages';
-import { onThisSite } from './redirect-target';
+import { following } from './redirect-target';
 import { listRedirectsStrict } from './redirects';
 import { dropWaiting, emptyOldTrash, fileVersions, getVersion, keepFirstStatement, keepStatements, onlyIfUnchanged, removeStatement, stampsOf, storedAt, TABLE, wasStopped, type ItemKind } from './versions';
 
@@ -145,19 +145,11 @@ export async function ifUnchanged(kind: ItemKind, item: string, was: string | nu
 // Old versions and the trash
 // ---------------------------------------------------------------------------
 
-/** An older copy's "Related articles", which are bare addresses: those that were changed since, as they are now. */
-async function relatedNow(related: string[]): Promise<string[]> {
-  const moved = new Map((await listRedirectsStrict()).map((r) => [r.from, onThisSite(r.to)?.path]));
-  const now = (slug: string) => {
-    let at = `/resources/${slug}`;
-    for (let i = 0; i < 10; i++) {
-      const next = moved.get(at);
-      if (!next?.startsWith('/resources/')) break;
-      at = next;
-    }
-    return at.slice('/resources/'.length);
-  };
-  return [...new Set(related.map(now))];
+/** An older copy's "Related articles", which are bare addresses: those that were changed since, as they are now. Never the article itself. */
+async function relatedNow({ related }: Article, self: string): Promise<string[]> {
+  const follow = following(await listRedirectsStrict());
+  const now = (slug: string) => /^\/resources\/([^/]+)$/.exec(follow(`/resources/${slug}`))?.[1] ?? slug;
+  return [...new Set(related.map(now))].filter((slug) => slug !== self);
 }
 
 /** The copy of the draft to keep before it is replaced: none when there is no draft, or it is what is live. */
@@ -181,7 +173,7 @@ export async function restoreVersion(id: number, by: string, seen: Seen = {}): P
   if (v.kind === 'article') {
     // Where an article stands on the Resources page is not part of its text.
     const { indexOrder, featured } = current.body as Article;
-    body = { ...(body as Article), indexOrder, featured, related: await relatedNow((body as Article).related) };
+    body = { ...(body as Article), indexOrder, featured, related: await relatedNow(body as Article, v.item) };
   } else if (v.kind === 'campaign') {
     // Nor is whether search engines may list a page part of its content.
     const { noindex, inNav } = current.body as Page;
@@ -233,7 +225,7 @@ export async function bringBack(id: number): Promise<Outcome> {
   const hidden = await hiddenBy(v.kind, v.item, v.body);
   if (hidden) return no(hidden);
   // Another article may have been given the Featured place since.
-  const body = v.kind === 'article' ? { ...(v.body as Article), featured: false, related: await relatedNow((v.body as Article).related) } : v.body;
+  const body = v.kind === 'article' ? { ...(v.body as Article), featured: false, related: await relatedNow(v.body as Article, v.item) } : v.body;
   await requireDb().batch([...storeStatements('draft', v.kind, v.item, body), fileVersions(v.kind, v.item, v.at, 'item'), removeStatement(id)]);
   return { ok: true, item: v.item };
 }

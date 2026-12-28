@@ -114,6 +114,11 @@ describe('saving in the admin editors', () => {
     at.pathname = '/spring'; // it is there now
     editor.redraw();
     expect(at.reload).toHaveBeenCalledOnce();
+    // Looking at an old one while something is still being published: that stays.
+    (window as unknown as { shLook: (src: string) => void }).shLook('/admin/versions/7');
+    at.pathname = '/admin/versions/7';
+    editor.redraw();
+    expect(at.replace).toHaveBeenCalledTimes(4);
   });
 
   it('hands the page over as soon as its text is there, however it came to be redrawn', async () => {

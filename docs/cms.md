@@ -29,7 +29,8 @@ site reads `published`; **Publish** copies draft→published and flushes the edg
 cache. The editor previews the draft via `?preview=1` (authed-only).
 Redirects and settings have no draft: a change there is live once saved. Visitors
 can see an old setting for up to a minute, because saving one does not flush cached
-pages. A redirect works, or stops, within 5 seconds: each running copy of the Worker
+pages. A redirect works, or stops, within 5 seconds (within a minute for a closed job or a
+file's address, which don't show the "page not found" page): each running copy of the Worker
 keeps its list for 60 seconds, but before it follows a redirect or answers "page not
 found" it reads a list older than 5 seconds again (`lib/redirects.ts`). A page that
 just moved can still show at its old address for up to a minute, from the cache.
@@ -310,8 +311,9 @@ db/seed-remote.sh --local               # seed the page content (deletes local d
 npm run dev                             # auth + D1 (use astro preview for the edge Cache API)
 ```
 
-Sign in at `/admin` with your `ADMIN_TOKEN` (locally). Production is meant to use
-Cloudflare Access (single sign-on). Once both Access settings
+Sign in at `/admin` with your `ADMIN_TOKEN` (locally). Production uses Cloudflare
+Access, with a Microsoft work account or an emailed code (owner, 2026-12-28: keep both);
+who may come in is the Access rule "Website editors", by email address. Once both Access settings
 (`CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`) are present the password is refused,
 at sign-in and on every request, even if an `ADMIN_TOKEN` secret is still set.
 With neither Access nor a password configured, nobody can sign in. The password

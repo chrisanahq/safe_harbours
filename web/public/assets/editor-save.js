@@ -282,6 +282,8 @@
     /** Is the page about to be redrawn from a save that is on its way or done? */
     const redrawDue = () => reloadDue || redrawing || awaited;
 
-    return { changed, flush, show, redrawDue, redraw: reloadPreview };
+    /** Draw the draft again. Not over an old version someone went to look at: leaving that draws it. */
+    const redraw = () => { if (!looking) reloadPreview(); };
+    return { changed, flush, show, redrawDue, redraw };
   };
 })();

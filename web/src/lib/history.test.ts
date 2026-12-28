@@ -117,9 +117,14 @@ describe('putting a version back', () => {
     const [first] = await kept('article', 'a');
     await restoreVersion(first.id, BY);
     expect((await getArticleStrict('a', 'draft'))?.related).toEqual(['b-3', 'd']);
+    // One that was merged into this article is not listed under it.
+    await saveRedirect('/resources/b-3', '/resources/a', 301);
+    await restoreVersion(first.id, BY);
+    expect((await getArticleStrict('a', 'draft'))?.related).toEqual(['d']);
+    await saveRedirect('/resources/b-3', '/resources/b-4', 301);
+    await restoreVersion(first.id, BY);
     await deleteItem('article', 'a', BY);
     await saveRedirect('/resources/d', '/resources', 301); // gone: there is no article to name instead
-    await saveRedirect('/resources/b-3', '/resources/b-4', 301);
     const [trashed] = await listTrash('article');
     await bringBack(trashed.id);
     expect((await getArticleStrict('a', 'draft'))?.related).toEqual(['b-4', 'd']);

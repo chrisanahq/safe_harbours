@@ -4,7 +4,7 @@
 // Also what keeps a list's numbers right when anything is pasted into it ($keepCounting).
 import { PICTURE_ADDRESS } from './sanitize';
 import { $createListNode, $isListItemNode, $isListNode, type ListItemNode, type ListNode } from '@lexical/list';
-import { $isAtStartOfNode } from '@lexical/utils';
+import { $isAtEndOfNode, $isAtStartOfNode } from '@lexical/utils';
 import {
   $applyNodeReplacement, $createParagraphNode, $findMatchingParent, $getEditor, $getPreviousSelection, $getRoot, $getSelection, $isElementNode, $isRangeSelection, $isRootOrShadowRoot, DecoratorNode,
   type BaseSelection, type DOMConversionMap, type DOMExportOutput, type LexicalNode, type NodeKey, type SerializedLexicalNode, type Spread,
@@ -106,18 +106,20 @@ function $putInList(node: PictureNode, list: ListNode, item: LexicalNode, above:
  */
 export function $keepCounting(pasted: LexicalNode[]): void {
   const sel = $getSelection();
-  if (!$isRangeSelection(sel)) return;
+  if (!$isRangeSelection(sel) || !pasted.length) return; // with nothing to put in, nothing is replaced
   if (!sel.isCollapsed()) sel.removeText(); // what is selected is replaced, as by any paste
   const step = $findMatchingParent(sel.anchor.getNode(), $isListItemNode);
   const list = step?.getParent();
   const around = list?.getParent();
   if (!step || !$isListNode(list) || !around) return;
   const below = list.getNextSibling();
+  const atEnd = $isAtEndOfNode(sel.anchor, step);
   // Inside an update, this one runs right after it, as part of the same undo step.
   $getEditor().update(() => {
     const rest = below ? below.getPreviousSibling() : around.getLastChild();
     if (!$isListNode(rest) || rest.is(list) || pasted.some((n) => n.is(rest))) return; // the list was not cut
-    if (step.isAttached()) {
+    // Not when the end of the step's words went on into a pasted list: they are under those.
+    if (step.isAttached() && (atEnd || !$isListNode(rest.getPreviousSibling()))) {
       for (let under = rest.getFirstChild(); $holdsList(under); under = rest.getFirstChild()) list.append(under);
       if (rest.isEmpty()) { rest.remove(); return; }
     }

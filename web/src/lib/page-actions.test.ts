@@ -447,6 +447,7 @@ describe('two people on one page in the same moment', () => {
     ['throwing the draft away', () => discardDraft('campaign', 'spring', BY), theirDraft],
     ['deleting', () => deleteItem('campaign', 'spring', BY), theirDraft],
     ['taking offline', () => takeOffline('campaign', 'spring', BY), theirDraft],
+    ['taking offline a page that is published', () => takeOffline('campaign', 'spring', BY), () => publishDraft('campaign', 'spring', BY)],
     ['changing the address', () => changeAddress('campaign', 'spring', 'summer'), theirDraft],
     ['changing the address of a page that moves', () => changeAddress('campaign', 'spring', 'summer'), () => changeAddress('campaign', 'spring', 'autumn')],
     ['changing the address of a page that is deleted', () => changeAddress('campaign', 'spring', 'summer'), () => deleteItem('campaign', 'spring', BY)],

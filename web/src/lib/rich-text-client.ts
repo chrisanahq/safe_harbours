@@ -6,7 +6,7 @@
 // Bridges via the hidden input so the two scripts stay decoupled.
 import {
   createEditor, $getRoot, $getSelection, $isNodeSelection, $isRangeSelection, $insertNodes, $createNodeSelection, $createParagraphNode, $getNearestNodeFromDOMNode,
-  $setSelection, CLICK_COMMAND, FORMAT_TEXT_COMMAND, COMMAND_PRIORITY_LOW, HISTORY_PUSH_TAG, PASTE_COMMAND, REDO_COMMAND, SELECTION_INSERT_CLIPBOARD_NODES_COMMAND, UNDO_COMMAND,
+  $setSelection, CLICK_COMMAND, FORMAT_TEXT_COMMAND, COMMAND_PRIORITY_EDITOR, COMMAND_PRIORITY_LOW, HISTORY_PUSH_TAG, PASTE_COMMAND, REDO_COMMAND, SELECTION_INSERT_CLIPBOARD_NODES_COMMAND, UNDO_COMMAND,
 } from 'lexical';
 import { registerRichText, HeadingNode, QuoteNode, $createHeadingNode } from '@lexical/rich-text';
 import { ListNode, ListItemNode, registerList, INSERT_UNORDERED_LIST_COMMAND, INSERT_ORDERED_LIST_COMMAND } from '@lexical/list';
@@ -81,9 +81,10 @@ function attach(rt: Element) {
       },
       COMMAND_PRIORITY_LOW,
     ),
-    editor.registerCommand(SELECTION_INSERT_CLIPBOARD_NODES_COMMAND, ({ nodes }) => { $keepCounting(nodes); return false; }, COMMAND_PRIORITY_LOW),
   );
   if (tables) mergeRegister(registerTablePlugin(editor), registerTableSelectionObserver(editor, true));
+  // After the tables, which refuse some pastes: then nothing may change.
+  editor.registerCommand(SELECTION_INSERT_CLIPBOARD_NODES_COMMAND, ({ nodes }) => { $keepCounting(nodes); return false; }, COMMAND_PRIORITY_EDITOR);
 
   // A picture in the text: a click selects it (Backspace then removes it), and the
   // Picture button changes the one selected, or puts a new one where the cursor is.

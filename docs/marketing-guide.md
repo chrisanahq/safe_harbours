@@ -12,8 +12,8 @@ Everything happens in the **admin** at **https://www.safeharbours.ca/admin**.
 ## Signing in
 
 1. Go to **https://www.safeharbours.ca/admin**.
-2. You'll be asked to sign in with your work email (a one-time code is sent to
-   your inbox). Enter the code.
+2. Click **Microsoft Entra ID** and pick your work account. Or type your work email
+   and enter the one-time code that is sent to your inbox.
 3. You're in. The bar across the top has four areas: **Pages**, **Resources**,
    **Redirects**, **Settings**.
 

@@ -106,6 +106,17 @@ describe('the menus', () => {
     expect(words((await getMenus(true)).main)).toEqual(['Flyer']);
   });
 
+  it('show a page that moved back a moment ago in another copy of the Worker', async () => {
+    await page('spring');
+    await publishDraft('campaign', 'spring', 'someone');
+    await store({ main: [{ label: 'Spring', href: '/spring' }] });
+    await changeAddress('campaign', 'spring', 'summer');
+    await store({ main: [{ label: 'Spring', href: '/spring' }] });
+    await lookupRedirect('/spring'); // remembered: it leads to /summer
+    db.sqlite.exec("UPDATE pages SET slug = 'spring'; DELETE FROM redirects");
+    expect(words((await getMenus(true)).main)).toEqual(['Spring']);
+  });
+
   it('know a page of this site however its link was typed or pasted', async () => {
     const spellings = ['/spring', '/spring/', '/Spring', '/spring?utm_source=menu', '/spring#form', 'https://www.safeharbours.ca/spring', 'http://safeharbours.ca/spring?a=1'];
     await store({ main: [...spellings, 'https://example.org/spring', 'https://www.safeharbours.ca/careers', 'https://www.safeharbours.ca'].map((href) => ({ label: href, href })), footer: [] });

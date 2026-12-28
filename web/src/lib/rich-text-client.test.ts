@@ -177,6 +177,30 @@ describe('the formatted text box', () => {
       expect(box.value.value).toBe(stored);
     }
   });
+
+  it.each([
+    ['before its words', true, '<ol><li>aa</li><li>q</li><li>m</li><li>nbdb<ol><li>xx</li><li>yy</li></ol></li><li>cc</li></ol>'],
+    ['in the middle of them', false, '<ol><li>aa</li><li>bq</li><li>m</li><li>ndb<ol><li>xx</li><li>yy</li></ol></li><li>cc</li></ol>'],
+  ])('leaves the steps under a step with the end of its words when a list is pasted %s', async (_, start, expected) => {
+    const box = await open('<ol><li>aa</li><li>bdb<ol><li>xx</li><li>yy</li></ol></li><li>cc</li></ol>');
+    await box.select(start ? 'bdb' : 'db', true);
+    await box.paste('<p>q</p><ol><li>m</li><li>n</li></ol>');
+    expect(sanitizeRich(box.value.value)).toBe(expected);
+  });
+
+  it('keeps the selected words when nothing of what is pasted can be put in', async () => {
+    const stored = '<p>one two</p><p>three</p>';
+    const box = await open(stored);
+    await box.select('two');
+    await box.paste('<meta charset="utf-8"><img src="https://other.example/a.jpg" alt="x">');
+    expect(box.surface.textContent).toBe('one twothree');
+    // A table refuses another one inside it, and all that was copied with it.
+    const table = await open('<table><tbody><tr><td>one two</td><td>x</td></tr></tbody></table>', 'data-rt-tables');
+    await table.select('two', true); // a click in the cell comes first
+    await table.select('two');
+    await table.paste('<p>q</p><table><tbody><tr><td>t</td></tr></tbody></table>');
+    expect(table.surface.textContent).toBe('one twox');
+  });
 });
 
 describe('pictures in an article', () => {
