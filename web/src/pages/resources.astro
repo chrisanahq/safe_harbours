@@ -1,10 +1,14 @@
 ---
-// The /resources index. SSR so the article grid reads live from D1 (new articles
-// appear without a rebuild).
+// The Resources page: its words and photo from D1 (editable from /admin), and the
+// published articles, so a new one appears without a rebuild.
 export const prerender = false;
 import ThemeLayout from '../layouts/ThemeLayout.astro';
-import ResourcesIndex from '../components/ResourcesIndex.astro';
+import BlockRenderer from '../components/BlockRenderer.astro';
+import { isAuthed } from '../lib/admin';
+import { getSectionForView } from '../lib/content';
+
+const preview = Astro.url.searchParams.get('preview') === '1' && await isAuthed(Astro.request);
 ---
 <ThemeLayout name="resources" title="Resources | Safe Harbours">
-  <ResourcesIndex />
+  <BlockRenderer block={await getSectionForView('resources', preview)} index={0} />
 </ThemeLayout>

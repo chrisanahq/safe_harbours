@@ -1,0 +1,67 @@
+---
+// The Careers page: its one section (lib/pages.ts), with the job list in its place.
+// `jobs` is the openings to list, null when they can't be read, and missing on an
+// old version, which shows where the list goes.
+import CareersOpenings from './CareersOpenings.astro';
+import CmsImage from './CmsImage.astro';
+import CollegeBand from './CollegeBand.astro';
+import WhyWork from './WhyWork.astro';
+import type { CareersData } from '../lib/content';
+import type { Opening } from '../lib/job-pages';
+type Props = CareersData & { jobs?: Opening[] | null };
+const { heading = '', intro = '', label = '', img, jobs, ...rest } = Astro.props;
+---
+<section class="careers-intro">
+  <div class="careers-copy">
+    <h1 data-cms-field="heading">{heading}</h1>
+    <p data-cms-field="intro">{intro}</p>
+    {label && <a href="#job_list"><span data-cms-field="label">{label}</span> <span aria-hidden="true">↓</span></a>}
+  </div>
+  <CmsImage img={img} field="img" loading="eager" fetchpriority="high" />
+</section>
+<section id="job_list" aria-labelledby="openings">
+  <CareersOpenings jobs={jobs} {...rest} />
+</section>
+<CollegeBand {...rest} />
+<WhyWork {...rest} />
+
+<style>
+  .careers-intro {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: #394254;
+    color: white;
+  }
+
+  .careers-copy {
+    width: 100%;
+    max-width: 584px;
+    padding: clamp(2rem, 5vw, 4.5rem) 6% clamp(2rem, 5vw, 4.5rem) 24px;
+    margin-left: auto;
+    align-self: center;
+  }
+
+  .careers-copy h1 { color: inherit; font-size: clamp(2.6rem, 5vw, 4.25rem); line-height: 1.1; margin: 0 0 1rem; }
+  .careers-copy p { color: inherit; font-size: clamp(1.1rem, 2vw, 1.35rem); max-width: 36ch; margin: 0 0 1.4rem; }
+  .careers-copy a { color: #ffc700; font-weight: 700; font-size: 1.1rem; text-underline-offset: 5px; }
+  .careers-copy a [aria-hidden] { margin-left: 0.4rem; }
+
+  .careers-intro :global(img) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    max-height: 430px;
+    object-fit: cover;
+    object-position: center 32%;
+    clip-path: ellipse(94% 132% at 94% 50%);
+  }
+
+  #job_list { background: white; }
+
+  @media (width <= 700px) {
+    .careers-intro { grid-template-columns: 1fr; }
+    .careers-copy { margin: 0; }
+    .careers-intro :global(img) { height: clamp(165px, 47vw, 260px); clip-path: ellipse(120% 100% at 50% 100%); }
+  }
+</style>

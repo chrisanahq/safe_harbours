@@ -56,6 +56,7 @@ description.
 | Block render engine | `components/BlockRenderer.astro` + the per-kind components |
 | Catch-all for campaign pages | `pages/[...slug].astro` |
 | Job pages: the route, the job section, Current Openings, the application form and its endpoint | `pages/careers/[slug].astro`, `lib/job-pages.ts`, `components/JobApplication.astro`, `components/CareersOpenings.astro`, `lib/job-application.ts`, `pages/api/apply.ts` (FileDrop: `lib/filedrop.ts`) |
+| The Careers and Resources pages: one fixed section each, which holds the page's own words and pictures | `components/Careers.astro`, `components/ResourcesIndex.astro`, `getSectionForView` in `lib/content.ts` (tests that draw both pages: `lib/page-wording.test.ts`) |
 | Shared live-preview composer (both page editors) | `public/assets/composer.js` |
 | The picture library: the "Choose a picture" window and the picture boxes (all three editors), and what is behind them | `public/assets/pictures.js` (tests: `lib/pictures-window.test.ts`), `lib/pictures.ts` (the store, where a picture is used, deleting; tests: `lib/pictures.test.ts`), `lib/picture.ts` (addresses and sizes), `pages/api/admin/pictures.ts` |
 | Typing on the page itself, in the preview (all three editors) | `public/assets/edit-on-page.js` (tests: `lib/edit-on-page.test.ts`) |
@@ -187,6 +188,13 @@ not publish if the save before it failed.
 Articles follow the same idea: text identical to what is stored is kept exactly,
 and the editor only reports a change when the content changed (clicking into a
 field is not an edit).
+
+**Careers and Resources** are pages with a single fixed section (`single` in
+`lib/pages.ts`), so an editor changes words and pictures but can't lose the job
+list, the articles, the search or the sign-up form: the components always draw
+those. Until the first publish the words come from `lib/starting-blocks.ts`. A
+stored section that can't be read counts as none, so the page still opens. `part`
+on a field puts a heading above it in a long form like these.
 
 `richSection` ("Custom section") remains only so an older database row still
 renders. It is locked in the editor and no longer seeded: the four that existed

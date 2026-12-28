@@ -1,14 +1,16 @@
 ---
-// The /resources index body. The card grid is driven by the resources content
-// collection. Replaces the (now-dead) FacetWP search/category/load-more — which
-// needed the WordPress backend — with a real client-side search + category
-// filter over the rendered cards. The featured post is data-driven (the article
-// flagged `featured`, else the newest). The hero, newsletter form, etc. mirror
-// the captured theme.
+// The Resources page: its one section (lib/pages.ts). Editors change its words and
+// photo; the articles, the search and category filter over their cards, and the
+// sign-up form are always there. The featured post is the article flagged
+// `featured`, else the newest. Markup and classes match the captured theme.
 import PostCard from './PostCard.astro';
 import { cardMeta } from '../lib/format';
-import { bgImageSet } from '../lib/picture';
+import type { ResourcesData } from '../lib/content';
+import { background, bgImageSet } from '../lib/picture';
 import { listArticles, resourcesListing, type Article } from '../lib/articles';
+
+type Props = ResourcesData;
+const { lead = '', heading = '', intro = '', bg = '', signUp = '', signUpMore = '' } = Astro.props;
 
 // Featured: the flagged article, else the most recent by date. The grid: every
 // other article with an `indexOrder`, in that order (lib/articles.ts).
@@ -21,16 +23,16 @@ const categories = [...new Set(listed.map((a) => a.category).filter(Boolean))].s
 const featuredHref = featured ? `/resources/${featured.slug}` : '#';
 const searchText = (a: Article) => `${a.title} ${a.excerpt} ${a.category}`;
 ---
-<div class="page-hero blog">
+<div class="page-hero blog" data-cms-field={bg ? 'bg' : undefined}>
   <div class="grid-container">
     <div class="overlay"></div>
-    <div class="background-image" style={`background-image: ${bgImageSet('/assets/uploads/2024/10/blog-hero-scaled.jpg')};`}></div>
+    {bg && <div class="background-image" style={`background-image: ${background(bg)};`}></div>}
     <div class="grid-x">
       <div class="cell medium-10">
         <div class="content">
-          <p class="lead">Safe Harbours</p>
-          <h1>Resources</h1>
-          <p>From essential training materials to expert advice on trauma-informed care, our resources are designed to help you provide the best possible care for the children in your home.</p>
+          <p class="lead" data-cms-field="lead">{lead}</p>
+          <h1 data-cms-field="heading">{heading}</h1>
+          <p data-cms-field="intro">{intro}</p>
           <div class="filter">
             <label class="sr-only" for="res-search">Search resources</label>
             <input id="res-search" class="res-search" type="search" placeholder="Search resources…" autocomplete="off" />
@@ -44,10 +46,8 @@ const searchText = (a: Article) => `${a.title} ${a.excerpt} ${a.category}`;
   </div>
 </div>
 
-{/* The captured theme leaves .feature-post__container unclosed (the browser
-   auto-closes it at #content's end, nesting the grid + newsletter inside it).
-   We reproduce that exactly: emit the open tag raw and never close it. */}
-<Fragment set:html={'<div class="feature-post__container">'} />
+{/* As in the captured theme, the grid and the sign-up are inside this one too. */}
+<div class="feature-post__container">
   {featured && (
     <div class="feature-post" data-res-card data-category={featured.category} data-search={searchText(featured)}>
       <div class="feature-post__border grid-x">
@@ -96,7 +96,7 @@ const searchText = (a: Article) => `${a.title} ${a.excerpt} ${a.category}`;
     <div class="grid-x align-middle">
       <div class="cell medium-6 large-5">
         <div class="introduction">
-          <h3>Sign Up for <br />Email Notifications</h3>
+          <h3><span data-cms-field="signUp">{signUp}</span>{signUpMore && <Fragment> <br /><span data-cms-field="signUpMore">{signUpMore}</span></Fragment>}</h3>
         </div>
       </div>
       <div class="cell medium-6 large-offset-1">
@@ -131,6 +131,7 @@ const searchText = (a: Article) => `${a.title} ${a.excerpt} ${a.category}`;
     </div>
   </div>
 </section>
+</div>
 
 <style>
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }

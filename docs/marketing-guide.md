@@ -55,6 +55,10 @@ Foster Parent, Contact, etc.).
      picture is only decoration.
    - **Links:** select the words, click **Link**, and type a page here
      (`/contact-us`) or a full address. If an address can't be used, the editor says so.
+   - **Careers** and **Resources** are one form each: change the words and pictures,
+     and add or remove points under **Why work here**. The job list, the articles, the
+     search and the sign-up form are always there. Jobs are posted in FileDrop, and
+     articles are under **Resources** in the top bar.
 4. The status pill at the top shows **Saving… / Saved** — your draft is safe.
 5. When you're happy, click **Publish changes**. The live site updates within a
    few seconds.

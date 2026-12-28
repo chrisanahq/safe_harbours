@@ -1,46 +1,31 @@
 ---
-// "Why work with Safe Harbours?" — replaces the mirrored icon-card triptych with
-// an editorial, asymmetric layout: intro on the left, a big-numbered 01/02/03 list
-// on the right. Brand: navy headings, gold number rules, coral eyebrow/links.
-const points = [
-  {
-    title: 'Meaningful Impact',
-    body: "Every day, you'll make a direct difference for children facing significant challenges. This is work that changes lives — including yours.",
-  },
-  {
-    title: 'Collaborative Environment',
-    body: 'Our team runs on trust, compassion, and support. We work together for the best outcomes for children, foster parents, and staff alike.',
-  },
-  {
-    title: 'Growth & Development',
-    body: 'Ongoing training and professional development make sure you have the skills and the confidence to thrive in your role.',
-  },
-];
+// The Careers page's "why work here": the intro on the left, the points as a
+// big-numbered 01/02/03 list on the right. Brand: navy headings, gold number rules,
+// coral eyebrow/links.
+import type { CareersData } from '../lib/content';
+type Props = CareersData;
+const { whyEyebrow = '', whyHeading = '', whyText = '', whyLabel = '', points = [] } = Astro.props;
 ---
 <section class="whywork" aria-labelledby="whywork-title">
   <div class="grid-container">
     <div class="whywork__inner">
       <div class="whywork__intro">
-        <p class="whywork__eyebrow">Why work here</p>
-        <h2 class="whywork__title" id="whywork-title">Why work with Safe Harbours?</h2>
-        <p class="whywork__lead">
-          We offer a range of positions — from full-time roles to flexible, part-time options.
-          Whether you work directly with foster families or support the team behind the scenes,
-          there's a place for you here.
-        </p>
-        <p class="whywork__cta"><a href="#job_list">See current openings →</a></p>
+        {whyEyebrow && <p class="whywork__eyebrow" data-cms-field="whyEyebrow">{whyEyebrow}</p>}
+        <h2 class="whywork__title" id="whywork-title" data-cms-field="whyHeading">{whyHeading}</h2>
+        <p class="whywork__lead" data-cms-field="whyText">{whyText}</p>
+        {whyLabel && <p class="whywork__cta"><a href="#job_list"><span data-cms-field="whyLabel">{whyLabel}</span> →</a></p>}
       </div>
 
       <ol class="whywork__list">
         {points.map((p, i) => (
-          <li class="whywork__item">
+          <li class="whywork__item" data-cms-item={i}>
             <div class="whywork__marker">
               <span class="whywork__num">{String(i + 1).padStart(2, '0')}</span>
               <span class="whywork__rule" aria-hidden="true"></span>
             </div>
             <div class="whywork__body">
-              <h3>{p.title}</h3>
-              <p>{p.body}</p>
+              <h3 data-cms-field="title">{p.title}</h3>
+              <p data-cms-field="text">{p.text}</p>
             </div>
           </li>
         ))}

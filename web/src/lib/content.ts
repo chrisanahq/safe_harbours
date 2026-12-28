@@ -7,6 +7,7 @@
 // affecting the live site, then hit Publish (copies draft → published).
 import { requireDb } from './db';
 import { safeFormConversions, conversionFor } from './form-conversions';
+import { isRecord } from './plain-object';
 import { startingBlocks } from './starting-blocks';
 import { keepFirstStatement, keepStatements, publishKeeping } from './versions';
 
@@ -118,6 +119,38 @@ export interface HomeHeroData {
   featureBody?: string;
   img?: ZigImage;
   bg?: string; // behind the title on a phone; missing: the site's own photo
+}
+
+/** The Careers page's own words and pictures. Its jobs come from lib/careers.ts. */
+export interface CareersData {
+  heading?: string;
+  intro?: string;
+  label?: string;
+  img?: ZigImage;
+  jobsHeading?: string;
+  noJobs?: string; // with no openings: the words before, in and after the email link
+  noJobsLink?: string;
+  noJobsAfter?: string;
+  collegeHeading?: string;
+  collegeText?: string;
+  collegeLabel?: string;
+  collegeHref?: string;
+  collegeImg?: ZigImage;
+  whyEyebrow?: string;
+  whyHeading?: string;
+  whyText?: string;
+  whyLabel?: string;
+  points?: Reason[];
+}
+
+/** The Resources page's own words and photo. Its articles come from lib/articles.ts. */
+export interface ResourcesData {
+  lead?: string;
+  heading?: string;
+  intro?: string;
+  bg?: string;
+  signUp?: string;
+  signUpMore?: string;
 }
 
 /** A heading, optional text, and up to three columns that each hold a list. */
@@ -341,6 +374,23 @@ export async function getBlocksForView(page: string, slot: string, preview: bool
     if (draft.length) return draft;
   }
   return getBlocks(page, slot, 'published');
+}
+
+/**
+ * The one section of a page that is a single section (Careers, Resources), for
+ * rendering. There always is one: when what is stored can't be read, it is what
+ * the page starts from, so the jobs and articles drawn with it never go missing.
+ */
+export async function getSectionForView(page: 'careers' | 'resources', preview: boolean): Promise<{ kind: string; body: string }> {
+  const [start] = startingBlocks(page);
+  const readable = (b: Block) => {
+    try {
+      return b.kind === start.kind && isRecord(JSON.parse(b.body));
+    } catch {
+      return false;
+    }
+  };
+  return (await getBlocksForView(page, 'main', preview)).find(readable) ?? start;
 }
 
 /** The writes that replace every block in a (page, slot, state) with the supplied list, in order. */

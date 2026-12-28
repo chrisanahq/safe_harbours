@@ -4,9 +4,12 @@
 // and the first publish keeps it as the first old version. Shown to visitors too
 // if the database can't be read.
 import { startingMenu } from '../data/nav';
+import { BLOCK_SPECS } from './blocks';
 
 const STARTING: Record<string, { kind: string; body: object }> = {
   menu: { kind: 'menu', body: startingMenu },
+  careers: { kind: 'careers', body: BLOCK_SPECS.careers.defaults },
+  resources: { kind: 'resources', body: BLOCK_SPECS.resources.defaults },
 };
 
 /** The sections a page starts from; none for a page that has always been in the database. */
