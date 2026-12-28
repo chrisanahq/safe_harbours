@@ -7,6 +7,7 @@
 // affecting the live site, then hit Publish (copies draft → published).
 import { requireDb } from './db';
 import { safeFormConversions, conversionFor } from './form-conversions';
+import { startingBlocks } from './starting-blocks';
 import { keepFirstStatement, keepStatements, publishKeeping } from './versions';
 
 export type State = 'draft' | 'published';
@@ -309,12 +310,15 @@ export async function getBlocksStrict(page: string, slot: string, state: State):
     .prepare('SELECT id, page, slot, kind, body, position FROM content_blocks WHERE page = ? AND slot = ? AND state = ? ORDER BY position ASC')
     .bind(page, slot, state)
     .all<Block>();
-  return results;
+  return results.length || state === 'draft' ? results : startingRows(page, slot);
 }
 
-/** The same read for the public pages, which must never 500: empty list on any error. */
+/** What the page starts from, for one that was never published (lib/starting-blocks.ts). */
+const startingRows = (page: string, slot: string): Block[] => startingBlocks(page).map((b, position) => ({ id: 0, page, slot, ...b, position }));
+
+/** The same read for the public pages, which must never 500: on any error, what the page starts from (nothing, for most). */
 export async function getBlocks(page: string, slot: string, state: State = 'published'): Promise<Block[]> {
-  return getBlocksStrict(page, slot, state).catch(() => []);
+  return getBlocksStrict(page, slot, state).catch(() => (state === 'draft' ? [] : startingRows(page, slot)));
 }
 
 /**

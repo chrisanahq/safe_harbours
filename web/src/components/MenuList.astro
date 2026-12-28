@@ -1,0 +1,36 @@
+---
+// The menu as a list, on the page an editor sees beside the Menu form (and for an
+// old version of it): the top menu itself folds away on a narrow screen. The real
+// menus, at the top and bottom of the same page, are drawn from the same section.
+import { offlineAmong } from '../lib/menu';
+import { normalizePath, type MenuEntry } from '../data/nav';
+
+interface Props { main: MenuEntry[]; footer: MenuEntry[] }
+const { main, footer } = Astro.props;
+const offline = await offlineAmong([...main, ...footer].map((e) => e.href));
+const lists = [['Top menu', main], ['Links at the bottom', footer]] as const;
+---
+<div class="grid-container menu-list">
+  {lists.map(([title, entries]) => (
+    <section>
+      <h2 class="m-h4">{title}</h2>
+      <ul>
+        {entries.map((e, i) => (
+          <li class:list={[{ under: e.under && i > 0 }]}>
+            <strong>{e.label}</strong> <span>{e.href}</span>
+            {offline.has(normalizePath(e.href)) && <em>Hidden: that page isn’t live</em>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))}
+</div>
+
+<style>
+  .menu-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 2rem; padding-block: 11rem 4rem; }
+  .menu-list ul { list-style: none; margin: 1rem 0 0; }
+  .menu-list li { padding: 0.5rem 0; border-top: 1px solid #dfe2e8; overflow-wrap: anywhere; }
+  .menu-list li.under { margin-left: 1.75rem; }
+  .menu-list span { color: #5c6478; font-size: 0.9rem; }
+  .menu-list em { display: block; color: #b3261e; font-size: 0.9rem; }
+</style>

@@ -1,6 +1,6 @@
 # Editing more like WordPress: what was found, and the plan
 
-Status: decided 2026-12-27 (below). Step 1, the bug fixes, went live on 2026-12-27 (#83), and so did step 2, old versions (#87). Step 3, editing on the page, went live the same day (#88). Step 4, pictures, is built. Reviewed at `eb53538` on 2026-12-27, on a local copy with sample content plus read-only visits to the public site.
+Status: decided 2026-12-27 (below). Step 1, the bug fixes, went live on 2026-12-27 (#83), and so did step 2, old versions (#87). Step 3, editing on the page, went live the same day (#88). Step 4, pictures, went live on 2026-12-28 (#90), with the wording fixes and six topics for the articles. Step 5, pages and menu, is being built. Reviewed at `eb53538` on 2026-12-27, on a local copy with sample content plus read-only visits to the public site.
 
 Four testers and one researcher worked through the editor and the site; a second agent then tried to disprove every reported bug. Severity below is the second agent's.
 
@@ -15,6 +15,9 @@ The owner misses all four (2026-12-27): editing on the page, undo and old versio
 | Where should old versions be kept? | "In one new table": also records who published each version |
 | The picture library as drawn: one window, remove or swap, title photos, pictures in articles, descriptions | "Yes, and add deleting": deleting is refused while a page uses the picture |
 | Wrong wording on live pages | "Draft fixes for me (Recommended)": nothing is published until he approves it |
+| Pages and menu as drawn (2026-12-28): a menu with Publish and old versions; Copy, Take offline and Change the address for campaign pages and articles; editable words on Careers and Resources | "Yes, build it all (Recommended)" |
+| Where the link to Our Impact goes (2026-12-28) | "Under Our Story (Recommended)" |
+| Should the 12 main pages go offline or change address too? (2026-12-28) | "No, keep them fixed (Recommended)": they can be copied, and left out of the menu |
 
 Schema sign-off: 2026-12-27, owner, "In one new table" (one new table for old versions, recording who published each; the last 50 published versions of each page are kept; undone by removing the table).
 

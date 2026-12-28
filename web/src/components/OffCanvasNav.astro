@@ -1,13 +1,12 @@
 ---
 // Mobile off-canvas menu panel (#offCanvas). Foundation binds to the id +
 // data-off-canvas / data-transition attributes, so they're preserved exactly.
-// Uses the same mainMenu as the desktop header, but as ul#menu-header-menu-1
-// with per-<li> ids (matching the captured theme).
+// Shows the same menu as the header.
 import SiteNav from './SiteNav.astro';
-import { mainMenu } from '../data/nav';
+import type { NavItem } from '../data/nav';
 
-interface Props { path: string }
-const { path } = Astro.props;
+interface Props { path: string; menu: NavItem[] }
+const { path, menu } = Astro.props;
 ---
 <div class="off-canvas position-right hide-for-large" id="offCanvas" data-off-canvas data-transition="overlap">
   <div class="cell shrink">
@@ -21,5 +20,5 @@ const { path } = Astro.props;
       <path d="M29 26.8936L2 1.99994" stroke="#484E5E" stroke-width="3" stroke-linecap="round"></path>
     </svg>
   </button>
-  <SiteNav items={mainMenu} ulId="menu-header-menu-1" ulClass="site-navigation" withLiIds={true} path={path} />
+  <SiteNav items={menu} ulId="menu-header-menu-1" ulClass="site-navigation" path={path} />
 </div>

@@ -1,0 +1,18 @@
+---
+// What the Menu editor's preview shows: the draft of the menu, where visitors will
+// see it (at the top and the bottom), and as a list.
+export const prerender = false;
+
+import BlockRenderer from '../../components/BlockRenderer.astro';
+import ThemeLayout from '../../layouts/ThemeLayout.astro';
+import { isAuthed } from '../../lib/admin';
+import { getBlocksForView } from '../../lib/content';
+import { menusFrom } from '../../lib/menu';
+
+if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
+
+const blocks = await getBlocksForView('menu', 'main', true);
+---
+<ThemeLayout name="home" title="Menu" noindex uncounted menus={await menusFrom(blocks)}>
+  {blocks.map((b, i) => <BlockRenderer block={b} index={i} />)}
+</ThemeLayout>

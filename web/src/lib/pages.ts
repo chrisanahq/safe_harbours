@@ -42,6 +42,7 @@ export interface EditablePage {
   single?: BlockKind; // page is one fixed block of this kind
   numbered?: boolean; // show ordinal labels + numbered preview
   addLabel?: string; // palette button label override (single-kind palettes)
+  preview?: string; // what the editor's preview shows, when not the page itself
 }
 
 // Ordered for the admin list: the front page first, then the about/marketing
@@ -142,6 +143,16 @@ export const EDITABLE_PAGES: EditablePage[] = [
     path: '/terms-conditions',
     blurb: 'The full terms & conditions text.',
     palette: ALL_KINDS,
+  },
+  {
+    key: 'menu',
+    slot: 'main',
+    name: 'Menu',
+    path: '/',
+    preview: '/admin/menu-preview',
+    blurb: 'The menu at the top of every page, and the links at the bottom.',
+    palette: [],
+    single: 'menu',
   },
 ];
 

@@ -424,6 +424,34 @@ export const BLOCK_SPECS = {
       bg: '',
     },
   },
+  // The top menu and the footer's links: the one section of the page "menu" (lib/menu.ts).
+  menu: {
+    label: 'Menu',
+    fields: [
+      {
+        n: 'main',
+        t: 'repeater',
+        l: 'Top menu (the last one shows as the yellow button)',
+        addLabel: 'menu item',
+        item: [
+          { n: 'label', t: 'plain', l: 'Words' },
+          { n: 'href', t: 'url', l: 'Page or link' },
+          { n: 'under', t: 'toggle', l: 'Sits under the item above' },
+        ],
+      },
+      {
+        n: 'footer',
+        t: 'repeater',
+        l: 'Links at the bottom of every page',
+        addLabel: 'link',
+        item: [
+          { n: 'label', t: 'plain', l: 'Words' },
+          { n: 'href', t: 'url', l: 'Page or link' },
+        ],
+      },
+    ],
+    defaults: { main: [], footer: [] },
+  },
   // Older sections whose content is free-form layout markup. The form cannot
   // represent it, so the editor shows the section but offers no fields: every
   // value in it is a layout setting, kept only while it matches what is stored.

@@ -27,6 +27,7 @@ import ColumnLists from './ColumnLists.astro';
 import ReasonsBanner from './ReasonsBanner.astro';
 import IntroBand from './IntroBand.astro';
 import JobApplication from './JobApplication.astro';
+import MenuList from './MenuList.astro';
 import type {
   Hero as HeroData,
   ZigRow,
@@ -53,6 +54,7 @@ import type {
   IntroBandData,
 } from '../lib/content';
 import { jobOf } from '../lib/job-pages';
+import { menuIn } from '../lib/menu';
 
 interface Props {
   block: { kind: string; body: string };
@@ -96,6 +98,7 @@ const reasonsBanner = block.kind === 'reasonsBanner' ? parse<ReasonsBannerData>(
 const introBand = block.kind === 'introBand' ? parse<IntroBandData>(block.body) : null;
 // Only its text values are kept (lib/job-pages.ts).
 const jobApplication = block.kind === 'jobApplication' ? jobOf([block]) : null;
+const menu = block.kind === 'menu' ? menuIn([block]) : null;
 ---
 <div class="cms-block-wrap" data-cms-block={index}>
   {hero && <Hero lead={hero.lead} heading={hero.heading} intro={hero.intro} bg={hero.bg} variant={hero.variant} />}
@@ -109,6 +112,8 @@ const jobApplication = block.kind === 'jobApplication' ? jobOf([block]) : null;
   )}
 
   {cta && <Cta compact={jobDetail} heading={cta.heading} body={cta.body} label={cta.label} href={cta.href} img={cta.img} />}
+
+  {menu && <MenuList main={menu.main} footer={menu.footer} />}
 
   {heading && (
     <div class="grid-container">

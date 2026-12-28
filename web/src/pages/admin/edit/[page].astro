@@ -40,7 +40,7 @@ try {
 }
 const blocks = stored.map((b) => ({ kind: b.kind, body: b.body }));
 const unpublished = await hasUnpublishedChanges(page.key, page.slot);
-const previewSrc = `${page.path}?preview=1`;
+const previewSrc = `${page.preview ?? page.path}?preview=1`;
 
 const single = page.single ?? null;
 const showPalette = page.palette.length > 0;
