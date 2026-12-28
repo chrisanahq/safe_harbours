@@ -74,7 +74,7 @@ const FIX_LABELS: Record<FixId, string> = {
   'ai-questions': 'Answer questions people ask',
   'ai-facts': 'Add facts and Ontario details',
   'ai-scannable': 'Break up the text with lists and sections',
-  'ai-trust': 'Complete the page’s details',
+  'ai-trust': 'Review the page’s details and dates',
   visibility: 'Check pages hidden from search or not published',
   'ai-crawlers': 'Put the article on the Resources page', // all that is left of it: see pageIssues
   'ai-schema': 'Add an FAQ section',
