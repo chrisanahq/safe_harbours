@@ -1,0 +1,9 @@
+---
+// What the link boxes suggest while typing (composer.js points them here).
+import type { SiteAddress } from '../lib/site-addresses';
+
+interface Props { list: SiteAddress[] }
+---
+<datalist id="site-addresses">
+  {Astro.props.list.map((a) => <option value={a.path}>{a.name}</option>)}
+</datalist>

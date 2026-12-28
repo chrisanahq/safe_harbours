@@ -10,9 +10,11 @@ import ThemeLayout from '../../../layouts/ThemeLayout.astro';
 import { isAuthed } from '../../../lib/admin';
 import { notLoaded } from '../../../lib/admin-load-error';
 import { readingMinutes, withContents, withPictures } from '../../../lib/article-contents';
+import { campaignLook } from '../../../lib/blocks';
 import { articleFrom } from '../../../lib/history';
 import { JOB_KIND, jobOf, jobTitle } from '../../../lib/job-pages';
 import type { Page, PageBlock } from '../../../lib/landing-pages';
+import { menusFrom } from '../../../lib/menu';
 import { getVersion } from '../../../lib/versions';
 
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
@@ -32,9 +34,10 @@ const blocks = version.kind === 'page' ? (version.body as PageBlock[]) : version
 // A job page has a layout of its own (pages/careers/[slug].astro).
 const job = version.kind === 'campaign' ? jobOf(blocks) : null;
 // Which page's theme settings to draw it with (_mirror/); Our Impact uses Our Story's.
-const layout = article ? 'resources' : version.kind === 'campaign' ? 'landing' : version.item === 'our-impact' ? 'our-story' : version.item;
+const layout = article ? 'resources' : version.kind === 'campaign' ? campaignLook(blocks) : version.item === 'our-impact' ? 'our-story' : version.item === 'menu' ? 'home' : version.item;
+const menus = version.kind === 'page' && version.item === 'menu' ? await menusFrom(blocks) : undefined;
 ---
-<ThemeLayout name={layout} title={version.title} noindex uncounted>
+<ThemeLayout name={layout} title={version.title} noindex uncounted menus={menus}>
   {article && text ? (
     <ResourceArticle
       slug={article.slug}

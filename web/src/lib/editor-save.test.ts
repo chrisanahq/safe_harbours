@@ -164,7 +164,7 @@ describe('saving in the admin editors', () => {
     await calls[0].answer({ status: 409, json: () => Promise.resolve({ ok: false, error: 'Someone else changed this' }) });
     await vi.advanceTimersByTimeAsync(5000);
     expect(shown('save')).toBe('Not saved');
-    expect(await (window as unknown as { shSaveNow: () => Promise<boolean> }).shSaveNow()).toBe(false);
+    expect(await (window as unknown as { shWholePage: (url: string, body: object) => Promise<{ ok: boolean }> }).shWholePage('/do', {})).toMatchObject({ ok: false });
     expect(shown('save')).toBe('Not saved');
     expect(calls).toHaveLength(1);
   });
@@ -249,6 +249,40 @@ describe('saving in the admin editors', () => {
     expect(said(calls[1])).toBe('two');
   });
 
+  it('saves first before something is done with the whole page, and saves nothing after it', async () => {
+    const { calls, type } = start('opened');
+    const whole = (window as unknown as { shWholePage: (url: string, body: object, o?: { stays?: boolean }) => Promise<{ ok: boolean }> }).shWholePage;
+    type('last words');
+    const done = whole('/do', { action: 'move' });
+    expect(calls.map((c) => c.url)).toEqual(['/save']);
+    await calls[0].answer(ok({ base: 'later' }));
+    expect(calls[1].url).toBe('/do');
+    expect(JSON.parse(calls[1].body)).toEqual({ action: 'move', base: 'later', mine: [] });
+    type('typed meanwhile');
+    await vi.advanceTimersByTimeAsync(2000);
+    await calls[1].answer(ok());
+    expect((await done).ok).toBe(true);
+    window.dispatchEvent(new Event('pagehide'));
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(calls).toHaveLength(2);
+    // Copied, or refused: this page is still here, and what was typed is saved.
+    const copied = whole('/do', { action: 'copy' }, { stays: true });
+    await vi.advanceTimersByTimeAsync(0);
+    await calls[2].answer(ok());
+    expect((await copied).ok).toBe(true);
+    expect(said(calls[3])).toBe('typed meanwhile');
+  });
+
+  it('does nothing with the whole page when what is on screen can’t be saved first', async () => {
+    const { calls, type } = start();
+    const whole = (window as unknown as { shWholePage: (url: string, body: object) => Promise<{ ok: boolean }> }).shWholePage;
+    type('mine');
+    const done = whole('/do', {});
+    await calls[0].answer({ status: 500, json: () => Promise.resolve({ ok: false }) });
+    expect((await done).ok).toBe(false);
+    expect(calls).toHaveLength(1);
+  });
+
   it('finishes the save before following a link out of the editor', () => {
     const { calls, type } = start();
     type('last words');
@@ -256,6 +290,25 @@ describe('saving in the admin editors', () => {
     document.getElementById('back')?.dispatchEvent(click);
     expect(click.defaultPrevented).toBe(true);
     expect(said(calls[0])).toBe('last words');
+  });
+
+  it('goes on saying that a page isn’t live, until it is published', async () => {
+    const { calls, type, shown, publish } = start();
+    document.body.insertAdjacentHTML('beforeend', '<a id="open-live" hidden></a>');
+    document.getElementById('livenote')?.append('This page isn’t live');
+    type('one');
+    expect([shown('livenote'), publish.disabled]).toEqual(['This page isn’t live', false]);
+    publish.click();
+    await calls[0].answer(ok());
+    type('two'); // while it is being published
+    await calls[1].answer(ok());
+    expect(shown('livenote')).toContain('unpublished changes');
+    await vi.advanceTimersByTimeAsync(700);
+    await calls[2].answer(ok());
+    publish.click();
+    await calls[3].answer(ok()); // what is on screen, once more
+    await calls[4].answer(ok());
+    expect(shown('livenote')).toContain('up to date');
   });
 
   it('keeps Publish on for what was typed while publishing, and tries a failed publish again as a publish', async () => {

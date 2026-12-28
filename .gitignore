@@ -46,10 +46,9 @@ Thumbs.db
 # Drafts inbox (local only)
 web/_drafts/
 
-# Under _mirror/, only the per-page settings (*.meta.json) and the careers page's
-# captured markup (careers.main.html) are tracked; ignore any other capture files.
+# Under _mirror/, only the per-page settings (*.meta.json) are tracked; ignore any
+# other capture files.
 web/_mirror/*.html
-!web/_mirror/*.main.html
 web/_mirror/raw.json
 
 # The article import's output (web/import/wordpress.ts): applied to a database, never committed.

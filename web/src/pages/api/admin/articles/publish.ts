@@ -1,7 +1,8 @@
 import type { APIRoute } from 'astro';
 import { editorOf, isAuthed } from '../../../../lib/admin';
 import { publishArticle } from '../../../../lib/articles';
-import { flushPublicPages } from '../../../../lib/cache';
+import { flushItem } from '../../../../lib/cache';
+import { hiddenBy } from '../../../../lib/history';
 import { json } from '../../../../lib/json-response';
 
 // Promote an article's draft to published (makes it live on /resources).
@@ -18,9 +19,10 @@ export const POST: APIRoute = async ({ request }) => {
   const slug = raw && typeof raw === 'object' && 'slug' in raw && typeof raw.slug === 'string' ? raw.slug : '';
   if (!slug) return json({ ok: false, error: 'Missing slug' }, 400);
   try {
+    const hidden = await hiddenBy('article', slug);
+    if (hidden) return json({ ok: false, error: `Not published. ${hidden}` }, 400);
     if (!(await publishArticle(slug, await editorOf(request)))) return json({ ok: false, error: 'There is no draft to publish.' }, 400);
-    // The article page and the /resources index both change — flush both.
-    await flushPublicPages(new URL(request.url).origin, [`/resources/${slug}`, '/resources']);
+    await flushItem(new URL(request.url).origin, 'article', slug);
   } catch (err) {
     console.error('admin/articles/publish: publish failed', err);
     return json({ ok: false, error: 'Could not publish. Please try again.' }, 500);

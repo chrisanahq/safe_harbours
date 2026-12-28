@@ -5,7 +5,7 @@
 export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
-import OldVersions from '../../../components/OldVersions.astro';
+import PageActions from '../../../components/PageActions.astro';
 import { currentStamp } from '../../../lib/history';
 import { isAuthed } from '../../../lib/admin';
 import { listAdminArticlesStrict, hasUnpublishedChanges, getArticleForEditing, type AdminArticle, type Article } from '../../../lib/articles';
@@ -55,11 +55,13 @@ const live = all.some((a) => a.slug === slug && a.published);
       </div>
       <h1>Edit article</h1>
       <p class="livenote" id="livenote" data-pending={String(unpublished)}>
-        {unpublished
+        {!live
+          ? 'This article isn’t live, so visitors can’t see it. Click “Publish changes” to put it on the site.'
+          : unpublished
           ? 'You have unpublished changes. Click “Publish changes” to put them on the live site.'
           : 'This article is up to date with the live site.'}
       </p>
-      <OldVersions kind="article" item={slug} noun="article" live={live} />
+      <PageActions kind="article" item={slug} noun="article" live={live} address={`/resources/${slug}`} />
       <p class="muted hint">In the preview, click the title to type right there, any word of the article to open its box at that word, or the main photo to change it.</p>
 
       <form id="form" autocomplete="off">
@@ -83,7 +85,7 @@ const live = all.some((a) => a.slug === slug && a.published);
 
         <section class="group">
           <h2 class="group-head">Listing &amp; details</h2>
-          <label>Web address <span class="muted">— set automatically, can’t be changed</span></label>
+          <label>Web address <span class="muted">— “Change the address” is at the top</span></label>
           <p class="urlnote">/resources/{slug}</p>
 
           <div class="two">

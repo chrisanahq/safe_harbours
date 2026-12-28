@@ -9,10 +9,13 @@ interface Props {
   field?: string;
   sizes?: string;
   loading?: 'lazy' | 'eager';
+  /** 'high' for the big photo at the top of a page. */
+  fetchpriority?: 'high';
   style?: string;
 }
-const { img = {}, field, sizes = '100vw', loading = 'lazy', style } = Astro.props;
-const size = { width: img.w, height: img.h, decoding: 'async', loading, style } as const;
+const { field, sizes = '100vw', loading = 'lazy', fetchpriority, style } = Astro.props;
+const img = Astro.props.img ?? {};
+const size = { width: img.w, height: img.h, decoding: 'async', loading, fetchpriority, style } as const;
 ---
 {img.jpg && (
   <picture data-cms-field={field}>

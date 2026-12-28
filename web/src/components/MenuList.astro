@@ -1,0 +1,52 @@
+---
+// The menu as a list, on the page an editor sees beside the Menu form (and for an
+// old version of it): the top menu itself folds away on a narrow screen. The real
+// menus, at the top and bottom of the same page, are drawn from the same section.
+import { isHidden, offlineAmong } from '../lib/menu';
+import type { MenuEntry } from '../data/nav';
+
+interface Props { main: MenuEntry[]; footer: MenuEntry[] }
+const { main, footer } = Astro.props;
+const offline = await offlineAmong([...main, ...footer].map((e) => e.href));
+
+/** Each line, and why visitors don't see it. */
+function rows(entries: MenuEntry[]) {
+  let above = false; // whether the item above, which this may sit under, is hidden
+  return entries.map((e, i) => {
+    const under = e.under === true && i > 0;
+    const hidden = isHidden(e, offline);
+    const why = !e.href ? 'Not shown: it has no link' : hidden ? 'Hidden: that page isn’t live' : under && above ? 'Hidden with the item above it' : '';
+    if (!under) above = hidden;
+    return { ...e, under, why };
+  });
+}
+const lists = [['Top menu', rows(main)], ['Links at the bottom', rows(footer)]] as const;
+---
+<div class="grid-container menu-list">
+  {lists.map(([title, entries]) => (
+    <section>
+      <h2 class="m-h4">{title}</h2>
+      <ul>
+        {entries.map((e) => (
+          <li class:list={[{ under: e.under }]}>
+            <strong>{e.label}</strong> <span>{e.href}</span>
+            {e.why && <em>{e.why}</em>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))}
+</div>
+
+<style>
+  .menu-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 2rem; padding-block: 11rem 4rem; }
+  .menu-list ul { list-style: none; margin: 1rem 0 0; }
+  .menu-list li { padding: 0.5rem 0; border-top: 1px solid #dfe2e8; overflow-wrap: anywhere; }
+  .menu-list li.under { margin-left: 1.75rem; }
+
+  /* Beside the form it is drawn as on a computer, shrunk to about half. */
+  @media (width >= 1024px) { .menu-list { font-size: 1.5rem; } }
+
+  .menu-list span { color: #5c6478; font-size: 0.9em; }
+  .menu-list em { display: block; color: #b3261e; font-size: 0.9em; }
+</style>

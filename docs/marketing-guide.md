@@ -55,15 +55,39 @@ Foster Parent, Contact, etc.).
      picture is only decoration.
    - **Links:** select the words, click **Link**, and type a page here
      (`/contact-us`) or a full address. If an address can't be used, the editor says so.
+   - **Careers** and **Resources** are one form each: change the words and pictures,
+     and add or remove points under **Why work here**. The job list, the articles, the
+     search and the sign-up form are always there. Jobs are posted in FileDrop, and
+     articles are under **Resources** in the top bar.
 4. The status pill at the top shows **Saving… / Saved** — your draft is safe.
 5. When you're happy, click **Publish changes**. The live site updates within a
    few seconds.
+
+**Copy** (under the page's name) makes a campaign page with the same sections, for you
+to change. The original stays as it is. The Menu, Careers and Resources have no Copy.
 
 > **Preview a draft before publishing:** the right-hand panel *is* your draft
 > preview. Use the **Desktop / Tablet / Mobile** buttons to check how it looks on
 > phones. The public never sees the draft — only you do, while signed in.
 
 ---
+
+### The menu
+
+Go to **Pages → Menu**. The first list is the menu at the top of every page, the second
+the links at the bottom.
+
+- **Add an item:** click **+ Add menu item**, type its words, then start typing in
+  **Page or link** and pick a page, or paste any address.
+- **Move it:** use ↑ and ↓, or drag ⠿. Items under it don't move along: move them too. The last item of the top menu shows as the yellow
+  button, so keep Contact Us last.
+- **Put it under another:** place it below that item and tick **Sits under the item
+  above**. On a computer it opens below that item; on a phone it always shows.
+- **Publish:** visitors see the new menu within about a minute. **Old versions** brings
+  any earlier menu back.
+
+An item whose page is offline hides by itself, and comes back with the page. The top menu
+has room for about eight short items on a computer.
 
 ## 2. Campaign & landing pages
 
@@ -94,8 +118,19 @@ moment you publish, no developer needed.
 (use your actual web address). Tracking bits like `?utm_source=…` on the end are
 fine — they won't break anything.
 
+**Copy a page:** click **Copy** under its name. The copy opens as a draft, so nothing is
+live until you publish it.
+
+**Take a page offline:** click **Take offline**. Visitors see "Page not found", and the
+menu leaves it out. It stays in your list as a draft; publish it again whenever you like.
+
+**Change the address:** click **Change the address** and type the new one. Within about a
+minute, old links, ads and bookmarks lead to the new address.
+
 **Delete a page:** open it and click **Delete this page** at the bottom (you'll
 be asked to confirm). You can bring it back for 30 days.
+
+These work the same way for articles.
 
 > New campaign pages are **hidden from search** and **not added to the site menu**
 > by default, so a half-built page never leaks out before you're ready.
@@ -121,7 +156,8 @@ To remove one, click **Remove** next to it (click again to confirm).
 
 - Both addresses must be **on this site** (start with `/`). You can't redirect to
   another website from here — that's on purpose, for safety.
-- You can't redirect built-in areas like `/admin`.
+- You can't redirect built-in areas like `/admin`, or a page that is live: visitors would
+  never see it. Take it offline or change its address first.
 - You can't create a loop (A → B → A) — it'll warn you.
 
 ---
@@ -217,14 +253,16 @@ want to compare two approaches now, the practical way is:
   brought back.
 - **I want to start my changes over.** Click **Old versions**, then **Throw away my
   unpublished changes**.
+- **A page won't publish, because its address sends visitors elsewhere.** There is a
+  redirect on it. Remove that under **Redirects**, then publish.
 - **I deleted a campaign page or an article.** It is under **Recently deleted** at the
   bottom of the list for 30 days. **Bring back** makes it a draft again.
 - **It says someone else changed this.** Two people, or two tabs, had the same page
   open. Copy anything you want to keep, then click **Reload and see the latest**.
 - **My change isn't showing.** Did you click **Publish changes**? Drafts are
   private until published. After publishing, give it a few seconds and refresh.
-- **Can I link to a campaign page from the menu?** Not yet — campaign pages are
-  standalone by design. Ask a developer if you need one in the main navigation.
+- **Can I link to a campaign page from the menu?** Yes. Publish the page, then add it
+  under **Pages → Menu**.
 - **Who can sign in?** Anyone with an approved work email. To add or remove a
   person, ask a developer (it's managed in Cloudflare Access).
 - **Something looks broken / I'm stuck.** Don't force it — message the dev team

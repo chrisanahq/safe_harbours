@@ -11,7 +11,7 @@
 // blocks.test.ts fails if a kind here has no renderer.
 //
 // This module must stay free of `cloudflare:workers` so it can be unit-tested.
-import { STANDARD_PICTURES } from './picture';
+import { pictureImg, STANDARD_PICTURES } from './picture';
 import { isRecord } from './plain-object';
 import { completeUrl, sanitizeRich, sanitizeUrl, toPlainText } from './sanitize';
 
@@ -38,6 +38,8 @@ export interface FieldSpec {
   t: FieldType;
   /** Label shown to editors. */
   l: string;
+  /** The part of the page this field and the ones after it are in: a heading above it in the form. */
+  part?: string;
   /** select: [value, label] pairs. */
   opts?: [string, string][];
   /** url: the only sites the address may point at (an embedded map or scheduler). */
@@ -63,6 +65,8 @@ export interface BlockSpec {
   defaults: Record<string, unknown>;
   /** Shown in the editor but not editable there (a layout the form cannot represent). */
   locked?: boolean;
+  /** The main page this section belongs to, when the theme styles it there only (campaignLook). */
+  look?: string;
 }
 
 /** What a job is: the values are Google's employment types, comma-separated (lib/job-pages.ts). */
@@ -295,6 +299,7 @@ export const BLOCK_SPECS = {
   },
   contactHero: {
     label: 'Contact hero',
+    look: 'contact-us',
     fields: [
       { n: 'heading', t: 'plain', l: 'Title' },
       { n: 'description', t: 'rich', l: 'Intro (optional)' },
@@ -324,6 +329,7 @@ export const BLOCK_SPECS = {
   },
   homeHero: {
     label: 'Home hero',
+    look: 'home',
     fields: [
       { n: 'heading', t: 'plain', l: 'Title' },
       { n: 'intro', t: 'rich', l: 'Intro' },
@@ -360,6 +366,7 @@ export const BLOCK_SPECS = {
   },
   reasonsBanner: {
     label: 'Banner with numbered reasons',
+    look: 'home',
     fields: [
       { n: 'eyebrow', t: 'plain', l: 'Small line above the heading' },
       { n: 'heading', t: 'plain', l: 'Heading' },
@@ -378,6 +385,7 @@ export const BLOCK_SPECS = {
   },
   introBand: {
     label: 'Photo band with intro',
+    look: 'home',
     fields: [
       { n: 'eyebrow', t: 'plain', l: 'Small line above the heading' },
       { n: 'heading', t: 'plain', l: 'Heading' },
@@ -424,6 +432,121 @@ export const BLOCK_SPECS = {
       bg: '',
     },
   },
+  // The top menu and the footer's links: the one section of the page "menu" (lib/menu.ts).
+  menu: {
+    label: 'Menu',
+    fields: [
+      {
+        n: 'main',
+        t: 'repeater',
+        l: 'Top menu (the last one shows as the yellow button)',
+        addLabel: 'menu item',
+        item: [
+          { n: 'label', t: 'plain', l: 'Words' },
+          { n: 'href', t: 'url', l: 'Page or link' },
+          { n: 'under', t: 'toggle', l: 'Sits under the item above' },
+        ],
+      },
+      {
+        n: 'footer',
+        t: 'repeater',
+        l: 'Links at the bottom of every page',
+        addLabel: 'link',
+        item: [
+          { n: 'label', t: 'plain', l: 'Words' },
+          { n: 'href', t: 'url', l: 'Page or link' },
+        ],
+      },
+    ],
+    defaults: { main: [], footer: [] },
+  },
+  // The Careers page and the Resources page: the one section of each, with the
+  // page's own words and pictures. What they start with is what those pages said
+  // before editors could change them (lib/starting-blocks.ts).
+  careers: {
+    label: 'Careers page',
+    fields: [
+      { n: 'heading', t: 'plain', l: 'Title', part: 'Top of the page' },
+      { n: 'intro', t: 'text', l: 'Text under the title' },
+      { n: 'label', t: 'plain', l: 'Words of the link to the job list' },
+      { n: 'img', t: 'image', l: 'Photo' },
+      { n: 'jobsHeading', t: 'plain', l: 'Heading', part: 'Job list' },
+      { n: 'noJobs', t: 'text', l: 'With no openings: the words before the email link' },
+      { n: 'noJobsLink', t: 'plain', l: 'With no openings: the words of the email link' },
+      { n: 'noJobsAfter', t: 'plain', l: 'With no openings: the words after it' },
+      { n: 'collegeHeading', t: 'plain', l: 'Heading', part: 'Student placements' },
+      { n: 'collegeText', t: 'rich', l: 'Text' },
+      { n: 'collegeLabel', t: 'plain', l: 'Button label' },
+      { n: 'collegeHref', t: 'url', l: 'Button link' },
+      { n: 'collegeImg', t: 'image', l: 'Picture' },
+      { n: 'whyEyebrow', t: 'plain', l: 'Small line above the heading', part: 'Why work here' },
+      { n: 'whyHeading', t: 'plain', l: 'Heading' },
+      { n: 'whyText', t: 'text', l: 'Text' },
+      { n: 'whyLabel', t: 'plain', l: 'Words of the link to the job list' },
+      {
+        n: 'points',
+        t: 'repeater',
+        l: 'Points (they are numbered by themselves)',
+        addLabel: 'point',
+        item: [
+          { n: 'title', t: 'plain', l: 'Point' },
+          { n: 'text', t: 'text', l: 'Explanation' },
+        ],
+      },
+    ],
+    defaults: {
+      heading: 'Careers',
+      intro: 'Help children and young people feel safe, build trust and find a sense of belonging in a foster home.',
+      label: 'See current openings',
+      img: pictureImg('/assets/uploads/2024/10/Hero-Section-scaled.jpg'),
+      jobsHeading: 'Current openings',
+      noJobs: 'There are no open positions right now. Check back soon or',
+      noJobsLink: 'email us your résumé',
+      noJobsAfter: 'for future opportunities.',
+      collegeHeading: 'In College?',
+      collegeText: '<p>We work with a number of colleges across Ontario to help students in the child and youth care field complete their diplomas. Let us know if you would like to do your student placement with us at Safe Harbours.</p>',
+      collegeLabel: 'Get in Touch',
+      collegeHref: '/contact-us',
+      collegeImg: pictureImg('/assets/uploads/2024/11/CollegeKids-NoCircle.png'),
+      whyEyebrow: 'Why work here',
+      whyHeading: 'Why work with Safe Harbours?',
+      whyText: "We offer a range of positions — from full-time roles to flexible, part-time options. Whether you work directly with foster families or support the team behind the scenes, there's a place for you here.",
+      whyLabel: 'See current openings',
+      points: [
+        {
+          title: 'Meaningful Impact',
+          text: "Every day, you'll make a direct difference for children facing significant challenges. This is work that changes lives — including yours.",
+        },
+        {
+          title: 'Collaborative Environment',
+          text: 'Our team runs on trust, compassion, and support. We work together for the best outcomes for children, foster parents, and staff alike.',
+        },
+        {
+          title: 'Growth & Development',
+          text: 'Ongoing training and professional development make sure you have the skills and the confidence to thrive in your role.',
+        },
+      ],
+    },
+  },
+  resources: {
+    label: 'Resources page',
+    fields: [
+      { n: 'lead', t: 'plain', l: 'Small line above the title', part: 'Top of the page' },
+      { n: 'heading', t: 'plain', l: 'Title' },
+      { n: 'intro', t: 'text', l: 'Text under the title' },
+      { n: 'bg', t: 'bgimage', l: 'Photo behind the title' },
+      { n: 'signUp', t: 'plain', l: 'Heading, first line', part: 'Email sign-up' },
+      { n: 'signUpMore', t: 'plain', l: 'Heading, second line (optional)' },
+    ],
+    defaults: {
+      lead: 'Safe Harbours',
+      heading: 'Resources',
+      intro: 'From essential training materials to expert advice on trauma-informed care, our resources are designed to help you provide the best possible care for the children in your home.',
+      bg: "url('/assets/uploads/2024/10/blog-hero-scaled.jpg')",
+      signUp: 'Sign Up for',
+      signUpMore: 'Email Notifications',
+    },
+  },
   // Older sections whose content is free-form layout markup. The form cannot
   // represent it, so the editor shows the section but offers no fields: every
   // value in it is a layout setting, kept only while it matches what is stored.
@@ -444,6 +567,13 @@ export const BLOCK_KINDS = Object.keys(BLOCK_SPECS) as BlockKind[];
 export function isBlockKind(kind: string): kind is BlockKind {
   return Object.hasOwn(BLOCK_SPECS, kind);
 }
+
+/**
+ * Which page's theme settings to draw a campaign page with (ThemeLayout's `name`):
+ * a copy of Home or Contact Us has sections the theme styles on that page only.
+ */
+export const campaignLook = (blocks: { kind: string }[]): string =>
+  blocks.map((b) => (isBlockKind(b.kind) ? SPECS[b.kind].look : undefined)).find(Boolean) ?? 'landing';
 
 // ---------------------------------------------------------------------------
 // Cleaning what the editor sends

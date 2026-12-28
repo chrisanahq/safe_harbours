@@ -11,6 +11,8 @@ import SiteHeader from '../components/SiteHeader.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import OffCanvasNav from '../components/OffCanvasNav.astro';
 import { getSettings } from '../lib/content';
+import { isAuthed } from '../lib/admin';
+import { getMenus, type Menus } from '../lib/menu';
 import { safeMarketingPixels } from '../lib/pixel-ids';
 import { safeGa4Id, safeGtmId } from '../lib/tag-ids';
 import { safeFormConversions } from '../lib/form-conversions';
@@ -22,7 +24,9 @@ import { ver } from '../lib/asset-version';
 // gtm_id is interpolated RAW into the inline GTM loader below, so pass both ids
 // through the validators — a malformed/unsafe stored value is dropped here rather
 // than injected (stored-XSS guard, paired with the write-time check in settings).
-const settings = await getSettings();
+// Read together with the menus: the draft of those, for an editor's preview.
+const previewing = Astro.url.searchParams.get('preview') === '1' && (await isAuthed(Astro.request));
+const [settings, menus] = await Promise.all([getSettings(), Astro.props.menus ?? getMenus(previewing)]);
 // An editor looking at a draft or an old version is not a visit: no Google tag, no pixel.
 const counted = !Astro.props.uncounted && !Astro.url.searchParams.has('preview');
 const ga4Id = counted ? safeGa4Id(settings.ga4_id) : '';
@@ -56,6 +60,7 @@ interface Props {
   description?: string;
   noindex?: boolean;       // emit <meta robots noindex> (campaign pages default to this)
   uncounted?: boolean;     // leave out analytics and pixels (an old version shown in /admin)
+  menus?: Menus;           // the menus to draw, when not the site's own (an old version of the menu)
 }
 const { name, title, description, noindex } = Astro.props;
 
@@ -145,15 +150,15 @@ const orgSchema = {
   <body class={meta.bodyClass}>
     <a class="a11y-skip-content-link" href="#content">Skip To Content</a>
     <div class="off-canvas-wrapper">
-      <OffCanvasNav path={cleanPath} />
+      <OffCanvasNav path={cleanPath} menu={menus.main} />
       <div class="off-canvas-content" data-off-canvas-content>
-        <SiteHeader path={cleanPath} />
+        <SiteHeader path={cleanPath} menu={menus.main} />
         <main class="site-content">
-          <div id="content" class:list={['site-content__start', { 'careers-content': /^\/careers(\/|$)/.test(cleanPath) }]}>
+          <div id="content" class:list={['site-content__start', { 'careers-content': name === 'careers' || cleanPath.startsWith('/careers/') }]}>
             <slot />
           </div>
         </main>
-        <SiteFooter path={cleanPath} />
+        <SiteFooter path={cleanPath} menu={menus.footer} />
       </div>
     </div>
     <ConsentBanner ga4Id={ga4Id} gtmId={gtmId} />

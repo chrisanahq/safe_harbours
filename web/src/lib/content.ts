@@ -7,6 +7,8 @@
 // affecting the live site, then hit Publish (copies draft → published).
 import { requireDb } from './db';
 import { safeFormConversions, conversionFor } from './form-conversions';
+import { isRecord } from './plain-object';
+import { startingBlocks } from './starting-blocks';
 import { keepFirstStatement, keepStatements, publishKeeping } from './versions';
 
 export type State = 'draft' | 'published';
@@ -117,6 +119,38 @@ export interface HomeHeroData {
   featureBody?: string;
   img?: ZigImage;
   bg?: string; // behind the title on a phone; missing: the site's own photo
+}
+
+/** The Careers page's own words and pictures. Its jobs come from lib/careers.ts. */
+export interface CareersData {
+  heading?: string;
+  intro?: string;
+  label?: string;
+  img?: ZigImage;
+  jobsHeading?: string;
+  noJobs?: string; // with no openings: the words before, in and after the email link
+  noJobsLink?: string;
+  noJobsAfter?: string;
+  collegeHeading?: string;
+  collegeText?: string;
+  collegeLabel?: string;
+  collegeHref?: string;
+  collegeImg?: ZigImage;
+  whyEyebrow?: string;
+  whyHeading?: string;
+  whyText?: string;
+  whyLabel?: string;
+  points?: Reason[];
+}
+
+/** The Resources page's own words and photo. Its articles come from lib/articles.ts. */
+export interface ResourcesData {
+  lead?: string;
+  heading?: string;
+  intro?: string;
+  bg?: string;
+  signUp?: string;
+  signUpMore?: string;
 }
 
 /** A heading, optional text, and up to three columns that each hold a list. */
@@ -290,12 +324,14 @@ export async function thankYouPathFor(formKey: string): Promise<string | undefin
   }
 }
 
+/** The write that stores one setting. */
+export const settingStatement = (k: string, v: string): D1PreparedStatement =>
+  requireDb().prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind(k, v);
+
 /** Upsert a batch of settings. Throws if they could not be saved. */
 export async function setSettings(entries: Record<string, string>): Promise<void> {
-  const d = requireDb();
-  const stmt = d.prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v');
-  const batch = Object.entries(entries).map(([k, v]) => stmt.bind(k, v));
-  if (batch.length) await d.batch(batch);
+  const batch = Object.entries(entries).map(([k, v]) => settingStatement(k, v));
+  if (batch.length) await requireDb().batch(batch);
 }
 
 /**
@@ -309,12 +345,15 @@ export async function getBlocksStrict(page: string, slot: string, state: State):
     .prepare('SELECT id, page, slot, kind, body, position FROM content_blocks WHERE page = ? AND slot = ? AND state = ? ORDER BY position ASC')
     .bind(page, slot, state)
     .all<Block>();
-  return results;
+  return results.length || state === 'draft' ? results : startingRows(page, slot);
 }
 
-/** The same read for the public pages, which must never 500: empty list on any error. */
+/** What the page starts from, for one that was never published (lib/starting-blocks.ts). */
+const startingRows = (page: string, slot: string): Block[] => startingBlocks(page).map((b, position) => ({ id: 0, page, slot, ...b, position }));
+
+/** The same read for the public pages, which must never 500: on any error, what the page starts from (nothing, for most). */
 export async function getBlocks(page: string, slot: string, state: State = 'published'): Promise<Block[]> {
-  return getBlocksStrict(page, slot, state).catch(() => []);
+  return getBlocksStrict(page, slot, state).catch(() => (state === 'draft' ? [] : startingRows(page, slot)));
 }
 
 /**
@@ -337,6 +376,23 @@ export async function getBlocksForView(page: string, slot: string, preview: bool
     if (draft.length) return draft;
   }
   return getBlocks(page, slot, 'published');
+}
+
+/**
+ * The one section of a page that is a single section (Careers, Resources), for
+ * rendering. There always is one: when what is stored can't be read, it is what
+ * the page starts from, so the jobs and articles drawn with it never go missing.
+ */
+export async function getSectionForView(page: 'careers' | 'resources', preview: boolean): Promise<{ kind: string; body: string }> {
+  const [start] = startingBlocks(page);
+  const readable = (b: Block) => {
+    try {
+      return b.kind === start.kind && isRecord(JSON.parse(b.body));
+    } catch {
+      return false;
+    }
+  };
+  return (await getBlocksForView(page, 'main', preview)).find(readable) ?? start;
 }
 
 /** The writes that replace every block in a (page, slot, state) with the supplied list, in order. */

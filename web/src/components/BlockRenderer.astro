@@ -27,6 +27,9 @@ import ColumnLists from './ColumnLists.astro';
 import ReasonsBanner from './ReasonsBanner.astro';
 import IntroBand from './IntroBand.astro';
 import JobApplication from './JobApplication.astro';
+import MenuList from './MenuList.astro';
+import Careers from './Careers.astro';
+import ResourcesIndex from './ResourcesIndex.astro';
 import type {
   Hero as HeroData,
   ZigRow,
@@ -51,15 +54,19 @@ import type {
   ColumnListsData,
   ReasonsBannerData,
   IntroBandData,
+  CareersData,
+  ResourcesData,
 } from '../lib/content';
-import { jobOf } from '../lib/job-pages';
+import { jobOf, type Opening } from '../lib/job-pages';
+import { menuIn } from '../lib/menu';
 
 interface Props {
   block: { kind: string; body: string };
   index: number;
   jobDetail?: boolean;
+  jobs?: Opening[] | null; // the Careers page's openings (Careers.astro)
 }
-const { block, index, jobDetail } = Astro.props;
+const { block, index, jobDetail, jobs } = Astro.props;
 
 function parse<T>(s: string): T | null {
   try {
@@ -96,6 +103,9 @@ const reasonsBanner = block.kind === 'reasonsBanner' ? parse<ReasonsBannerData>(
 const introBand = block.kind === 'introBand' ? parse<IntroBandData>(block.body) : null;
 // Only its text values are kept (lib/job-pages.ts).
 const jobApplication = block.kind === 'jobApplication' ? jobOf([block]) : null;
+const careers = block.kind === 'careers' ? parse<CareersData>(block.body) : null;
+const resources = block.kind === 'resources' ? parse<ResourcesData>(block.body) : null;
+const menu = block.kind === 'menu' ? menuIn([block]) : null;
 ---
 <div class="cms-block-wrap" data-cms-block={index}>
   {hero && <Hero lead={hero.lead} heading={hero.heading} intro={hero.intro} bg={hero.bg} variant={hero.variant} />}
@@ -109,6 +119,8 @@ const jobApplication = block.kind === 'jobApplication' ? jobOf([block]) : null;
   )}
 
   {cta && <Cta compact={jobDetail} heading={cta.heading} body={cta.body} label={cta.label} href={cta.href} img={cta.img} />}
+
+  {menu && <MenuList main={menu.main} footer={menu.footer} />}
 
   {heading && (
     <div class="grid-container">
@@ -200,6 +212,10 @@ const jobApplication = block.kind === 'jobApplication' ? jobOf([block]) : null;
       bg={introBand.bg}
     />
   )}
+  {careers && <Careers {...careers} jobs={jobs} />}
+
+  {resources && <ResourcesIndex {...resources} />}
+
   {jobApplication && <JobApplication {...jobApplication} index={index} />}
 </div>
 

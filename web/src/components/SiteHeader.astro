@@ -2,13 +2,12 @@
 // Site header: logo, desktop nav (show-for-large), and the off-canvas hamburger
 // toggle (hide-for-large). Markup mirrors the captured theme verbatim so
 // Foundation's off-canvas (data-toggle="offCanvas") and the .site-navigation
-// styles keep working. The desktop menu uses ul#menu-header-menu-2 with no
-// per-<li> ids (the off-canvas variant carries the ids).
+// styles keep working.
 import SiteNav from './SiteNav.astro';
-import { mainMenu } from '../data/nav';
+import type { NavItem } from '../data/nav';
 
-interface Props { path: string }
-const { path } = Astro.props;
+interface Props { path: string; menu: NavItem[] }
+const { path, menu } = Astro.props;
 ---
 <header class="site-header" role="banner">
   <div class="grid-container">
@@ -19,7 +18,7 @@ const { path } = Astro.props;
         </a>
       </div>
       <nav class="site-navigation-container cell show-for-large auto">
-        <SiteNav items={mainMenu} ulId="menu-header-menu-2" ulClass="site-navigation" path={path} />
+        <SiteNav items={menu} ulId="menu-header-menu-2" ulClass="site-navigation" path={path} />
       </nav>
       <div class="off-canvas__toggle-container cell auto hide-for-large text-right">
         <button class="off-canvas__toggle" type="button" data-toggle="offCanvas" aria-label="Menu">

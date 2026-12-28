@@ -1,7 +1,6 @@
 /* The "Old versions" panel in the three admin editors (components/OldVersions.astro).
-   Uses /assets/editor-save.js for saving first (shSaveNow), for holding saves while
-   the draft is replaced (shStopSaving), for what this editor has seen (shSeen) and
-   for the preview frame (shLook), and /assets/admin-request.js for the server. */
+   Uses /assets/editor-save.js to replace the draft (shWholePage) and for the preview
+   frame (shLook), and /assets/admin-request.js for the server. */
 (function () {
   const dialog = document.getElementById('versions');
   if (!dialog) return;
@@ -39,18 +38,15 @@
     btn.focus();
   }
 
-  // Replace the draft: save what is on screen first, so it is among the kept
-  // copies; hold further saves; then open the editor afresh on the new draft.
+  // Replace the draft, then open the editor afresh on the new one.
   async function replaceDraft(body) {
     error.hidden = true;
     setBusy(true);
-    const stop = (msg) => { setBusy(false); confirmBox.hidden = true; fail(msg); };
-    if (!(await window.shSaveNow())) { stop('Your latest changes couldn’t be saved first, so nothing was replaced. Close this to see why.'); return; }
-    const resume = await window.shStopSaving();
-    const r = await window.shRequest(API, { json: { ...body, ...window.shSeen() } });
+    const r = await window.shWholePage(API, body);
     if (r.ok) { window.location.reload(); return; }
-    resume();
-    stop(r.offline ? 'No answer came back, so it may or may not have been replaced. Reload the page to see.' : r.error);
+    setBusy(false);
+    confirmBox.hidden = true;
+    fail(r.error);
   }
   const putBack = (v) => { if (!dialog.open) dialog.showModal(); ask(`Put ${named(v)} in your draft? What is in your draft now is kept in this list.`, 'Put it back', () => replaceDraft({ action: 'restore', id: v.id })); };
 

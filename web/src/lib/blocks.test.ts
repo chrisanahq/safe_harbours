@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLOCK_KINDS, BLOCK_SPECS, cleanBlocks, cleanDate, formEmptyValue, specsForEditor, storedValues, type BlockSpec, type FieldSpec, type KindAndBody } from './blocks';
+import { BLOCK_KINDS, BLOCK_SPECS, campaignLook, cleanBlocks, cleanDate, formEmptyValue, specsForEditor, storedValues, type BlockSpec, type FieldSpec, type KindAndBody } from './blocks';
 import { readWeb as read, seededPages } from './seed-rows';
 
 const specs: Record<string, BlockSpec> = BLOCK_SPECS;
@@ -21,6 +21,12 @@ describe('the one list of section types', () => {
   it('has a renderer for every section type', () => {
     const renderer = read('src/components/BlockRenderer.astro');
     for (const kind of BLOCK_KINDS) expect(renderer, `BlockRenderer.astro does not render "${kind}"`).toContain(`block.kind === '${kind}'`);
+  });
+
+  it('gives a campaign page with a main page’s own sections that page’s theme settings', () => {
+    const { home, 'contact-us': contact, 'our-story': story } = seededPages();
+    expect([home, contact, story, []].map(campaignLook)).toEqual(['home', 'contact-us', 'landing', 'landing']);
+    for (const kind of BLOCK_KINDS) expect(read(`_mirror/${campaignLook([{ kind }])}.meta.json`)).toContain('bodyClass');
   });
 
   it('is the only list: the editor script carries no copy of its own', () => {

@@ -15,7 +15,8 @@
 //
 // We deliberately do NOT reuse lib/sanitize.sanitizeUrl for targets: it allows
 // any http(s) host (it is for <a href> link fields, where outside links are fine).
-import { ROOT_FILES, STATIC_REDIRECT_SOURCES, SYSTEM_PREFIXES } from './reserved-slugs';
+import { site } from '../data/site';
+import { FIXED_PAGES, ROOT_FILES, STATIC_REDIRECT_SOURCES, SYSTEM_PREFIXES } from './reserved-slugs';
 
 /** One path segment: ASCII letters, digits, and - _ . ~ (the characters a URL never encodes). */
 const SEGMENT = '[A-Za-z0-9._~-]+';
@@ -59,14 +60,32 @@ export function targetPath(to: string): string {
   return to.split(/[?#]/)[0];
 }
 
+/** This site's name in a link, as part of a regular expression: a link copied from the address bar has it. */
+export const OWN_NAME = `https?://(?:www\\.)?${new URL(site.url).host.replace(/^www\./, '').replaceAll('.', '\\.')}`;
+
+/**
+ * A link that leads to a page of this site; null when it leads elsewhere. `path` is the
+ * form pages are looked up by, `rest` its ?query and #part, and `link` the link itself
+ * without this site's name (a file's address keeps its capitals).
+ */
+export function onThisSite(typed: string): { path: string; rest: string; link: string } | null {
+  const own = typed.replace(new RegExp(`^${OWN_NAME}(?=[/?#]|$)`, 'i'), '');
+  const link = own === typed || own.startsWith('/') ? own : `/${own}`;
+  if (!link.startsWith('/') || link.startsWith('//')) return null; // "//" would be another site
+  const path = targetPath(link);
+  return { path: normalizePath(path).toLowerCase(), rest: link.slice(path.length), link };
+}
+
 /**
  * The `Location` header for a stored target, or null if it must not be followed.
  * Mostly for rows saved before the rule below: the value is %-encoded so the
  * header is valid, and it is refused if it would leave the site. That includes a
  * path that only LOOKS local: `/.//evil.example/x` resolves on this site to the
  * path `//evil.example/x`, which a browser reads as another host.
+ * `search` is the visitor's own query (an ad's tracking tags): it goes along
+ * unless the target has one.
  */
-export function locationFor(to: string, origin: string): string | null {
+export function locationFor(to: string, origin: string, search = ''): string | null {
   if (to.trim() === '') return null;
   try {
     const base = new URL(origin);
@@ -75,7 +94,7 @@ export function locationFor(to: string, origin: string): string | null {
     // Same scheme as well as same origin: a blob: address can carry this site's origin around another host.
     if (dest.protocol !== base.protocol || dest.origin !== base.origin) return null;
     if (dest.pathname.startsWith('//')) return null; // a browser would read this as another host
-    return dest.pathname + dest.search + dest.hash;
+    return dest.pathname + (dest.search || search) + dest.hash;
   } catch {
     return null;
   }
@@ -125,6 +144,7 @@ export function readRedirectInput(rawFrom: unknown, rawTo: unknown): RedirectInp
   }
   // Every missing address shows the "page not found" page through /404: a redirect from it would send them all away.
   if (lower === '404') return refuse('That address is the site’s “page not found” page and can’t be redirected.');
+  if (FIXED_PAGES.has(lower)) return refuse('That is one of the site’s own pages, and a redirect would hide it.');
 
   // ---- the new address (target)
   const typedTo = rawTo.trim();

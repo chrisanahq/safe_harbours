@@ -57,6 +57,7 @@
     const markPending = (p) => {
       publishBtn.disabled = !p || publishing;
       livenote.dataset.pending = String(p);
+      if (p && byId('open-live')?.hidden) return; // not live at all: it says so already
       livenote.textContent = p
         ? 'You have unpublished changes. Click “Publish changes” to put them on the live site.'
         : `This ${opts.noun} is up to date with the live site.`;
@@ -154,9 +155,12 @@
       const at = rev;
       const r = await window.shRequest(opts.publish.url, { json: opts.publish.body() });
       if (!r.ok) { done(true); retry = publish; showFailure(r, 'publish'); return; }
-      done(rev !== at); // typed on while it was publishing
-      const live = byId('open-live'); // its first publish: there is a live page to open now
+      // Its first publish: there is a live page to open now, and to take offline.
+      const live = byId('open-live');
+      const offline = byId('take-offline');
       if (live) live.hidden = false;
+      if (live && offline) offline.hidden = false;
+      done(rev !== at); // typed on while it was publishing
       if (opts.onPublished) opts.onPublished();
     }
     publishBtn.addEventListener('click', publish);
@@ -200,10 +204,23 @@
       return () => { stopped = refused; if (waiting()) void flush(); };
     };
 
-    /** Save now whatever is waiting (the "Old versions" panel). */
-    window.shSaveNow = () => (refused || waiting() ? flush() : Promise.resolve(running ?? true));
+    /** Save now whatever is waiting. */
+    const saveNow = () => (refused || waiting() ? flush() : Promise.resolve(running ?? true));
     /** What this editor is looking at, to send with a request that replaces the draft. */
-    window.shSeen = () => ({ base, mine: unanswered });
+    const seen = () => ({ base, mine: unanswered });
+    /**
+     * Ask for something done with the whole page ("Old versions", "Take offline"…): what
+     * is on screen is saved first, so it is part of it, and nothing more is saved from
+     * here unless it failed. `stays`: this page is left as it is, so saving goes on.
+     * Resolves to the server's answer (admin-request.js).
+     */
+    window.shWholePage = async (url, body, { stays = false } = {}) => {
+      if (!(await saveNow())) return { ok: false, error: 'Your latest changes couldn’t be saved first, so nothing was changed. The reason is at the top of the page.' };
+      const resume = await window.shStopSaving();
+      const r = await window.shRequest(url, { json: { ...body, ...seen() } });
+      if (!r.ok || stays) resume();
+      return r.offline ? { ...r, error: `No answer came back, so it may or may not have been done. ${stays ? 'Look on the list' : 'Reload the page'} to see.` } : r;
+    };
 
     // --- the preview frame ----------------------------------------------------------
     // Show something else in it (an old version), or the draft again with null.

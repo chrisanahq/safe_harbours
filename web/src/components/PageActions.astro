@@ -1,0 +1,84 @@
+---
+// The quiet row under an editor's title: "Old versions", and what can be done with
+// the page as a whole. The behaviour is in /assets/page-actions.js; the rules are in
+// lib/page-actions.ts.
+import OldVersions from './OldVersions.astro';
+import { findPage } from '../lib/pages';
+import type { ItemKind } from '../lib/versions';
+
+interface Props {
+  kind: ItemKind;
+  item: string;
+  noun: 'page' | 'menu' | 'article';
+  /** Visitors can see it now. */
+  live: boolean;
+  /** Where visitors find it. Left out for a main page: those stay where they are. */
+  address?: string;
+}
+const { kind, item, noun, live, address } = Astro.props;
+const canCopy = kind !== 'page' || !findPage(item)?.single;
+---
+<div class="page-actions" id="page-actions" data-kind={kind} data-item={item}>
+  <OldVersions kind={kind} item={item} noun={noun} live={live} />
+  {canCopy && <button type="button" class="btn btn--ghost" id="page-copy">Copy</button>}
+  {address && (
+    <Fragment>
+      <button type="button" class="btn btn--ghost" id="page-move" aria-haspopup="dialog">Change the address</button>
+      <button type="button" class="btn btn--ghost" id="take-offline" aria-haspopup="dialog" hidden={!live}>Take offline</button>
+    </Fragment>
+  )}
+  <p class="versions__error" id="page-actions-error" role="alert" hidden></p>
+</div>
+{address && (
+  <Fragment>
+    <dialog class="versions" id="move-dialog" aria-labelledby="move-title">
+      <form>
+        <h2 id="move-title">Change the address</h2>
+        <label for="move-to">New web address</label>
+        <div class="page-actions__address">
+          <span class="muted">{address.slice(0, -item.length)}</span>
+          <input id="move-to" value={item} required maxlength="120" autocomplete="off" autocapitalize="none" spellcheck="false" />
+        </div>
+        <p class="muted">Use lowercase letters, numbers and dashes. This changes without publishing. If the {noun} has been live, old links lead to the new address within about a minute.</p>
+        <p class="versions__error" role="alert" hidden></p>
+        <div class="page-actions__do">
+          <button type="submit" class="btn btn--primary">Change it</button>
+          <button type="button" class="btn btn--ghost" data-close>Cancel</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog class="versions" id="offline-dialog" aria-labelledby="offline-title">
+      <form>
+        <h2 id="offline-title">Take this {noun} offline?</h2>
+        <p>
+          Visitors to <code>{address}</code> will see “Page not found”{kind === 'article' && ', and it leaves the Resources page'}.
+          It stays here as a draft, and you can publish it again at any time.
+        </p>
+        <div id="offline-links" hidden>
+          <p>Links to it on these pages will stop working:</p>
+          <ul></ul>
+        </div>
+        <p id="offline-menu" hidden>The menu leaves it out until you publish it again.</p>
+        <p class="versions__error" role="alert" hidden></p>
+        <div class="page-actions__do">
+          <button type="submit" class="btn btn--primary">Take it offline</button>
+          <button type="button" class="btn btn--ghost" data-close>Cancel</button>
+        </div>
+      </form>
+    </dialog>
+  </Fragment>
+)}
+
+<style is:global>
+  .page-actions { display: flex; flex-wrap: wrap; gap: 0.4rem 0.5rem; margin: -0.75rem 0 1.25rem; }
+  .page-actions > .btn { padding: 0.3rem 0.75rem; font-size: 0.85rem; }
+  .page-actions > .versions__error { flex-basis: 100%; margin: 0.35rem 0 0; }
+  .versions form h2 { margin: 0 0 0.75rem; font-size: 1.2rem; }
+  .versions form label { display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.35rem; }
+  .versions form p { margin: 0.75rem 0; overflow-wrap: anywhere; }
+  .versions form ul { margin: -0.4rem 0 0.75rem; padding-left: 1.25rem; }
+  .page-actions__address { display: flex; align-items: center; gap: 0.25rem; }
+  .page-actions__address input { flex: 1; min-width: 0; font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 0.55rem 0.65rem; background: #fff; color: var(--ink); }
+  .page-actions__do { display: flex; gap: 0.5rem; margin-top: 1rem; }
+</style>
+<script src="/assets/page-actions.js" is:inline defer></script>

@@ -50,8 +50,8 @@ from `pages/` or `components/`.
   (`getBlocksStrict`, `getPageStrict`, `getArticleStrict` and the `…ForEditing`
   readers, and the `…Strict` list and settings readers). An admin screen whose
   read fails answers with `notLoaded` (`lib/admin-load-error.ts`) instead of
-  opening empty. Hold new and changed code to this. One lenient read is left in
-  `/admin`: the "unpublished changes" label.
+  opening empty. Hold new and changed code to this. Two lenient reads are left
+  in `/admin`: the "unpublished changes" label, and the pages that link boxes suggest.
 - **The admin area has one sign-in gate**, in `src/middleware.ts`
   (`lib/admin-gate.ts`). A new admin page or endpoint still starts with its own
   `isAuthed` check; the gate is the backstop, not a reason to leave it out.

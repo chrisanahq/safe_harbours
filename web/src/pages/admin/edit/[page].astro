@@ -11,11 +11,13 @@
 export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
-import OldVersions from '../../../components/OldVersions.astro';
+import PageActions from '../../../components/PageActions.astro';
+import SiteAddresses from '../../../components/SiteAddresses.astro';
 import { currentStamp } from '../../../lib/history';
 import { isAuthed } from '../../../lib/admin';
 import { getBlocksForEditing, hasUnpublishedChanges, type Block } from '../../../lib/content';
 import { findPage } from '../../../lib/pages';
+import { siteAddresses } from '../../../lib/site-addresses';
 import { specsForEditor } from '../../../lib/blocks';
 import { jsonForScript } from '../../../lib/script-json';
 import { notLoaded } from '../../../lib/admin-load-error';
@@ -40,9 +42,12 @@ try {
 }
 const blocks = stored.map((b) => ({ kind: b.kind, body: b.body }));
 const unpublished = await hasUnpublishedChanges(page.key, page.slot);
-const previewSrc = `${page.path}?preview=1`;
+const previewSrc = `${page.preview ?? page.path}?preview=1`;
 
 const single = page.single ?? null;
+const isMenu = page.key === 'menu';
+const noun = isMenu ? 'menu' : 'page';
+const addresses = await siteAddresses();
 const showPalette = page.palette.length > 0;
 const config = {
   palette: page.palette,
@@ -54,6 +59,7 @@ const config = {
 // Config handed to the shared composer engine: the engine constraints, the draft
 // blocks, and where to autosave / publish (this page's content_blocks (page, slot)).
 const composerConfig = {
+  noun,
   config,
   specs: specsForEditor(),
   blocks,
@@ -80,15 +86,17 @@ const composerConfig = {
       <p class="livenote" id="livenote" data-pending={String(unpublished)}>
         {unpublished
           ? 'You have unpublished changes. Click “Publish changes” to put them on the live site.'
-          : 'This page is up to date with the live site.'}
+          : `This ${noun} is up to date with the live site.`}
       </p>
-      <OldVersions kind="page" item={page.key} noun="page" live={true} />
+      <PageActions kind="page" item={page.key} noun={noun} live={true} />
       <p class="muted hint">
-        In the preview, click a heading, a name or a button to type right there, a paragraph to open its box, or a picture to change it.
-        Everything saves by itself.{!single && <Fragment> Drag <span class="grip-inline">⠿</span> to reorder.</Fragment>}
+        {isMenu
+          ? 'Everything saves by itself. Once you publish, the menu changes on every page within about a minute. An item whose page is offline hides by itself. Items under another don’t move along with it: move them too.'
+          : 'In the preview, click a heading, a name or a button to type right there, a paragraph to open its box, or a picture to change it. Everything saves by itself.'}{!single && <Fragment> Drag <span class="grip-inline">⠿</span> to reorder.</Fragment>}
       </p>
 
       <ol class="sections" id="composer" role="list"></ol>
+      <SiteAddresses list={addresses} />
 
       {showPalette && (
         <div class="palette">
@@ -111,7 +119,7 @@ const composerConfig = {
           <a href={page.path} target="_blank" rel="noopener">Open live page ↗</a>
         </div>
       </div>
-      <iframe id="preview" src={previewSrc} title={`Preview of ${page.name}`}></iframe>
+      <iframe id="preview" data-computer-width={isMenu ? 1200 : undefined} src={previewSrc} title={`Preview of ${page.name}`}></iframe>
     </section>
   </div>
 

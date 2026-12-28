@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { isAuthed } from '../../../lib/admin';
-import { saveRedirect, deleteRedirect, wouldCreateCycle } from '../../../lib/redirects';
+import { saveRedirect, deleteRedirect, livePageAt, wouldCreateCycle } from '../../../lib/redirects';
 import { readRedirectInput } from '../../../lib/redirect-target';
 import { json, readJsonObject } from '../../../lib/json-response';
 
@@ -24,6 +24,8 @@ export const POST: APIRoute = async ({ request }) => {
   const status = payload.status === 302 ? 302 : 301;
 
   try {
+    const live = await livePageAt(from);
+    if (live) return json({ ok: false, error: `“${live}” is live at that address, and a redirect would hide it. Take it offline or change its address first.` }, 400);
     if (await wouldCreateCycle(from, to)) {
       return json({ ok: false, error: 'That would create a redirect loop. Point it at a page that isn’t itself redirected.' }, 400);
     }

@@ -8,10 +8,12 @@
 export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
-import OldVersions from '../../../components/OldVersions.astro';
+import PageActions from '../../../components/PageActions.astro';
+import SiteAddresses from '../../../components/SiteAddresses.astro';
+import { siteAddresses } from '../../../lib/site-addresses';
 import { currentStamp } from '../../../lib/history';
 import { isAuthed } from '../../../lib/admin';
-import { getPage, getPageForEditing, hasUnpublishedChanges, type Page } from '../../../lib/landing-pages';
+import { getPageForEditing, getPageStrict, hasUnpublishedChanges, type Page } from '../../../lib/landing-pages';
 import { ALL_KINDS } from '../../../lib/pages';
 import { specsForEditor } from '../../../lib/blocks';
 import { jobOf } from '../../../lib/job-pages';
@@ -25,10 +27,12 @@ if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
 const slug = Astro.params.slug ?? '';
 // A failed read must not open an empty form (see admin/edit/[page].astro).
 let page: Page | null;
+let live: boolean; // visitors can see it now
 let base: string; // what this editor is looking at: a save is refused if that has changed (lib/history.ts)
 try {
   base = await currentStamp('campaign', slug);
   page = await getPageForEditing(slug);
+  live = (await getPageStrict(slug, 'published')) !== null;
 } catch (err) {
   console.error('admin/pages: load failed', err);
   return notLoaded('The content for this page');
@@ -36,7 +40,6 @@ try {
 if (!page) return Astro.redirect('/admin/pages');
 
 const unpublished = await hasUnpublishedChanges(slug);
-const live = (await getPage(slug, 'published')) !== null;
 // A job page lives under /careers (lib/job-pages.ts).
 const path = jobOf(page.blocks) ? `/careers/${slug}` : `/${slug}`;
 const previewSrc = `${path}?preview=1`;
@@ -75,11 +78,13 @@ const composerConfig = {
       </div>
       <h1>{page.title || slug}</h1>
       <p class="livenote" id="livenote" data-pending={String(unpublished)}>
-        {unpublished
+        {!live
+          ? 'This page isn’t live, so visitors can’t see it. Click “Publish changes” to put it on the site.'
+          : unpublished
           ? 'You have unpublished changes. Click “Publish changes” to put them on the live site.'
           : 'This page is up to date with the live site.'}
       </p>
-      <OldVersions kind="campaign" item={slug} noun="page" live={live && !hiddenJob} />
+      <PageActions kind="campaign" item={slug} noun="page" live={live && !hiddenJob} address={path} />
 
       {hiddenJob && (
         <p class="elsewhere"><strong>Visitors can’t see this job.</strong> Jobs are now posted in FileDrop, and the website shows only those. Post or change the job there.</p>
@@ -107,6 +112,7 @@ const composerConfig = {
       </p>
 
       <ol class="sections" id="composer" role="list"></ol>
+      <SiteAddresses list={await siteAddresses()} />
 
       <div class="palette">
         <span class="palette-label">Add a section</span>

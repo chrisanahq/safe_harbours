@@ -5,7 +5,7 @@ import { isValidCampaignSlug, normalizeSlug } from '../../../lib/reserved-slugs'
 import { changedElsewhere, deleteItem, newStamp } from '../../../lib/history';
 import { cleanBlocks, storedValues } from '../../../lib/blocks';
 import { toPlainText } from '../../../lib/sanitize';
-import { flushPublicPages } from '../../../lib/cache';
+import { flushItem } from '../../../lib/cache';
 import { json } from '../../../lib/json-response';
 
 // On-demand write API for DB-driven campaign pages. POST saves the DRAFT (create
@@ -101,9 +101,7 @@ export const DELETE: APIRoute = async ({ request }) => {
 
   try {
     await deleteItem('campaign', slug, await editorOf(request));
-    // The page is gone — flush any edge-cached copy of its URL (a job page's
-    // too, and the careers list that showed it).
-    await flushPublicPages(new URL(request.url).origin, [`/${slug}`, `/careers/${slug}`, '/careers']);
+    await flushItem(new URL(request.url).origin, 'campaign', slug);
   } catch (err) {
     console.error('admin/pages: delete failed', err);
     return json({ ok: false, error: 'Could not delete. Please try again.' }, 500);

@@ -3,7 +3,7 @@ import { editorOf, isAuthed } from '../../../lib/admin';
 import { saveArticleDraft, getArticleStrict, firstIndexOrder, uniqueSlug, slugify, type Article } from '../../../lib/articles';
 import { sanitizeArticle, toPlainText, sanitizeUrl } from '../../../lib/sanitize';
 import { changedElsewhere, deleteItem, newStamp } from '../../../lib/history';
-import { flushPublicPages } from '../../../lib/cache';
+import { flushItem } from '../../../lib/cache';
 import { todayInOrg } from '../../../lib/dates';
 import { json, str } from '../../../lib/json-response';
 
@@ -105,8 +105,7 @@ export const POST: APIRoute = async ({ request }) => {
     if (!slug) return json({ ok: false, error: 'Missing slug' }, 400);
     try {
       await deleteItem('article', slug, await editorOf(request));
-      // Drop the removed article and the index from the edge cache.
-      await flushPublicPages(new URL(request.url).origin, [`/resources/${slug}`, '/resources']);
+      await flushItem(new URL(request.url).origin, 'article', slug);
     } catch (err) {
       console.error('admin/articles: delete failed', err);
       return json({ ok: false, error: 'Could not delete. Please try again.' }, 500);

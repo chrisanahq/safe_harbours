@@ -7,6 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BLOCK_KINDS, cleanBlocks, specsForEditor, storedValues, type KindAndBody } from './blocks';
 import { readWeb, seededPages } from './seed-rows';
+import { startingBlocks } from './starting-blocks';
 
 // The page loads the shared save code first, then the editor.
 const composerSource = ['admin-request', 'pictures', 'editor-save', 'edit-on-page', 'composer'].map((f) => readWeb(`public/assets/${f}.js`)).join('');
@@ -100,7 +101,7 @@ beforeEach(() => {
 });
 
 describe('the editor form', () => {
-  const pages = seededPages();
+  const pages: Record<string, KindAndBody[]> = { ...seededPages(), careers: startingBlocks('careers'), resources: startingBlocks('resources') };
 
   // The whole save path for a page nobody edited: what the real form posts, run
   // through the server's cleaner, must be exactly what was stored.
