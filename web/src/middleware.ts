@@ -70,9 +70,11 @@ async function handle(context: APIContext, next: MiddlewareNext): Promise<Respon
   if ((request.method === 'GET' || request.method === 'HEAD') && normalizePath(url.pathname) !== '/404') {
     const hit = await lookupRedirect(url.pathname);
     // A target that could not be followed safely (it would leave the site) is
-    // skipped, and the request is handled as if there were no redirect.
-    const location = hit ? locationFor(hit.to, url.origin) : null;
-    if (hit && location) {
+    // skipped, and the request is handled as if there were no redirect. So is an
+    // editor's own preview: the redirect must not show another page in the editor.
+    const location = hit ? locationFor(hit.to, url.origin, url.search) : null;
+    const previewing = location !== null && url.searchParams.get('preview') === '1' && (await isAuthed(request));
+    if (hit && location && !previewing) {
       return new Response(null, {
         status: hit.status,
         headers: { Location: location, 'Cache-Control': 'no-store' },
