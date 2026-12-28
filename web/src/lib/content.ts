@@ -357,13 +357,27 @@ export async function saveSeoMetaAtomic(args: {
   item: string;
   patch: SeoUpdatePatch;
   expected?: PageSeoMeta | null;
+  mine?: PageSeoMeta[];
 }): Promise<{ ok: true; entry: PageSeoMeta } | { ok: false; status: number; error: string }> {
   const d = requireDb();
+  const mine = args.mine ?? [];
   for (let attempt = 0; attempt < 5; attempt++) {
+    // Verify movable items still exist at this address before writing a focus phrase.
+    if (args.kind === 'campaign' || args.kind === 'article') {
+      const table = args.kind === 'campaign' ? 'pages' : 'articles';
+      const exists = await d.prepare(`SELECT 1 AS ok FROM ${table} WHERE slug = ? LIMIT 1`).bind(args.item).first<{ ok: number }>();
+      if (!exists) {
+        return {
+          ok: false,
+          status: 409,
+          error: 'This page was moved or deleted. Reload the page to see the latest.',
+        };
+      }
+    }
     const row = await d.prepare('SELECT v FROM settings WHERE k = ?').bind(SEO_META_KEY).first<{ v: string }>();
     const current = parseSeoMetaStrict(row?.v);
     const existing = getSeoEntry(current, args.kind, args.item);
-    if (args.expected && !sameSeoEntry(existing, args.expected)) {
+    if (args.expected && !sameSeoEntry(existing, args.expected) && !mine.some((m) => sameSeoEntry(existing, m))) {
       return {
         ok: false,
         status: 409,

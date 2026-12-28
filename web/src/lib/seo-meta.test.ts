@@ -5,7 +5,6 @@ import {
   MAX_FOCUS_PHRASE,
   MAX_SEO_DESCRIPTION,
   MAX_SEO_TITLE,
-  moveSeoMeta,
   normalizePhrase,
   parseSeoMetaStrict,
   safeSeoMeta,
@@ -14,13 +13,18 @@ import {
 } from './seo-meta';
 
 describe('safeSeoMeta & parseSeoMetaStrict', () => {
-  it('returns empty for blank input, throws strictly on corrupt JSON, and falls back leniently for public reads', () => {
+  it('returns empty for blank input, throws strictly on corrupt/malformed JSON, and falls back leniently for public reads', () => {
     expect(parseSeoMetaStrict(undefined)).toEqual({});
     expect(parseSeoMetaStrict('')).toEqual({});
     expect(() => parseSeoMetaStrict('{broken')).toThrow();
     expect(() => parseSeoMetaStrict('[]')).toThrow();
+    expect(() => parseSeoMetaStrict(JSON.stringify({ 'page:careers': 'invalid' }))).toThrow();
+    expect(() => parseSeoMetaStrict(JSON.stringify({ 'page:home': { title: ['not-a-string'] } }))).toThrow();
     expect(safeSeoMeta('{broken')).toEqual({});
     expect(safeSeoMeta('[]')).toEqual({});
+    expect(safeSeoMeta(JSON.stringify({ 'page:home': { title: ['bad'], description: 'Valid' }, 'page:careers': 'bad' }))).toEqual({
+      'page:home': { description: 'Valid' },
+    });
   });
 
   it('cleans HTML tags, enforces caps, and drops title/description on non-page keys', () => {
@@ -104,21 +108,6 @@ describe('updateSeoMeta', () => {
     });
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.entry).toEqual({ focusPhrase: 'foster parent training' });
-  });
-});
-
-describe('moveSeoMeta', () => {
-  it('carries focus phrase to the new slug and clears stale destination entries', () => {
-    const start = { 'article:old-slug': { focusPhrase: 'ontario fostering' } };
-    const moved = moveSeoMeta(start, 'article', 'old-slug', 'new-slug');
-    expect(moved.changed).toBe(true);
-    expect(moved.map).toEqual({ 'article:new-slug': { focusPhrase: 'ontario fostering' } });
-
-    // Moving a page with no entry onto a slug that has a stale entry clears the stale entry.
-    const stale = { 'article:new-slug': { focusPhrase: 'old deleted page' } };
-    const cleared = moveSeoMeta(stale, 'article', 'clean-slug', 'new-slug');
-    expect(cleared.changed).toBe(true);
-    expect(cleared.map).toEqual({});
   });
 });
 

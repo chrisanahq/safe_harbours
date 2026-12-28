@@ -252,6 +252,7 @@ const live = all.some((a) => a.slug === slug && a.published);
         body: val('f-body'),
       };
     }
+    window.shCollectArticle = collect;
 
     // Saving, publishing, leaving and the preview frame are shared with the page
     // editor: /assets/editor-save.js.

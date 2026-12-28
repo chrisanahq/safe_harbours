@@ -59,6 +59,8 @@ export interface FieldSpec {
   seo?: 'h1' | 'h2' | 'quote' | 'faq-q' | 'faq-a';
   /** url: sibling label field that must be non-empty for this link to render as an anchor. */
   linkNeeds?: string;
+  /** Sibling field whose non-empty text hides this field on the rendered page (e.g. ContactHero). */
+  hiddenWhen?: string;
 }
 
 export interface BlockSpec {
@@ -158,7 +160,7 @@ export const BLOCK_SPECS = {
         addLabel: 'card',
         item: [
           { n: 'img', t: 'image', l: 'Icon' },
-          { n: 'title', t: 'plain', l: 'Title', seo: 'h2' },
+          { n: 'title', t: 'plain', l: 'Title' },
           { n: 'text', t: 'rich', l: 'Text' },
           { n: 'style', t: 'select', l: 'Colour', opts: CARD_STYLES },
         ],
@@ -308,9 +310,9 @@ export const BLOCK_SPECS = {
     fields: [
       { n: 'heading', t: 'plain', l: 'Title', seo: 'h1' },
       { n: 'description', t: 'rich', l: 'Intro (optional)' },
-      { n: 'phone', t: 'plain', l: 'Phone' },
-      { n: 'email', t: 'plain', l: 'Email' },
-      { n: 'address', t: 'rich', l: 'Address' },
+      { n: 'phone', t: 'plain', l: 'Phone', hiddenWhen: 'description' },
+      { n: 'email', t: 'plain', l: 'Email', hiddenWhen: 'description' },
+      { n: 'address', t: 'rich', l: 'Address', hiddenWhen: 'description' },
       { n: 'img', t: 'image', l: 'Picture', shows: STANDARD_PICTURES.contact.src },
       { n: 'bg', t: 'bgimage', l: 'Photo behind the title' },
     ],
@@ -381,7 +383,7 @@ export const BLOCK_SPECS = {
         l: 'Reasons',
         addLabel: 'reason',
         item: [
-          { n: 'title', t: 'plain', l: 'Reason', seo: 'h2' },
+          { n: 'title', t: 'plain', l: 'Reason' },
           { n: 'text', t: 'text', l: 'Explanation' },
         ],
       },

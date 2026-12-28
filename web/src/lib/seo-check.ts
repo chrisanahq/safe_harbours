@@ -18,7 +18,7 @@ import { site } from '../data/site';
 import { cleanHtmlText } from './article-contents';
 import { BLOCK_SPECS, cleanDate, isBlockKind, type BlockSpec, type FieldSpec, type KindAndBody } from './blocks';
 import { todayInOrg } from './dates';
-import { isClosed, jobOf, jobPostingSchema } from './job-pages';
+import { isClosed, jobOf, jobPostingSchema, jobTitle } from './job-pages';
 import { str } from './json-response';
 import { isRecord } from './plain-object';
 import { onThisSite } from './redirect-target';
@@ -105,8 +105,10 @@ export interface EvaluateInput {
   focusPhrase?: string;
   /** Names of other existing pages targeting the same focus phrase. */
   duplicateFocusPeers?: string[];
-  /** True when `<meta robots noindex>` is emitted. */
+  /** True when `<meta robots noindex>` is ticked on the current draft/page. */
   noindex?: boolean;
+  /** The currently published row's `noindex` flag when `published` is true (if it may differ from draft). */
+  liveNoindex?: boolean;
   /** Whether a live published version currently exists (default true for fixed pages & unspecified). */
   published?: boolean;
   /** True when FileDrop owns /careers job listings (so locally authored job pages aren't visible). */
@@ -253,6 +255,7 @@ interface ExtractBlockOpts {
   hasBreadcrumbs?: boolean;
   jobsFromFeed?: boolean;
   today?: string;
+  publishedArticleSlugs?: string[];
 }
 
 /**
@@ -292,6 +295,7 @@ export function extractFromBlocks(blocks: KindAndBody[], opts: ExtractBlockOpts)
     for (const field of fields) {
       const val = data[field.n];
       if (val === undefined || val === null) continue;
+      if (field.hiddenWhen && cleanHtmlText(str(data[field.hiddenWhen])) !== '') continue;
 
       if (field.t === 'repeater') {
         if (!Array.isArray(val)) continue;
@@ -345,8 +349,8 @@ export function extractFromBlocks(blocks: KindAndBody[], opts: ExtractBlockOpts)
           acc.hasQuotes = true;
           paragraphs.push(text);
         } else if (field.seo === 'faq-q') {
+          // Faqs.astro renders questions as <summary>/<a>, not <h2>: count them via faqCount only.
           pendingFaqQ = text;
-          subheadings.push(text);
         } else if (field.t === 'text') {
           paragraphs.push(text);
         }
@@ -374,9 +378,9 @@ export function extractFromBlocks(blocks: KindAndBody[], opts: ExtractBlockOpts)
       } else {
         walkFields(block.kind, spec.fields, data);
       }
-      if (block.kind === 'resources') {
-        // The Resources page always lists links to published resource articles.
-        internal.add('/resources');
+      if (block.kind === 'resources' && opts.publishedArticleSlugs) {
+        // Count the real published articles shown on /resources (ResourcesIndex.astro).
+        for (const slug of opts.publishedArticleSlugs) internal.add(`/resources/${slug}`);
       }
     } else {
       // Unknown / retired section kind: still collect visible text instead of scoring 0 words.
@@ -386,10 +390,13 @@ export function extractFromBlocks(blocks: KindAndBody[], opts: ExtractBlockOpts)
     }
   }
 
-  if (faqCount > 0) schemas.add('FAQPage');
-
   let jobState: ExtractedContent['jobState'] = 'none';
   if (job) {
+    // careers/[slug].astro falls back to the campaign page title when the job section title is blank.
+    if (h1s.length === 0) {
+      const fallbackH1 = cleanHtmlText(jobTitle(job, opts.pageTitle ?? ''));
+      if (fallbackH1) h1s.push(fallbackH1);
+    }
     const today = opts.today ?? todayInOrg();
     if (opts.jobsFromFeed) {
       jobState = 'hidden-by-feed';
@@ -411,6 +418,11 @@ export function extractFromBlocks(blocks: KindAndBody[], opts: ExtractBlockOpts)
         jobState = 'missing-required';
       }
     }
+  }
+
+  // Closed or feed-hidden job pages don't render FAQ sections (careers/[slug].astro).
+  if (faqCount > 0 && jobState !== 'closed' && jobState !== 'hidden-by-feed') {
+    schemas.add('FAQPage');
   }
 
   if (opts.hasBreadcrumbs) schemas.add('BreadcrumbList');
@@ -492,34 +504,37 @@ export function extractFromArticle(
   };
 }
 
+/** Build a Unicode word-boundary matcher so "care" never falsely matches "Careers". */
+function boundaryRegex(needle: string, global: boolean): RegExp {
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, global ? 'gu' : 'u');
+}
+
 function phraseMatchesText(phrase: string, text: string): boolean {
   const normPhrase = normalizePhrase(phrase);
   if (!normPhrase) return false;
   const normText = normalizePhrase(text);
-  if (normText.includes(normPhrase)) return true;
-  // Also match when every meaningful word of a multi-word focus phrase appears.
+  if (boundaryRegex(normPhrase, false).test(normText)) return true;
+  // Also match when every meaningful word of a multi-word focus phrase appears as a whole word.
   const tokens = wordsOf(normPhrase).filter((w) => w.length >= 3 && !STOP_WORDS.has(w));
   if (tokens.length < 2) return false;
-  return tokens.every((w) => normText.includes(w));
+  return tokens.every((w) => boundaryRegex(w, false).test(normText));
 }
 
 function countPhraseOccurrences(phrase: string, text: string): number {
   const normPhrase = normalizePhrase(phrase);
   if (!normPhrase) return 0;
   const normText = normalizePhrase(text);
-  const escaped = normPhrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  // Match whole-word boundaries using Unicode letter/number lookarounds instead of `\b`,
-  // so phrases containing punctuation or symbols still match reliably.
-  const re = new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'gu');
-  const exact = normText.match(re);
+  const exact = normText.match(boundaryRegex(normPhrase, true));
   if (exact && exact.length > 0) return exact.length;
-  // Fall back to counting text lines that contain every meaningful token of the phrase.
+  // Fall back to counting text lines that contain every meaningful token as whole words.
   const tokens = wordsOf(normPhrase).filter((w) => w.length >= 3 && !STOP_WORDS.has(w));
   if (tokens.length < 2) return 0;
+  const tokenRes = tokens.map((w) => boundaryRegex(w, false));
   return text
     .split(/\n+/)
     .map(normalizePhrase)
-    .filter((line) => tokens.every((w) => line.includes(w))).length;
+    .filter((line) => tokenRes.every((re) => re.test(line))).length;
 }
 
 function summarizeCategory(items: SeoCheckItem[]): CategorySummary {
@@ -554,6 +569,7 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
         hasBreadcrumbs,
         jobsFromFeed: input.jobsFromFeed,
         today: input.today,
+        publishedArticleSlugs: input.publishedArticleSlugs,
       });
 
   const title = cleanHtmlText(input.title);
@@ -564,7 +580,9 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
   const isBrief = input.kind === 'page' && BRIEF_PAGES.has(input.item);
   const isLegal = input.kind === 'page' && LEGAL_PAGES.has(input.item);
   const noindex = Boolean(input.noindex);
-  const effectiveNoindex = noindex || extracted.jobState === 'closed' || extracted.jobState === 'hidden-by-feed';
+  const liveNoindex = published && input.liveNoindex !== undefined ? input.liveNoindex : noindex;
+  const noindexPending = published && liveNoindex !== noindex;
+  const effectiveNoindex = liveNoindex || extracted.jobState === 'closed' || extracted.jobState === 'hidden-by-feed';
 
   const searchItems: SeoCheckItem[] = [];
   const aiItems: SeoCheckItem[] = [];
@@ -598,7 +616,17 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
         ? 'Not live yet, and “Hide this page from search engines” is ticked.'
         : 'Not live yet. Once you click Publish changes, search engines will be able to index it.',
     });
-  } else if (noindex) {
+  } else if (noindexPending) {
+    searchItems.push({
+      id: 'visibility',
+      category: 'search',
+      status: 'ok',
+      label: liveNoindex ? 'Still hidden on the live site (unticked in draft)' : 'Still open to search on the live site (hidden in draft)',
+      detail: liveNoindex
+        ? 'This draft unticks “Hide from search engines”, but the change takes effect only when you click Publish changes.'
+        : 'This draft ticks “Hide from search engines”, but the live page stays indexed until you click Publish changes.',
+    });
+  } else if (liveNoindex) {
     searchItems.push({
       id: 'visibility',
       category: 'search',
@@ -606,7 +634,7 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
       label: isThankYou ? 'Hidden from search on purpose' : 'Hidden from search engines',
       detail: isThankYou
         ? 'Visitors only reach this thank-you page after submitting the form, so keeping it out of search is right.'
-        : '“Hide this page from search engines” is ticked. Untick it when this page is ready to appear on Google.',
+        : '“Hide this page from search engines” is ticked. Untick it and publish when this page is ready to appear on Google.',
     });
   } else {
     searchItems.push({
@@ -1146,15 +1174,17 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
     });
   }
 
-  // 6. Structured data emitted on the live page
+  // 6. Structured data emitted on the live page (or ready for next publish)
   const schemaList = extracted.schemas.join(', ');
   if (extracted.schemas.length >= 2) {
     aiItems.push({
       id: 'ai-schema',
       category: 'ai',
       status: 'good',
-      label: `Structured data ${published ? 'active' : 'ready'} (${schemaList})`,
-      detail: 'Published automatically as machine-readable JSON-LD so Google and AI systems read key facts reliably.',
+      label: `Structured data (${schemaList})`,
+      detail: published
+        ? 'Published automatically as machine-readable JSON-LD (draft additions take effect when you publish).'
+        : 'Will be published automatically as machine-readable JSON-LD once you click Publish changes.',
     });
   } else {
     aiItems.push({
@@ -1189,11 +1219,21 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
     aiItems.push({
       id: 'ai-crawlers',
       category: 'ai',
-      status: effectiveNoindex ? 'bad' : 'ok',
-      label: effectiveNoindex ? 'Draft & hidden from AI search indexes' : 'Draft — not in /sitemap.xml or /llms.txt yet',
-      detail: effectiveNoindex
+      status: noindex ? 'bad' : 'ok',
+      label: noindex ? 'Draft & hidden from AI search indexes' : 'Draft — not in /sitemap.xml or /llms.txt yet',
+      detail: noindex
         ? 'Not published yet, and “Hide from search engines” is ticked.'
         : 'Once published, this server-rendered page will appear in /sitemap.xml and /llms.txt for AI crawlers.',
+    });
+  } else if (noindexPending) {
+    aiItems.push({
+      id: 'ai-crawlers',
+      category: 'ai',
+      status: 'ok',
+      label: liveNoindex ? 'Not in /sitemap.xml or /llms.txt until published' : 'Still in /sitemap.xml & /llms.txt until published',
+      detail: liveNoindex
+        ? 'The live page is still hidden from search. Click Publish changes to include it in /sitemap.xml and /llms.txt.'
+        : 'The live page is still open to crawlers. Click Publish changes to remove it from /sitemap.xml and /llms.txt.',
     });
   } else if (effectiveNoindex) {
     aiItems.push({

@@ -13,7 +13,7 @@ import { testDb } from '../../test/d1';
 import { readHtml as read } from '../../test/dom';
 import { saveArticleDraft } from './articles';
 import { clearSeoMetaKeyStatement, getSettingsStrict, replaceBlocks, saveSeoMetaAtomic, setSettings } from './content';
-import { listPagesForAuditStrict, savePageDraft } from './landing-pages';
+import { listIndexablePublishedPages, listPagesForAuditStrict, pageStatement, savePageDraft } from './landing-pages';
 import { changeAddress } from './page-actions';
 import { publishDraft } from './publish';
 import { runSiteSeoAuditStrict } from './seo-audit';
@@ -143,26 +143,21 @@ describe('public SEO & AI signals on rendered pages', () => {
     const types = jsonLdBlocks(doc).map((s) => s['@type']);
     expect(types).not.toContain('FAQPage');
     expect(types).not.toContain('JobPosting');
+
+    // Closed job pages are also excluded from the sitemap indexable pages list.
+    const indexable = await listIndexablePublishedPages('2026-06-01');
+    expect(indexable.some((p) => p.slug === 'old-cook')).toBe(false);
   });
 });
 
 describe('atomic SEO saves, strict audit, and address moves', () => {
-  it('prevents stale-tab overwrites (409) and preserves concurrent saves to different pages', async () => {
-    const first = await saveSeoMetaAtomic({
-      kind: 'page',
-      item: 'home',
-      patch: { title: 'Home Title A' },
-      expected: {},
-    });
+  it('handles overlapping saves to different pages, rejects stale tabs (409), recognizes mine, and rejects moved/deleted slugs', async () => {
+    // True overlapping saves to two different pages via Promise.all both succeed.
+    const [first, second] = await Promise.all([
+      saveSeoMetaAtomic({ kind: 'page', item: 'home', patch: { title: 'Home Title A' }, expected: {} }),
+      saveSeoMetaAtomic({ kind: 'page', item: 'careers', patch: { title: 'Careers Title B' }, expected: {} }),
+    ]);
     expect(first.ok).toBe(true);
-
-    // Concurrent save to another page succeeds without erasing Home.
-    const second = await saveSeoMetaAtomic({
-      kind: 'page',
-      item: 'careers',
-      patch: { title: 'Careers Title B' },
-      expected: {},
-    });
     expect(second.ok).toBe(true);
 
     // Stale tab expecting `{}` for Home is rejected with 409, leaving Home untouched.
@@ -175,13 +170,34 @@ describe('atomic SEO saves, strict audit, and address moves', () => {
     expect(stale.ok).toBe(false);
     if (!stale.ok) expect(stale.status).toBe(409);
 
+    // Same tab retrying after a lost reply passes its prior snapshot in `mine` and succeeds.
+    const recovered = await saveSeoMetaAtomic({
+      kind: 'page',
+      item: 'home',
+      patch: { title: 'Home Title A2' },
+      expected: {},
+      mine: [{ title: 'Home Title A' }],
+    });
+    expect(recovered.ok).toBe(true);
+
+    // Saving a focus phrase for a nonexistent / moved campaign returns 409 instead of writing a zombie key.
+    const movedGone = await saveSeoMetaAtomic({
+      kind: 'campaign',
+      item: 'moved-away',
+      patch: { focusPhrase: 'orphan' },
+      expected: {},
+    });
+    expect(movedGone.ok).toBe(false);
+    if (!movedGone.ok) expect(movedGone.status).toBe(409);
+
     const stored = safeSeoMeta((await getSettingsStrict())[SEO_META_KEY]);
     expect(stored).toEqual({
-      'page:home': { title: 'Home Title A' },
+      'page:home': { title: 'Home Title A2' },
       'page:careers': { title: 'Careers Title B' },
     });
 
     // Clearing one stale key removes only that key and leaves other pages intact.
+    await savePageDraft({ slug: 'old-deleted', title: 'Old', description: '', blocks: [], noindex: true, inNav: false });
     const staleEntry = await saveSeoMetaAtomic({
       kind: 'campaign',
       item: 'old-deleted',
@@ -191,9 +207,26 @@ describe('atomic SEO saves, strict audit, and address moves', () => {
     expect(staleEntry.ok).toBe(true);
     await clearSeoMetaKeyStatement('campaign', 'old-deleted').run();
     expect(safeSeoMeta((await getSettingsStrict())[SEO_META_KEY])).toEqual({
-      'page:home': { title: 'Home Title A' },
+      'page:home': { title: 'Home Title A2' },
       'page:careers': { title: 'Careers Title B' },
     });
+  });
+
+  it('tracks published noindex separately from draft noindex in site audit', async () => {
+    const basePage = {
+      slug: 'hidden-live',
+      title: 'Hidden Live',
+      description: 'Published hidden page whose draft unticks noindex.',
+      blocks: [{ kind: 'hero', body: JSON.stringify({ heading: 'Hidden Live', intro: '<p>Ontario fostering.</p>' }) }],
+      inNav: false,
+    };
+    await pageStatement('published', { ...basePage, noindex: true }).run();
+    await savePageDraft({ ...basePage, noindex: false });
+
+    const audit = await runSiteSeoAuditStrict();
+    const row = audit.rows.find((r) => r.key === 'campaign:hidden-live');
+    expect(row?.report.search.items.find((i) => i.id === 'visibility')?.status).toBe('ok');
+    expect(row?.report.ai.items.find((i) => i.id === 'ai-crawlers')?.label).toContain('until published');
   });
 
   it('throws strictly on unreadable campaign blocks or corrupt seo_meta', async () => {

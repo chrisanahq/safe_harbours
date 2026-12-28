@@ -59,10 +59,37 @@ export function isValidSeoTarget(kind: SeoKind, item: string): boolean {
   return isSlugSegment(item);
 }
 
+/** Validate and normalize one SEO entry for `kind`. In strict mode, throws on wrong field types. */
+function cleanSeoEntry(kind: SeoKind, raw: unknown, strict: boolean): PageSeoMeta {
+  if (!isRecord(raw)) {
+    if (strict) throw new Error('seo_meta: entry is not an object');
+    return {};
+  }
+  const entry: PageSeoMeta = {};
+  if (kind === 'page') {
+    if (strict && raw.title !== undefined && typeof raw.title !== 'string') {
+      throw new Error('seo_meta: title must be a string');
+    }
+    if (strict && raw.description !== undefined && typeof raw.description !== 'string') {
+      throw new Error('seo_meta: description must be a string');
+    }
+    const title = cleanPlainText(raw.title, MAX_SEO_TITLE);
+    const description = cleanPlainText(raw.description, MAX_SEO_DESCRIPTION);
+    if (title) entry.title = title;
+    if (description) entry.description = description;
+  }
+  if (strict && raw.focusPhrase !== undefined && typeof raw.focusPhrase !== 'string') {
+    throw new Error('seo_meta: focusPhrase must be a string');
+  }
+  const focusPhrase = cleanPlainText(raw.focusPhrase, MAX_FOCUS_PHRASE);
+  if (focusPhrase) entry.focusPhrase = focusPhrase;
+  return entry;
+}
+
 /**
  * Strict parser for admin reads, writes, and moves: throws when a stored
- * `seo_meta` value is unreadable JSON or not an object, so a damaged setting
- * can never be silently replaced with `{}`. Blank/undefined means not set yet.
+ * `seo_meta` value is unreadable JSON, not an object, or has a malformed
+ * recognized entry/field so damaged data is never silently dropped on write.
  */
 export function parseSeoMetaStrict(raw: string | undefined): SeoMetaMap {
   if (raw === undefined || raw.trim() === '') return {};
@@ -71,19 +98,11 @@ export function parseSeoMetaStrict(raw: string | undefined): SeoMetaMap {
   const out: SeoMetaMap = {};
   for (const [key, val] of Object.entries(parsed)) {
     const m = KEY_RE.exec(key);
-    if (!m || !isRecord(val)) continue;
+    if (!m) continue;
     const kind = m[1] as SeoKind;
     const item = m[2];
     if (!isValidSeoTarget(kind, item)) continue;
-    const entry: PageSeoMeta = {};
-    if (kind === 'page') {
-      const title = cleanPlainText(val.title, MAX_SEO_TITLE);
-      const description = cleanPlainText(val.description, MAX_SEO_DESCRIPTION);
-      if (title) entry.title = title;
-      if (description) entry.description = description;
-    }
-    const focusPhrase = cleanPlainText(val.focusPhrase, MAX_FOCUS_PHRASE);
-    if (focusPhrase) entry.focusPhrase = focusPhrase;
+    const entry = cleanSeoEntry(kind, val, true);
     if (Object.keys(entry).length > 0) out[key] = entry;
   }
   return out;
@@ -92,7 +111,19 @@ export function parseSeoMetaStrict(raw: string | undefined): SeoMetaMap {
 /** Lenient parser for public pages (ThemeLayout, /llms.txt): never throws. */
 export function safeSeoMeta(raw: string | undefined): SeoMetaMap {
   try {
-    return parseSeoMetaStrict(raw);
+    const parsed: unknown = raw && raw.trim() ? JSON.parse(raw) : {};
+    if (!isRecord(parsed)) return {};
+    const out: SeoMetaMap = {};
+    for (const [key, val] of Object.entries(parsed)) {
+      const m = KEY_RE.exec(key);
+      if (!m || !isRecord(val)) continue;
+      const kind = m[1] as SeoKind;
+      const item = m[2];
+      if (!isValidSeoTarget(kind, item)) continue;
+      const entry = cleanSeoEntry(kind, val, false);
+      if (Object.keys(entry).length > 0) out[key] = entry;
+    }
+    return out;
   } catch {
     return {};
   }
@@ -112,16 +143,18 @@ export function sameSeoEntry(a: PageSeoMeta, b: PageSeoMeta): boolean {
 /** Normalize an expected-entry snapshot sent by the client for optimistic conflict checking. */
 export function parseExpectedSeoEntry(kind: SeoKind, raw: unknown): PageSeoMeta | null {
   if (!isRecord(raw)) return null;
-  const entry: PageSeoMeta = {};
-  if (kind === 'page') {
-    const title = cleanPlainText(raw.title, MAX_SEO_TITLE);
-    const description = cleanPlainText(raw.description, MAX_SEO_DESCRIPTION);
-    if (title) entry.title = title;
-    if (description) entry.description = description;
+  return cleanSeoEntry(kind, raw, false);
+}
+
+/** Parse the client's list of prior unanswered SEO snapshots (`mine`) for self-save recognition. */
+export function parseMineSeoEntries(kind: SeoKind, raw: unknown): PageSeoMeta[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PageSeoMeta[] = [];
+  for (const item of raw.slice(0, 20)) {
+    const parsed = parseExpectedSeoEntry(kind, item);
+    if (parsed) out.push(parsed);
   }
-  const focusPhrase = cleanPlainText(raw.focusPhrase, MAX_FOCUS_PHRASE);
-  if (focusPhrase) entry.focusPhrase = focusPhrase;
-  return entry;
+  return out;
 }
 
 export interface SeoUpdatePatch {
@@ -174,29 +207,6 @@ export function updateSeoMeta(
   if (Object.keys(next).length > 0) map[key] = next;
   else Reflect.deleteProperty(map, key);
   return { ok: true, map, entry: next };
-}
-
-/** Carry a campaign page's or article's saved SEO entry across an address change, clearing any stale destination entry. */
-export function moveSeoMeta(
-  current: SeoMetaMap,
-  kind: 'campaign' | 'article',
-  fromSlug: string,
-  toSlug: string,
-): { map: SeoMetaMap; changed: boolean } {
-  const fromKey = seoKey(kind, fromSlug);
-  const toKey = seoKey(kind, toSlug);
-  if (fromKey === toKey) return { map: current, changed: false };
-  const hasFrom = Object.hasOwn(current, fromKey);
-  const hasTo = Object.hasOwn(current, toKey);
-  if (!hasFrom && !hasTo) return { map: current, changed: false };
-  const map: SeoMetaMap = { ...current };
-  if (hasFrom) {
-    map[toKey] = map[fromKey];
-    Reflect.deleteProperty(map, fromKey);
-  } else {
-    Reflect.deleteProperty(map, toKey);
-  }
-  return { map, changed: true };
 }
 
 /**

@@ -4,8 +4,9 @@
 // reads 'draft'; Publish copies draft → published. The public pages' reads are
 // wrapped so a page can never 500 (null/empty on any error);
 // the `…Strict` reads, the writes and the delete report a failure.
+import { todayInOrg } from './dates';
 import { db, requireDb } from './db';
-import { JOB_KIND } from './job-pages';
+import { isClosed, JOB_KIND, jobOf } from './job-pages';
 
 export type State = 'draft' | 'published';
 
@@ -173,15 +174,30 @@ export async function listAdminPagesStrict(): Promise<AdminPage[]> {
  * Reads the published rows only: a draft's "hide from search" setting is not
  * live until it is published. Empty on any error, so the sitemap never fails.
  */
-export async function listIndexablePublishedPages(): Promise<{ slug: string; job: boolean; lastmod?: string }[]> {
+export async function listIndexablePublishedPages(today = todayInOrg()): Promise<{ slug: string; job: boolean; lastmod?: string }[]> {
   const d = db();
   if (!d) return [];
   try {
     const { results } = await d
-      .prepare("SELECT slug, instr(blocks, ?) > 0 AS job, updated_at FROM pages WHERE state = 'published' AND noindex = 0 ORDER BY slug")
-      .bind(JOB_SECTION)
-      .all<{ slug: string; job: number; updated_at: string }>();
-    return results.map((r) => ({ slug: r.slug, job: r.job === 1, lastmod: r.updated_at.slice(0, 10) || undefined }));
+      .prepare("SELECT slug, blocks, updated_at FROM pages WHERE state = 'published' AND noindex = 0 ORDER BY slug")
+      .all<{ slug: string; blocks: string; updated_at: string }>();
+    const out: { slug: string; job: boolean; lastmod?: string }[] = [];
+    for (const r of results) {
+      let job = false;
+      if (r.blocks.includes(JOB_SECTION)) {
+        try {
+          const j = jobOf(parseBlocks(r.blocks));
+          if (j) {
+            if (isClosed(j, today)) continue;
+            job = true;
+          }
+        } catch {
+          job = true;
+        }
+      }
+      out.push({ slug: r.slug, job, lastmod: r.updated_at.slice(0, 10) || undefined });
+    }
+    return out;
   } catch {
     return [];
   }
@@ -207,6 +223,8 @@ export async function listIndexableCampaignSummaries(): Promise<Pick<Page, 'slug
 
 export interface AuditPage extends Page {
   published: boolean;
+  /** The live (published) row's noindex flag when published; undefined for draft-only pages. */
+  liveNoindex?: boolean;
   hasDraft: boolean;
   job: boolean;
 }
@@ -218,7 +236,7 @@ export interface AuditPage extends Page {
  */
 export async function listPagesForAuditStrict(): Promise<AuditPage[]> {
   const d = requireDb();
-  // 'published' before 'draft' so a draft overrides published fields while keeping `published: true`.
+  // 'published' before 'draft' so a draft overrides published fields while preserving `published` and `liveNoindex`.
   const { results } = await d
     .prepare(`SELECT ${COLS}, state FROM pages ORDER BY state DESC`)
     .all<Row & { state: string }>();
@@ -229,6 +247,7 @@ export async function listPagesForAuditStrict(): Promise<AuditPage[]> {
     map.set(r.slug, {
       ...page,
       published: (prev?.published ?? false) || r.state === 'published',
+      liveNoindex: r.state === 'published' ? page.noindex : prev?.liveNoindex,
       hasDraft: (prev?.hasDraft ?? false) || r.state === 'draft',
       job: r.blocks.includes(JOB_SECTION),
     });

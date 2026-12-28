@@ -42,6 +42,7 @@ let waiting: ForEditor | null; // what is to go live later
 let base: string; // what this editor is looking at: a save is refused if that has changed (lib/history.ts)
 let seoMeta: SeoMetaMap = {};
 let otherPhrases: OtherPhraseEntry[] = [];
+let publishedArticleSlugs: string[] = [];
 try {
   waiting = await waitingFor('page', page.key, Astro.url.origin); // first: it goes live now if it is due
   base = await currentStamp('page', page.key);
@@ -50,6 +51,7 @@ try {
     const seoCtx = await loadSeoContextStrict(seoKey('page', page.key));
     seoMeta = seoCtx.seoMeta;
     otherPhrases = seoCtx.otherPhrases;
+    publishedArticleSlugs = seoCtx.publishedArticleSlugs;
   }
 } catch (err) {
   console.error('admin/edit: load failed', err);
@@ -109,6 +111,7 @@ const composerConfig = {
           customDescription={mainMeta.customDescription}
           focusPhrase={mainMeta.focusPhrase}
           noindex={mainMeta.noindex}
+          publishedArticleSlugs={page.key === 'resources' ? publishedArticleSlugs : undefined}
           otherPhrases={otherPhrases}
           initialBlocks={blocks}
         />

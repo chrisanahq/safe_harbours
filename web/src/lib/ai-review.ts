@@ -225,10 +225,11 @@ export async function requestAiReview(opts: {
         'content-type': 'application/json',
       },
       // Omit `temperature` (modern Claude 5.6 rejects non-default sampling params with 400).
+      // Only send `output_config.effort` on Sonnet/Opus 4/5 models that support it.
       body: JSON.stringify({
         model,
         max_tokens: MAX_TOKENS,
-        output_config: { effort: EFFORT },
+        ...(/claude-(?:sonnet|opus)-[45]/i.test(model) ? { output_config: { effort: EFFORT } } : {}),
         system: SYSTEM_PROMPT,
         messages: [{ role: 'user', content: buildUserPrompt(opts.input) }],
       }),

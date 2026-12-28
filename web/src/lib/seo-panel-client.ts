@@ -1,13 +1,14 @@
 // Browser controller for components/SeoPanel.astro inside the three /admin editors.
 // Runs the exact same evaluateSeo() engine as /admin/seo live as editors type,
-// serializes atomic SEO saves to /api/admin/seo (sending only changed fields +
-// expected state for 409 conflict checks, with keepalive on pagehide and a link
-// navigation guard), and wires the optional "Ask AI to review" button.
+// reuses window.shEl / window.shCollectBlocks / window.shCollectMeta /
+// window.shCollectArticle, serializes atomic SEO saves with `expected` + `mine`
+// (for lost-reply and mid-save keepalive recovery), coordinates with
+// editor-save.js via window.shRegisterSaver, and wires "Ask AI to review".
 import type { AiReviewResult } from './ai-review';
 import type { KindAndBody } from './blocks';
 import type { OtherPhraseEntry } from './seo-audit';
 import { evaluateSeo, type CheckStatus, type EvaluateInput, type SeoCheckItem, type SeoReport } from './seo-check';
-import { normalizePhrase, type PageSeoMeta, type SeoKind } from './seo-meta';
+import { normalizePhrase, sameSeoEntry, type PageSeoMeta, type SeoKind } from './seo-meta';
 
 interface SeoPanelConfig {
   kind: SeoKind;
@@ -18,6 +19,7 @@ interface SeoPanelConfig {
   defaultDescription: string;
   savedEntry: PageSeoMeta;
   noindex: boolean;
+  liveNoindex?: boolean;
   published: boolean;
   jobsFromFeed: boolean;
   today: string;
@@ -37,6 +39,19 @@ interface AdminRequestResult {
   data?: Record<string, unknown>;
 }
 
+interface CollectedArticle {
+  title: string;
+  heroImage: string;
+  excerpt: string;
+  date: string;
+  author: string;
+  category: string;
+  indexOrder: number | null;
+  featured: boolean;
+  related: string[];
+  body: string;
+}
+
 type ShEl = <K extends keyof HTMLElementTagNameMap>(
   tag: K,
   props?: Partial<HTMLElementTagNameMap[K]>,
@@ -47,6 +62,8 @@ declare global {
   interface Window {
     shEl?: ShEl;
     shCollectBlocks?: () => KindAndBody[];
+    shCollectMeta?: () => Record<string, unknown>;
+    shCollectArticle?: () => CollectedArticle;
     shRequest?: (url: string, opts?: { json?: unknown; method?: string; timeout?: number }) => Promise<AdminRequestResult>;
     shRegisterSaver?: (saver: {
       waiting: () => boolean;
@@ -62,33 +79,25 @@ const STATUS_LABEL: Record<CheckStatus, string> = {
   bad: 'Needs work',
 };
 
-/** Shared element builder (reuses window.shEl loaded by AdminLayout via admin-request.js). */
-const makeEl: ShEl = (tag, props, ...children) => {
-  if (window.shEl) return window.shEl(tag, props, ...children);
-  const n = Object.assign(document.createElement(tag), props);
-  n.append(...children);
-  return n;
-};
-
 function setPill(pill: HTMLElement | null, prefix: string, status: CheckStatus, passed: number, total: number): void {
   if (!pill) return;
   pill.dataset.status = status;
   pill.textContent = `${prefix}: ${STATUS_LABEL[status]} (${passed}/${total})`;
 }
 
-function renderCheckList(container: HTMLElement | null, items: SeoCheckItem[]): void {
+function renderCheckList(shEl: ShEl, container: HTMLElement | null, items: SeoCheckItem[]): void {
   if (!container) return;
   container.replaceChildren();
   for (const item of items) {
-    const dot = makeEl('span', { className: 'seo-check__dot' });
+    const dot = shEl('span', { className: 'seo-check__dot' });
     dot.setAttribute('aria-hidden', 'true');
-    const body = makeEl(
+    const body = shEl(
       'div',
       { className: 'seo-check__body' },
-      makeEl('strong', { className: 'seo-check__label', textContent: item.label }),
-      makeEl('span', { className: 'seo-check__detail', textContent: item.detail }),
+      shEl('strong', { className: 'seo-check__label', textContent: item.label }),
+      shEl('span', { className: 'seo-check__detail', textContent: item.detail }),
     );
-    const li = makeEl('li', { className: 'seo-check' }, dot, body);
+    const li = shEl('li', { className: 'seo-check' }, dot, body);
     li.dataset.status = item.status;
     container.append(li);
   }
@@ -99,16 +108,6 @@ function readVal(id: string): string {
   return node?.value ?? '';
 }
 
-function readMetaVal(name: string): string {
-  const node = document.querySelector<HTMLInputElement>(`[data-page-meta="${name}"]`);
-  return node?.value ?? '';
-}
-
-function readMetaChecked(name: string): boolean {
-  const node = document.querySelector<HTMLInputElement>(`[data-page-meta="${name}"]`);
-  return node?.checked ?? false;
-}
-
 function buildEvaluateInput(cfg: SeoPanelConfig): EvaluateInput {
   const focusPhrase = readVal('seo-focus').trim();
   const normFocus = normalizePhrase(focusPhrase);
@@ -117,11 +116,9 @@ function buildEvaluateInput(cfg: SeoPanelConfig): EvaluateInput {
     : [];
 
   if (cfg.kind === 'article') {
-    const title = readVal('f-title').trim();
-    const excerpt = readVal('f-excerpt').trim();
-    const ioRaw = readVal('f-indexOrder').trim();
-    const featured = (document.getElementById('f-featured') as HTMLInputElement | null)?.checked ?? false;
-    const related = [...document.querySelectorAll<HTMLInputElement>('[data-related]:checked')].map((n) => n.value);
+    const a = window.shCollectArticle?.();
+    const title = (a?.title ?? '').trim();
+    const excerpt = (a?.excerpt ?? '').trim();
     return {
       kind: 'article',
       item: cfg.item,
@@ -138,14 +135,14 @@ function buildEvaluateInput(cfg: SeoPanelConfig): EvaluateInput {
       article: {
         title,
         excerpt,
-        body: readVal('f-body'),
-        heroImage: readVal('f-heroImage'),
-        author: readVal('f-author'),
-        date: readVal('f-date'),
-        category: readVal('f-category'),
-        related,
-        indexOrder: ioRaw === '' ? null : Number(ioRaw),
-        featured,
+        body: a?.body ?? '',
+        heroImage: a?.heroImage ?? '',
+        author: a?.author ?? '',
+        date: a?.date ?? '',
+        category: a?.category ?? '',
+        related: a?.related ?? [],
+        indexOrder: a?.indexOrder ?? null,
+        featured: a?.featured ?? false,
       },
     };
   }
@@ -153,8 +150,10 @@ function buildEvaluateInput(cfg: SeoPanelConfig): EvaluateInput {
   const blocks = window.shCollectBlocks ? window.shCollectBlocks() : (cfg.initialBlocks ?? []);
 
   if (cfg.kind === 'campaign') {
-    const title = readMetaVal('title').trim();
-    const description = readMetaVal('description').trim();
+    const meta = window.shCollectMeta ? window.shCollectMeta() : {};
+    const title = typeof meta.title === 'string' ? meta.title.trim() : '';
+    const description = typeof meta.description === 'string' ? meta.description.trim() : '';
+    const noindex = typeof meta.noindex === 'boolean' ? meta.noindex : cfg.noindex;
     return {
       kind: 'campaign',
       item: cfg.item,
@@ -164,7 +163,8 @@ function buildEvaluateInput(cfg: SeoPanelConfig): EvaluateInput {
       usingFallbackDesc: description === '',
       focusPhrase,
       duplicateFocusPeers,
-      noindex: readMetaChecked('noindex'),
+      noindex,
+      liveNoindex: cfg.liveNoindex,
       published: cfg.published,
       jobsFromFeed: cfg.jobsFromFeed,
       today: cfg.today,
@@ -187,6 +187,7 @@ function buildEvaluateInput(cfg: SeoPanelConfig): EvaluateInput {
     noindex: cfg.noindex,
     published: true,
     today: cfg.today,
+    publishedArticleSlugs: cfg.publishedArticleSlugs,
     blocks,
   };
 }
@@ -210,14 +211,15 @@ async function copyText(text: string, btn: HTMLButtonElement): Promise<void> {
 }
 
 function makeSuggestionCard(
+  shEl: ShEl,
   heading: string,
   text: string,
   onUse?: () => void,
   useLabel = 'Use this',
 ): HTMLElement {
-  const actions = makeEl('div', { className: 'seo-ai-card__actions' });
+  const actions = shEl('div', { className: 'seo-ai-card__actions' });
   if (onUse) {
-    const useBtn = makeEl('button', { type: 'button', className: 'btn btn--ghost seo-ai-card__btn', textContent: useLabel });
+    const useBtn = shEl('button', { type: 'button', className: 'btn btn--ghost seo-ai-card__btn', textContent: useLabel });
     useBtn.addEventListener('click', () => {
       onUse();
       useBtn.textContent = 'Applied';
@@ -225,45 +227,45 @@ function makeSuggestionCard(
     });
     actions.append(useBtn);
   }
-  const copyBtn = makeEl('button', { type: 'button', className: 'btn btn--quiet seo-ai-card__btn', textContent: 'Copy' });
+  const copyBtn = shEl('button', { type: 'button', className: 'btn btn--quiet seo-ai-card__btn', textContent: 'Copy' });
   copyBtn.addEventListener('click', () => { void copyText(text, copyBtn); });
   actions.append(copyBtn);
 
-  const top = makeEl(
+  const top = shEl(
     'div',
     { className: 'seo-ai-card__head' },
-    makeEl('span', { className: 'seo-ai-card__title', textContent: heading }),
+    shEl('span', { className: 'seo-ai-card__title', textContent: heading }),
     actions,
   );
-  return makeEl('div', { className: 'seo-ai-card' }, top, makeEl('p', { className: 'seo-ai-card__text', textContent: text }));
+  return shEl('div', { className: 'seo-ai-card' }, top, shEl('p', { className: 'seo-ai-card__text', textContent: text }));
 }
 
-function renderAiReview(container: HTMLElement, review: AiReviewResult, cfg: SeoPanelConfig): void {
+function renderAiReview(shEl: ShEl, container: HTMLElement, review: AiReviewResult, cfg: SeoPanelConfig): void {
   container.replaceChildren();
   container.hidden = false;
 
   if (review.summary) {
-    container.append(makeEl('p', { className: 'seo-ai-summary', textContent: review.summary }));
+    container.append(shEl('p', { className: 'seo-ai-summary', textContent: review.summary }));
   }
 
   const addTips = (title: string, tips: string[]) => {
     if (tips.length === 0) return;
     container.append(
-      makeEl('h4', { className: 'seo-subhead', textContent: title }),
-      makeEl('ul', { className: 'seo-ai-tips' }, ...tips.map((tip) => makeEl('li', { textContent: tip }))),
+      shEl('h4', { className: 'seo-subhead', textContent: title }),
+      shEl('ul', { className: 'seo-ai-tips' }, ...tips.map((tip) => shEl('li', { textContent: tip }))),
     );
   };
   addTips('Search suggestions', review.searchTips);
   addTips('AI citation suggestions', review.aiCitationTips);
 
-  const suggestionsWrap = makeEl('div', { className: 'seo-ai-cards' });
+  const suggestionsWrap = shEl('div', { className: 'seo-ai-cards' });
   if (review.suggestedTitle) {
     const applyTitle = () => {
       if (cfg.kind === 'page') setFieldValue(document.getElementById('seo-title') as HTMLInputElement | null, review.suggestedTitle);
       else if (cfg.kind === 'campaign') setFieldValue(document.querySelector<HTMLInputElement>('[data-page-meta="title"]'), review.suggestedTitle);
       else setFieldValue(document.getElementById('f-title') as HTMLInputElement | null, review.suggestedTitle.replace(/\s*\|\s*Safe Harbours\s*$/i, '').trim());
     };
-    suggestionsWrap.append(makeSuggestionCard('Suggested search title', review.suggestedTitle, applyTitle));
+    suggestionsWrap.append(makeSuggestionCard(shEl, 'Suggested search title', review.suggestedTitle, applyTitle));
   }
   if (review.suggestedDescription) {
     const applyDesc = () => {
@@ -271,35 +273,46 @@ function renderAiReview(container: HTMLElement, review: AiReviewResult, cfg: Seo
       else if (cfg.kind === 'campaign') setFieldValue(document.querySelector<HTMLInputElement>('[data-page-meta="description"]'), review.suggestedDescription);
       else setFieldValue(document.getElementById('f-excerpt') as HTMLTextAreaElement | null, review.suggestedDescription);
     };
-    suggestionsWrap.append(makeSuggestionCard('Suggested search description', review.suggestedDescription, applyDesc));
+    suggestionsWrap.append(makeSuggestionCard(shEl, 'Suggested search description', review.suggestedDescription, applyDesc));
   }
   if (review.suggestedLeadAnswer) {
-    suggestionsWrap.append(makeSuggestionCard('Clearer AI-quotable opening paragraph', review.suggestedLeadAnswer));
+    suggestionsWrap.append(makeSuggestionCard(shEl, 'Clearer AI-quotable opening paragraph', review.suggestedLeadAnswer));
   }
   if (suggestionsWrap.childElementCount > 0) {
     container.append(
-      makeEl('h4', { className: 'seo-subhead', textContent: 'Ready-to-use drafts (nothing changes unless you click)' }),
+      shEl('h4', { className: 'seo-subhead', textContent: 'Ready-to-use drafts (nothing changes unless you click)' }),
       suggestionsWrap,
     );
   }
 
   if (review.suggestedQuestions.length > 0) {
-    const qList = makeEl('ul', { className: 'seo-ai-questions' });
+    const qList = shEl('ul', { className: 'seo-ai-questions' });
     for (const q of review.suggestedQuestions) {
-      const copyBtn = makeEl('button', { type: 'button', className: 'btn btn--quiet seo-ai-card__btn', textContent: 'Copy' });
+      const copyBtn = shEl('button', { type: 'button', className: 'btn btn--quiet seo-ai-card__btn', textContent: 'Copy' });
       copyBtn.addEventListener('click', () => { void copyText(q, copyBtn); });
-      qList.append(makeEl('li', { className: 'seo-ai-question' }, makeEl('span', { textContent: q }), copyBtn));
+      qList.append(shEl('li', { className: 'seo-ai-question' }, shEl('span', { textContent: q }), copyBtn));
     }
-    container.append(makeEl('h4', { className: 'seo-subhead', textContent: 'Question headings / FAQ ideas people ask AI' }), qList);
+    container.append(shEl('h4', { className: 'seo-subhead', textContent: 'Question headings / FAQ ideas people ask AI' }), qList);
   }
 
-  container.append(makeEl('p', { className: 'seo-ai-foot muted', textContent: `Reviewed by ${review.model}. Suggestions stay only for this editing session.` }));
+  container.append(shEl('p', { className: 'seo-ai-foot muted', textContent: `Reviewed by ${review.model}. Suggestions stay only for this editing session.` }));
+}
+
+function applyLocalPatch(base: PageSeoMeta, patch: Record<string, string>): PageSeoMeta {
+  const next: PageSeoMeta = { ...base };
+  for (const key of ['title', 'description', 'focusPhrase'] as const) {
+    if (patch[key] === undefined) continue;
+    if (patch[key]) next[key] = patch[key];
+    else Reflect.deleteProperty(next, key);
+  }
+  return next;
 }
 
 export function initSeoPanel(): void {
   const panel = document.getElementById('sh-seo-panel');
   const cfgNode = document.getElementById('sh-seo-config');
-  if (!panel || !cfgNode) return;
+  const shEl = window.shEl;
+  if (!panel || !cfgNode || !shEl) return;
 
   let cfg: SeoPanelConfig;
   try {
@@ -373,8 +386,8 @@ export function initSeoPanel(): void {
       statsLine.textContent = parts.join(' · ');
     }
 
-    renderCheckList(searchList, report.search.items);
-    renderCheckList(aiList, report.ai.items);
+    renderCheckList(shEl, searchList, report.search.items);
+    renderCheckList(shEl, aiList, report.ai.items);
   }
 
   function scheduleRender(): void {
@@ -394,6 +407,10 @@ export function initSeoPanel(): void {
   });
   document.addEventListener('sh-published', () => {
     cfg.published = true;
+    if (cfg.kind === 'campaign') {
+      const meta = window.shCollectMeta ? window.shCollectMeta() : {};
+      if (typeof meta.noindex === 'boolean') cfg.liveNoindex = meta.noindex;
+    }
     render();
   });
   const composer = document.getElementById('composer');
@@ -402,11 +419,12 @@ export function initSeoPanel(): void {
   }
 
   // ---- Serialized, conflict-checked autosave for SEO fields -----------------
-  // Sends ONLY fields that changed relative to `confirmed` (never overwriting
-  // another tab's untouched field) + `expected: confirmed` so the server can
-  // reject stale-tab conflicts with 409. Runs one request at a time so an older
-  // write can never land on top of a newer one (same invariant as editor-save.js).
+  // Sends ONLY fields touched by this tab (never overwriting another tab's
+  // untouched field) + `expected: confirmed` + `mine: unanswered` (this tab's
+  // own prior unanswered writes, matching editor-save.js so lost responses and
+  // mid-save pagehide keepalives never trigger false 409 conflicts).
   let confirmed: PageSeoMeta = { ...(cfg.savedEntry ?? {}) };
+  let unanswered: PageSeoMeta[] = [];
   let rev = 0;
   let savedRev = 0;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -421,13 +439,20 @@ export function initSeoPanel(): void {
     saveStatus.textContent = text;
   };
 
-  function showSaveError(message: string, reloadable = false): void {
+  function showSaveError(message: string, action?: 'reload' | 'retry'): void {
     if (!saveErr) return;
     saveErr.replaceChildren(document.createTextNode(message));
-    if (reloadable) {
-      const btn = makeEl('button', { type: 'button', className: 'btn btn--ghost seo-ai-card__btn', textContent: 'Reload' });
+    if (action === 'reload' || action === 'retry') {
+      const btn = shEl('button', {
+        type: 'button',
+        className: 'btn btn--ghost seo-ai-card__btn',
+        textContent: action === 'reload' ? 'Reload' : 'Try again',
+      });
       btn.style.marginLeft = '0.5rem';
-      btn.addEventListener('click', () => { window.location.reload(); });
+      btn.addEventListener('click', () => {
+        if (action === 'reload') window.location.reload();
+        else void flushSeo();
+      });
       saveErr.append(btn);
     }
     saveErr.hidden = false;
@@ -435,28 +460,42 @@ export function initSeoPanel(): void {
 
   function dirtyPatch(): Record<string, string> {
     const patch: Record<string, string> = {};
-    const focus = readVal('seo-focus').trim();
-    if (focus !== (confirmed.focusPhrase ?? '')) patch.focusPhrase = focus;
-    if (cfg.editableMeta) {
-      const title = readVal('seo-title').trim();
-      const desc = readVal('seo-description').trim();
-      if (title !== (confirmed.title ?? '')) patch.title = title;
-      if (desc !== (confirmed.description ?? '')) patch.description = desc;
+    const fieldVals: { key: 'focusPhrase' | 'title' | 'description'; val: string }[] = [
+      { key: 'focusPhrase', val: readVal('seo-focus').trim() },
+      ...(cfg.editableMeta
+        ? [
+            { key: 'title' as const, val: readVal('seo-title').trim() },
+            { key: 'description' as const, val: readVal('seo-description').trim() },
+          ]
+        : []),
+    ];
+    for (const { key, val } of fieldVals) {
+      const baseVal = confirmed[key] ?? '';
+      // Also include fields that an unanswered save from this tab may have written,
+      // so reverting a field back to its original value after a lost response clears D1.
+      const inUnanswered = unanswered.some((u) => (u[key] ?? '') !== baseVal);
+      if (val !== baseVal || inUnanswered) patch[key] = val;
     }
     return patch;
   }
 
-  const seoWaiting = (): boolean => !stopped && !refused && (savedRev !== rev || running !== null);
+  function rememberPending(entry: PageSeoMeta): void {
+    if (!unanswered.some((u) => sameSeoEntry(u, entry))) {
+      unanswered = [...unanswered, entry];
+    }
+  }
+
+  const seoWaiting = (): boolean => !stopped && !refused && (savedRev !== rev || failed || running !== null);
 
   function flushSeo(): Promise<boolean> {
     clearTimeout(saveTimer);
     saveTimer = undefined;
-    if (refused) return Promise.resolve(false);
+    if (refused) return Promise.resolve(true);
     if (running) return running;
-    if (savedRev === rev) return Promise.resolve(true);
+    if (savedRev === rev && !failed) return Promise.resolve(true);
 
     const run = async (): Promise<boolean> => {
-      while (savedRev !== rev && !refused) {
+      while ((savedRev !== rev || failed) && !refused) {
         const at = rev;
         const patch = dirtyPatch();
         if (Object.keys(patch).length === 0) {
@@ -470,23 +509,29 @@ export function initSeoPanel(): void {
         setSaveState('saving', 'Saving…');
         if (saveErr) saveErr.hidden = true;
 
+        const mineSnapshot = [...unanswered];
+        const predicted = applyLocalPatch(confirmed, patch);
+        rememberPending(predicted);
+
         const r = await window.shRequest('/api/admin/seo', {
-          json: { kind: cfg.kind, item: cfg.item, expected: confirmed, ...patch },
+          json: { kind: cfg.kind, item: cfg.item, expected: confirmed, mine: mineSnapshot, ...patch },
         });
         if (!r.ok) {
           failed = true;
           if (r.status === 409) {
             refused = true;
             stopped = true;
+            unanswered = [];
             setSaveState('error', 'Changed elsewhere');
-            showSaveError(r.error ?? 'Someone else changed these search settings.', true);
+            showSaveError(r.error ?? 'Someone else changed these search settings.', 'reload');
           } else {
             setSaveState('error', 'Not saved');
-            showSaveError(r.error ?? 'Could not save SEO settings.');
+            showSaveError(r.error ?? 'Could not save SEO settings.', 'retry');
           }
           return false;
         }
         failed = false;
+        unanswered = [];
         const entry = r.data && typeof r.data.entry === 'object' && r.data.entry !== null
           ? (r.data.entry as PageSeoMeta)
           : {};
@@ -557,11 +602,12 @@ export function initSeoPanel(): void {
     if (!seoWaiting() || failed) return;
     const patch = dirtyPatch();
     if (Object.keys(patch).length === 0) return;
+    const mineSnapshot = [...unanswered];
     try {
       void fetch('/api/admin/seo', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ kind: cfg.kind, item: cfg.item, expected: confirmed, ...patch }),
+        body: JSON.stringify({ kind: cfg.kind, item: cfg.item, expected: confirmed, mine: mineSnapshot, ...patch }),
         keepalive: true,
       }).catch(() => undefined);
     } catch {
@@ -602,7 +648,7 @@ export function initSeoPanel(): void {
       aiBtn.disabled = false;
       aiBtn.textContent = origLabel;
       if (r.ok && r.data && typeof r.data.review === 'object' && r.data.review !== null) {
-        renderAiReview(aiOut, r.data.review as AiReviewResult, cfg);
+        renderAiReview(shEl, aiOut, r.data.review as AiReviewResult, cfg);
       } else if (aiErr) {
         aiErr.textContent = r.error ?? 'Could not run AI review right now.';
         aiErr.hidden = false;

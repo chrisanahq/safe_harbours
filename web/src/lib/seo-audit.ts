@@ -58,7 +58,11 @@ function worstOf(a: CheckStatus, b: CheckStatus): CheckStatus {
  * Load all OTHER existing pages/articles that have a saved focus phrase,
  * reading only lightweight page/article metadata (never full bodies).
  */
-export async function loadSeoContextStrict(excludeKey: string): Promise<{ seoMeta: SeoMetaMap; otherPhrases: OtherPhraseEntry[] }> {
+export async function loadSeoContextStrict(excludeKey: string): Promise<{
+  seoMeta: SeoMetaMap;
+  otherPhrases: OtherPhraseEntry[];
+  publishedArticleSlugs: string[];
+}> {
   const [settings, pages, articles] = await Promise.all([
     getSettingsStrict(),
     listAdminPagesStrict(),
@@ -76,7 +80,8 @@ export async function loadSeoContextStrict(excludeKey: string): Promise<{ seoMet
     const phrase = Object.hasOwn(seoMeta, key) ? (seoMeta[key].focusPhrase ?? '') : '';
     if (phrase) otherPhrases.push({ key, label, phrase });
   }
-  return { seoMeta, otherPhrases };
+  const publishedArticleSlugs = articles.filter((a) => a.published).map((a) => a.slug);
+  return { seoMeta, otherPhrases, publishedArticleSlugs };
 }
 
 /** Run the full Search & AI audit across all fixed pages, campaign pages, and articles. */
@@ -155,6 +160,7 @@ export async function runSiteSeoAuditStrict(): Promise<SiteAuditSummary> {
       noindex: meta.noindex,
       published: true,
       today,
+      ...(p.key === 'resources' ? { publishedArticleSlugs } : {}),
       blocks,
     });
     rows.push({
@@ -190,6 +196,7 @@ export async function runSiteSeoAuditStrict(): Promise<SiteAuditSummary> {
       focusPhrase: entry.focusPhrase ?? '',
       duplicateFocusPeers: peers,
       noindex: p.noindex,
+      liveNoindex: p.liveNoindex,
       published: p.published,
       jobsFromFeed,
       today,

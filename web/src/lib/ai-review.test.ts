@@ -141,6 +141,16 @@ describe('requestAiReview', () => {
     expect(sent).not.toHaveProperty('top_k');
     expect(Number(sent.max_tokens)).toBeGreaterThanOrEqual(4096);
     expect(sent.output_config).toEqual({ effort: 'low' });
+
+    // Non-effort override models (e.g. Haiku) omit output_config.
+    await requestAiReview({
+      apiKey: 'sk-ant-test',
+      model: 'claude-haiku-4-5',
+      input: sampleInput,
+      fetchImpl: fetchMock as typeof fetch,
+    });
+    const haikuSent = JSON.parse(String(calls[1].init.body)) as Record<string, unknown>;
+    expect(haikuSent).not.toHaveProperty('output_config');
   });
 
   it('reports max_tokens truncation and refusals clearly', async () => {

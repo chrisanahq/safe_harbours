@@ -31,7 +31,7 @@ if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
 const slug = Astro.params.slug ?? '';
 // A failed read must not open an empty form (see admin/edit/[page].astro).
 let page: Page | null;
-let live: boolean; // visitors can see it now
+let livePage: Page | null; // visitors can see it now
 let waiting: ForEditor | null; // what is to go live later
 let base: string; // what this editor is looking at: a save is refused if that has changed (lib/history.ts)
 let seoMeta: SeoMetaMap = {};
@@ -40,7 +40,7 @@ try {
   waiting = await waitingFor('campaign', slug, Astro.url.origin); // first: it goes live now if it is due
   base = await currentStamp('campaign', slug);
   page = await getPageForEditing(slug);
-  live = (await getPageStrict(slug, 'published')) !== null;
+  livePage = await getPageStrict(slug, 'published');
   const seoCtx = await loadSeoContextStrict(seoKey('campaign', slug));
   seoMeta = seoCtx.seoMeta;
   otherPhrases = seoCtx.otherPhrases;
@@ -49,6 +49,7 @@ try {
   return notLoaded('The content for this page');
 }
 if (!page) return Astro.redirect('/admin/pages');
+const live = livePage !== null;
 const seoEntry = getSeoEntry(seoMeta, 'campaign', slug);
 
 const unpublished = await hasUnpublishedChanges(slug);
@@ -117,6 +118,7 @@ const composerConfig = {
         path={path}
         focusPhrase={seoEntry.focusPhrase ?? ''}
         noindex={page.noindex}
+        liveNoindex={livePage?.noindex}
         published={live}
         jobsFromFeed={jobsElsewhere}
         otherPhrases={otherPhrases}

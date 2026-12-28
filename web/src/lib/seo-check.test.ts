@@ -76,12 +76,15 @@ describe('evaluateSeo', () => {
     expect(report.ai.items.find((i) => i.id === 'ai-facts')?.status).toBe('good');
   });
 
-  it('extracts text from every plain, text, and rich field on every editable kind in BLOCK_SPECS', () => {
+  it('extracts visible text from every editable kind in BLOCK_SPECS and skips fields hidden by hiddenWhen', () => {
     const specs: Record<string, BlockSpec> = BLOCK_SPECS;
     const fillFields = (fields: FieldSpec[], prefix: string): { data: Record<string, unknown>; markers: string[] } => {
       const data: Record<string, unknown> = {};
       const markers: string[] = [];
       for (const f of fields) {
+        // Leave conditionally hiding fields (e.g. contactHero.description) empty in the all-fields pass,
+        // then verify hiddenWhen separately below.
+        if (fields.some((other) => other.hiddenWhen === f.n)) continue;
         const tag = `mk${prefix}${f.n}`;
         if (f.t === 'plain' || f.t === 'text') {
           data[f.n] = tag;
@@ -106,6 +109,37 @@ describe('evaluateSeo', () => {
         expect(extracted.fullText, `${kind} missed ${marker}`).toContain(marker);
       }
     }
+
+    // ContactHero with populated description hides phone/email/address from evaluation and AI review;
+    // an empty rich paragraph `<p></p>` keeps contact details visible (matching ContactHero.astro).
+    const hiddenContact = extractFromBlocks([{
+      kind: 'contactHero',
+      body: JSON.stringify({
+        heading: 'Contact',
+        description: '<p>Visible intro</p>',
+        phone: '555-0100',
+        email: 'hidden@example.invalid',
+        address: '<p>Hidden Ave</p>',
+      }),
+    }], { path: '/contact-us' });
+    expect(hiddenContact.fullText).toContain('Visible intro');
+    expect(hiddenContact.fullText).not.toContain('555-0100');
+    expect(hiddenContact.fullText).not.toContain('hidden@example.invalid');
+    expect(hiddenContact.fullText).not.toContain('Hidden Ave');
+
+    const emptyIntroContact = extractFromBlocks([{
+      kind: 'contactHero',
+      body: JSON.stringify({
+        heading: 'Contact',
+        description: '<p></p>',
+        phone: '555-0100',
+        email: 'visible@example.invalid',
+        address: '<p>Visible Ave</p>',
+      }),
+    }], { path: '/contact-us' });
+    expect(emptyIntroContact.fullText).toContain('555-0100');
+    expect(emptyIntroContact.fullText).toContain('visible@example.invalid');
+    expect(emptyIntroContact.fullText).toContain('Visible Ave');
   });
 
   it('flags truncated WordPress descriptions ("…") and generic fallback descriptions', () => {
@@ -153,7 +187,19 @@ describe('evaluateSeo', () => {
     expect(report.stats.internalLinks).toBe(0);
   });
 
-  it('matches focus phrases ending in punctuation and warns against stuffing & duplicates', () => {
+  it('uses word-boundary matching consistently (care does not match Careers) and matches trailing punctuation', () => {
+    const falseSub = evaluateSeo({
+      kind: 'page',
+      item: 'careers',
+      path: '/careers',
+      title: 'Careers | Safe Harbours',
+      description: 'Career coaching and openings at Safe Harbours in Ontario.',
+      focusPhrase: 'care',
+      blocks: [{ kind: 'hero', body: JSON.stringify({ heading: 'Careers', intro: '<p>Careers help families across Ontario.</p>' }) }],
+    });
+    expect(falseSub.search.items.find((i) => i.id === 'focus-placement')?.status).toBe('bad');
+    expect(falseSub.search.items.find((i) => i.id === 'focus-density')?.status).toBe('bad');
+
     const withQ = evaluateSeo({
       kind: 'page',
       item: 'about-fostering',
@@ -212,7 +258,7 @@ describe('evaluateSeo', () => {
     expect(report.ai.items.find((i) => i.id === 'ai-schema')?.label).toContain('FAQPage');
   });
 
-  it('matches real job eligibility (closed, missing description, FileDrop mode) and unpublished drafts', () => {
+  it('matches real job eligibility (closed + no FAQPage, blank section title H1 fallback, FileDrop mode) and draft-vs-live noindex', () => {
     const closedJob = evaluateSeo({
       kind: 'campaign',
       item: 'cook',
@@ -222,10 +268,71 @@ describe('evaluateSeo', () => {
       noindex: false,
       published: true,
       today: '2026-06-01',
-      blocks: [{ kind: 'jobApplication', body: JSON.stringify({ title: 'Cook', city: 'Hamilton', posted: '2026-01-01', closes: '2026-01-02', intro: '<p>Cook meals</p>' }) }],
+      blocks: [
+        { kind: 'jobApplication', body: JSON.stringify({ title: 'Cook', city: 'Hamilton', posted: '2026-01-01', closes: '2026-01-02', intro: '<p>Cook meals</p>' }) },
+        { kind: 'faqs', body: JSON.stringify({ heading: 'FAQ', items: [{ q: 'Hidden?', a: '<p>Hidden</p>' }] }) },
+      ],
     });
-    expect(closedJob.ai.items.find((i) => i.id === 'ai-schema')?.label).not.toContain('JobPosting');
+    const closedSchema = closedJob.ai.items.find((i) => i.id === 'ai-schema')?.label ?? '';
+    expect(closedSchema).not.toContain('JobPosting');
+    expect(closedSchema).not.toContain('FAQPage');
     expect(closedJob.ai.items.find((i) => i.id === 'ai-crawlers')?.label).toContain('Closed');
+
+    // Blank job section title falls back to the campaign page title (matching careers/[slug].astro).
+    const fallbackH1Job = evaluateSeo({
+      kind: 'campaign',
+      item: 'cook',
+      path: '/careers/cook',
+      title: 'Cook',
+      description: 'Apply to be a cook supporting Safe Harbours homes in Hamilton, Ontario.',
+      noindex: false,
+      published: true,
+      today: '2026-06-01',
+      blocks: [{ kind: 'jobApplication', body: JSON.stringify({ title: '', city: 'Hamilton', posted: '2026-05-01', intro: '<p>Cook meals in Hamilton.</p>' }) }],
+    });
+    expect(fallbackH1Job.search.items.find((i) => i.id === 'headings')?.status).toBe('good');
+
+    // Published hidden page whose draft unticks noindex must not be reported as already live on Google.
+    const pendingPublic = evaluateSeo({
+      kind: 'campaign',
+      item: 'spring',
+      path: '/spring',
+      title: 'Spring Campaign | Safe Harbours',
+      description: 'Spring foster care information session in Hamilton, Ontario.',
+      noindex: false,
+      liveNoindex: true,
+      published: true,
+      blocks: [{ kind: 'hero', body: JSON.stringify({ heading: 'Spring', intro: '<p>Ontario fostering.</p>' }) }],
+    });
+    expect(pendingPublic.search.items.find((i) => i.id === 'visibility')?.status).toBe('ok');
+    expect(pendingPublic.search.items.find((i) => i.id === 'visibility')?.label).toContain('live site');
+    expect(pendingPublic.ai.items.find((i) => i.id === 'ai-crawlers')?.label).toContain('until published');
+
+    // Value cards bold titles and FAQ summaries do not inflate heading counts; Resources only counts real published articles.
+    const cardsOnly = evaluateSeo({
+      kind: 'campaign',
+      item: 'cards',
+      path: '/cards',
+      title: 'Cards Page | Safe Harbours',
+      description: 'Overview of Safe Harbours values for Ontario foster families.',
+      noindex: false,
+      blocks: [
+        { kind: 'hero', body: JSON.stringify({ heading: 'Main Heading', intro: `<p>${'word '.repeat(260)}</p>` }) },
+        { kind: 'valueCards', body: JSON.stringify({ heading: '', cards: [{ title: 'How we help', text: '<p>Care</p>' }] }) },
+      ],
+    });
+    expect(cardsOnly.search.items.find((i) => i.id === 'headings')?.status).toBe('ok');
+
+    const emptyResources = evaluateSeo({
+      kind: 'page',
+      item: 'resources',
+      path: '/resources',
+      title: 'Resources | Safe Harbours',
+      description: 'Guides and articles on foster care in Ontario from Safe Harbours.',
+      publishedArticleSlugs: [],
+      blocks: [{ kind: 'resources', body: JSON.stringify({ heading: 'Resources', intro: 'Guides for families.' }) }],
+    });
+    expect(emptyResources.stats.internalLinks).toBe(0);
 
     const noDescJob = evaluateSeo({
       kind: 'campaign',

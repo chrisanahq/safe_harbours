@@ -8,7 +8,7 @@ import { flushPublicPages } from '../../../lib/cache';
 import { saveSeoMetaAtomic } from '../../../lib/content';
 import { json, readJsonObject } from '../../../lib/json-response';
 import { findPage, isItemKind } from '../../../lib/pages';
-import { parseExpectedSeoEntry } from '../../../lib/seo-meta';
+import { parseExpectedSeoEntry, parseMineSeoEntries } from '../../../lib/seo-meta';
 
 export const prerender = false;
 
@@ -24,6 +24,7 @@ export const POST: APIRoute = async ({ request }) => {
   if (payload.expected !== undefined && expected === null) {
     return json({ ok: false, error: 'Invalid expected SEO state.' }, 400);
   }
+  const mine = parseMineSeoEntries(payload.kind, payload.mine);
 
   let outcome: Awaited<ReturnType<typeof saveSeoMetaAtomic>>;
   try {
@@ -36,6 +37,7 @@ export const POST: APIRoute = async ({ request }) => {
         focusPhrase: payload.focusPhrase,
       },
       expected,
+      mine,
     });
   } catch (err) {
     console.error('admin/seo: save failed', err);

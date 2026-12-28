@@ -181,10 +181,12 @@
     window.shRegisterSaver = (saver) => { extraSavers.push(saver); };
     const waiting = () => !stopped && saved !== rev;
     const anyWaiting = () => waiting() || extraSavers.some((s) => s.waiting());
-    const flushAll = async () => {
-      const main = waiting() ? flush() : Promise.resolve(running ?? true);
-      const [mainOk, ...extraOk] = await Promise.all([main, ...extraSavers.map((s) => s.flush())]);
-      return mainOk && extraOk.every(Boolean);
+    /** Flush the main draft and any registered side panels that still have pending saves. */
+    const saveAll = async (includeRefused = false) => {
+      const main = (includeRefused && refused) || waiting() ? flush() : Promise.resolve(running ?? true);
+      const extras = extraSavers.filter((s) => s.waiting()).map((s) => s.flush());
+      const results = await Promise.all([main, ...extras]);
+      return results.every(Boolean);
     };
     // A link in the editor's own chrome: finish the save, then go. If it can't be
     // saved, stay, with the reason on screen.
@@ -199,11 +201,11 @@
         if (!tab) return;
         e.preventDefault();
         tab.opener = null;
-        void flushAll().then(() => { tab.location.href = a.href; });
+        void saveAll(false).then(() => { tab.location.href = a.href; });
         return;
       }
       e.preventDefault();
-      void flushAll().then((ok) => { if (ok) window.location.assign(a.href); });
+      void saveAll(false).then((ok) => { if (ok) window.location.assign(a.href); });
     });
     window.addEventListener('beforeunload', (e) => {
       if (anyWaiting()) e.preventDefault();
@@ -228,11 +230,7 @@
     };
 
     /** Save now whatever is waiting (including registered side panels such as SEO). */
-    const saveNow = async () => {
-      const main = refused || waiting() ? flush() : Promise.resolve(running ?? true);
-      const [mainOk, ...extraOk] = await Promise.all([main, ...extraSavers.map((s) => s.flush())]);
-      return mainOk && extraOk.every(Boolean);
-    };
+    const saveNow = () => saveAll(true);
     /** What this editor is looking at, to send with a request that replaces the draft. */
     const seen = () => ({ base, mine: unanswered });
     /**

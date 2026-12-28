@@ -25,6 +25,7 @@ interface Props {
   customDescription?: string;
   focusPhrase?: string;
   noindex?: boolean;
+  liveNoindex?: boolean;
   published?: boolean;
   jobsFromFeed?: boolean;
   publishedArticleSlugs?: string[];
@@ -43,6 +44,7 @@ const {
   customDescription = '',
   focusPhrase = '',
   noindex = false,
+  liveNoindex,
   published = true,
   jobsFromFeed = false,
   publishedArticleSlugs,
@@ -68,6 +70,7 @@ const config = {
   defaultDescription,
   savedEntry,
   noindex,
+  ...(liveNoindex !== undefined ? { liveNoindex } : {}),
   published,
   jobsFromFeed,
   today: todayInOrg(),
