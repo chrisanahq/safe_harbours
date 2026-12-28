@@ -163,12 +163,19 @@ describe('the formatted text box', () => {
 describe('pictures in an article', () => {
   const SRC = '/media/uploads/0f8fad5b-d9cb-469f-a165-70867728950e-600.jpg';
   const FIGURE = `<figure><img src="${SRC}" alt="A boat" width="600" height="400"></figure>`;
-  const article = (html: string) => open(html, 'data-rt-pictures');
+  const article = (html: string) => open(html, 'data-rt-pictures data-rt-tables');
   /** The kinds of blocks a text is stored as, empty paragraphs marked. */
   const shape = (html: string) => {
     const at = document.createElement('div');
     at.innerHTML = sanitizeArticle(html);
     return [...at.children].map((c) => c.localName + (c.textContent || c.localName === 'figure' ? '' : ' (empty)') + (c.getAttribute('start') ? ` from ${c.getAttribute('start')}` : ''));
+  };
+  /** What is stored, block by block, with the words of each and the items of a list. */
+  const blocks = (html: string) => {
+    const at = document.createElement('div');
+    at.innerHTML = sanitizeArticle(html);
+    const words = (c: Element) => { c.querySelectorAll('figure').forEach((f) => { f.textContent = '[figure]'; }); return c.textContent; };
+    return [...at.children].map((c) => (c.localName === 'figure' ? 'figure' : `${c.localName}${c.getAttribute('start') ?? ''}:${/^[ou]l$/.test(c.localName) ? [...c.children].map(words).join() : words(c)}`)).join(' ');
   };
   const choose = () => { vi.stubGlobal('shPictures', { choose: () => Promise.resolve({ src: SRC, alt: 'A boat', img: { w: 600, h: 400 } }) }); };
 
@@ -186,11 +193,24 @@ describe('pictures in an article', () => {
   });
 
   it.each([
-    ['at the end of a paragraph', '<p>One</p><p>Two</p>', 'One', 3, ['p', 'figure', 'p']],
-    ['at the start of one', '<p>One</p><p>Two</p>', 'Two', 0, ['p', 'figure', 'p']],
-    ['in the middle of one', '<p>One</p><p>Two and three</p>', ' and', 0, ['p', 'p', 'figure', 'p']],
-    ['in a numbered list', '<ol><li>a</li><li>b</li><li>c</li></ol>', 'b', 1, ['ol', 'figure', 'ol from 3']],
-  ])('go where the cursor is, with no gap: %s', async (_, html, text, offset, expected) => {
+    ['at the end of a paragraph', '<p>One</p><p>Two</p>', 'One', 3, 'p:One figure p:Two'],
+    ['at the start of one', '<p>One</p><p>Two</p>', 'Two', 0, 'p:One figure p:Two'],
+    ['in the middle of one, which stays whole', '<p>One</p><p>Two <strong>and</strong> three</p><p>Four</p>', 'and', 0, 'p:One p:Two and three figure p:Four'],
+    ['at the start of a heading', '<p>One</p><h2>Two</h2>', 'Two', 0, 'p:One figure h2:Two'],
+    ['at the start of a quote', '<p>One</p><blockquote>Two</blockquote>', 'Two', 0, 'p:One figure blockquote:Two'],
+    ['at the end of the text', '<p>One</p>', 'One', 3, 'p:One figure p:'],
+    ['in a step', '<ol><li>a</li><li>b</li><li>c</li></ol>', 'b', 1, 'ol:a,b figure ol3:c'],
+    ['at the start of a step', '<ol><li>a</li><li>b</li><li>c</li></ol>', 'b', 0, 'ol:a figure ol2:b,c'],
+    ['at the start of the first step', '<ol><li>a</li><li>b</li></ol>', 'a', 0, 'figure ol:a,b'],
+    ['in the last step', '<ol><li>a</li><li>b</li></ol><p>One</p>', 'b', 1, 'ol:a,b figure p:One'],
+    ['in the last step, with nothing after it', '<ol><li>a</li><li>b</li></ol>', 'b', 1, 'ol:a,b figure p:'],
+    ['at the start of a bullet', '<ul><li>a</li><li>b</li></ul>', 'b', 0, 'ul:a figure ul:b'],
+    ['in a list that starts at 4', '<ol start="4"><li>a</li><li>b</li></ol>', 'a', 1, 'ol4:a figure ol5:b'],
+    ['in a step with bullets under it', '<ol><li>a</li><li>b<ul><li>x</li><li>y</li></ul></li><li>c</li></ol>', 'b', 1, 'ol:a,bxy figure ol3:c'],
+    ['in the last of those bullets', '<ol><li>a</li><li>b<ul><li>x</li><li>y</li></ul></li><li>c</li></ol>', 'y', 1, 'ol:a,bxy figure ol3:c'],
+    ['between two lists', '<ol><li>a</li></ol><p>One</p><ol><li>b</li></ol>', 'One', 3, 'ol:a p:One figure ol:b'],
+    ['in a table', '<table><tbody><tr><td><p>x</p></td><td><p>y</p></td></tr></tbody></table><p>One</p>', 'x', 1, 'table:x[figure]y p:One'],
+  ])('go below what the cursor is in, or above it at its start, with no gap: %s', async (_, html, text, offset, expected) => {
     choose();
     const box = await article(html);
     await box.select(text, true);
@@ -200,7 +220,58 @@ describe('pictures in an article', () => {
     await settle();
     await box.press('picture');
     await settle();
-    expect(shape(box.value.value)).toEqual(expected);
+    expect(blocks(box.value.value)).toBe(expected);
+    await box.press('undo');
+    expect(box.value.value).toBe(html);
+  });
+
+  it.each([
+    ['a paragraph', '<p>One</p><p><br></p><p>Two</p>', 'p:nth-child(2)', 'p:One figure p:Two'],
+    ['the only one', '', 'p', 'figure p:'],
+    ['a heading', '<h2><br></h2><p>Two</p>', 'h2', 'figure p:Two'],
+    ['a step', '<ol><li>a</li><li></li><li>c</li></ol>', 'li:nth-child(2)', 'ol:a figure ol2:c'],
+    ['the last step', '<ol><li>a</li><li></li></ol><p>Two</p>', 'li:nth-child(2)', 'ol:a figure p:Two'],
+    ['the only step', '<ol><li></li></ol><p>Two</p>', 'li', 'figure p:Two'],
+    ['one between two lists, whose numbers stay', '<ol><li>a</li></ol><p><br></p><ol><li>b</li></ol>', 'p', 'ol:a figure ol:b'],
+  ])('take the place of an empty one: %s', async (_, html, sel, expected) => {
+    choose();
+    const box = await article(html);
+    box.surface.focus();
+    getSelection()?.collapse(box.surface.querySelector(sel), 0);
+    document.dispatchEvent(new Event('selectionchange'));
+    await settle();
+    await box.press('picture');
+    await settle();
+    expect(blocks(box.value.value)).toBe(expected);
+  });
+
+  it('go at the end when the cursor was never in the text', async () => {
+    choose();
+    const box = await article('<p>One</p>');
+    await box.press('picture');
+    await settle();
+    expect(blocks(box.value.value)).toBe('p:One figure p:');
+  });
+
+  it.each([
+    ['as a section draws it', (img: string) => `<div><p>x</p><picture><source srcset="x">${img}</picture><p>y</p></div>`, /^p:One ?x figure p:y$/],
+    ['in a link', (img: string) => `<p>x</p><p><a href="/a">${img}</a></p><p>y</p>`, /^p:One ?x figure p:y$/],
+    ['in the words, two of them', (img: string) => `<p>x</p><p>before ${img}${img.replace('A boat', 'Two')} after</p><p>y</p>`, /^p:One ?x p:before ? ?after figure figure p:y$/],
+    ['in a step', (img: string) => `<p>x</p><ol><li>a ${img}</li><li>b</li></ol><p>y</p>`, /^p:One ?x ol:a ? figure ol2:b p:y$/],
+  ])('pasted from a page of this site gain no blank lines: %s', async (_, clip, expected) => {
+    const box = await article('<p>One</p>');
+    await box.select('One');
+    getSelection()?.collapseToEnd();
+    document.dispatchEvent(new Event('selectionchange'));
+    await settle();
+    await box.paste(clip(`<img src="${location.origin}${SRC}" alt="A boat" width="600" height="400">`));
+    const stored = sanitizeArticle(box.value.value);
+    expect(blocks(stored)).toMatch(expected);
+    if (stored.includes('"Two"')) expect(stored.indexOf('"A boat"')).toBeLessThan(stored.indexOf('"Two"'));
+    const again = await article(stored);
+    await again.select('x');
+    await again.press('bold');
+    expect(blocks(again.value.value)).toMatch(expected);
   });
 
   it('come along when copied from this site, and only then', async () => {

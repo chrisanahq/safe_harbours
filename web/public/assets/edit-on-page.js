@@ -194,9 +194,9 @@
       if (e.detail < 2 && !doc.getSelection().isCollapsed) return; // words selected by dragging, to copy them
       const picture = !opens && e.target.closest && e.target.closest('[data-sh-picture]');
       // Not the form or the buttons that sit on a photo, nor a video that hides it. And a
-      // click beside a text is how people stop typing in it.
+      // click beside a text, on the photo behind it, is how people stop typing in it.
       const video = picture && picture.querySelector(':scope > .background-video');
-      if (picture && !wasTyping && !(video && video.offsetHeight) && !e.target.closest('form, a, button, input, textarea, select, label')) { onElsewhere(e.target); void window.shPictures.change(fields.get(picture)); return; }
+      if (picture && !(wasTyping && !picture.matches('picture')) && !(video && video.offsetHeight) && !e.target.closest('form, a, button, input, textarea, select, label')) { onElsewhere(e.target); void window.shPictures.change(fields.get(picture)); return; }
       if (!opens) { onElsewhere(e.target); return; }
       if (opens.localName !== 'summary') e.preventDefault();
       onOpen(fields.get(opens));

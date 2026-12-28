@@ -138,8 +138,9 @@ form's cards, list items and boxes (`matchPage` in `composer.js`):
   `STANDARD_PICTURES` in `lib/picture.ts`). "Missing" shows it; an empty picture is a
   choice, and shows none.
 - **In article text** a picture is `<figure><img></figure>`, from this site only
-  (`sanitizeArticle`). `withPictures` adds its sizes when the page is drawn. Text in
-  sections holds no pictures.
+  (`sanitizeArticle`). `withPictures` adds its sizes when the page is drawn. It goes
+  below the paragraph or list step the cursor is in and never cuts a text in two
+  (`lib/rich-text-picture.ts`). Text in sections holds no pictures.
 
 ### Section types live in one list
 

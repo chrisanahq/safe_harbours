@@ -246,6 +246,7 @@ describe('pictures on the page', () => {
     const { doc, click } = setUp();
     get(doc, 'h2').focus();
     expect(click('.content')).toEqual([]);
+    expect(click('.wide img')).toEqual(['picture']); // clearly meant for the picture
     get(doc, 'h2').blur();
     expect(click('.content')).toEqual(['photo']);
   });

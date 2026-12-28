@@ -64,10 +64,12 @@ export const POST: APIRoute = async ({ request }) => {
       await media.put(`uploads/${id}-${v.width}.webp`, v.webp, { httpMetadata: { contentType: 'image/webp' } });
       await media.put(`uploads/${id}-${v.width}.jpg`, v.jpg, { httpMetadata: { contentType: 'image/jpeg' } });
     }
-    return json({ ok: true, picture: await addNote(`/media/uploads/${id}-${processed.w}.jpg`, file.name, processed.w, processed.h) });
+    const picture = await addNote(`/media/uploads/${id}-${processed.w}.jpg`, file.name, processed.w, processed.h);
+    // `img` is for an editor left open since before the library (2026-12-27): without it, that
+    // one would drop the picture the section had. It can go in a later release.
+    return json({ ok: true, picture, img: picture.img });
   } catch (err) {
     console.error('admin/upload: store failed', err);
     return json({ ok: false, error: 'Could not save the image. Please try again.' }, 500);
   }
-
 };

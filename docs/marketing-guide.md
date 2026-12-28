@@ -179,7 +179,8 @@ that page.
 In the preview, click the title to type there, or any word of the article to open its
 box at that word.
 
-**Pictures in the text:** click where you want it, then **Picture** above the box. To
+**Pictures in the text:** click in a paragraph, then **Picture** above the box. The
+picture goes below that paragraph, or above it if you clicked at its very start. To
 change or describe it later, click it and then **Picture**. To remove it, click it and
 press Backspace. Pictures don't come along when you paste text from Word or another
 website: add them this way.

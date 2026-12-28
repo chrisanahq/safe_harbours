@@ -5,11 +5,11 @@
 // orchestration script (autosave/preview) treats it like any other field.
 // Bridges via the hidden input so the two scripts stay decoupled.
 import {
-  createEditor, $getRoot, $getSelection, $isNodeSelection, $isParagraphNode, $isRangeSelection, $insertNodes, $createNodeSelection, $createParagraphNode, $getNearestNodeFromDOMNode,
+  createEditor, $getRoot, $getSelection, $isNodeSelection, $isRangeSelection, $insertNodes, $createNodeSelection, $createParagraphNode, $getNearestNodeFromDOMNode,
   $setSelection, CLICK_COMMAND, FORMAT_TEXT_COMMAND, COMMAND_PRIORITY_LOW, HISTORY_PUSH_TAG, PASTE_COMMAND, REDO_COMMAND, UNDO_COMMAND,
 } from 'lexical';
 import { registerRichText, HeadingNode, QuoteNode, $createHeadingNode } from '@lexical/rich-text';
-import { ListNode, ListItemNode, $isListItemNode, $isListNode, registerList, INSERT_UNORDERED_LIST_COMMAND, INSERT_ORDERED_LIST_COMMAND } from '@lexical/list';
+import { ListNode, ListItemNode, registerList, INSERT_UNORDERED_LIST_COMMAND, INSERT_ORDERED_LIST_COMMAND } from '@lexical/list';
 import { $setBlocksType } from '@lexical/selection';
 import { LinkNode, $isLinkNode, $toggleLink } from '@lexical/link';
 import { createEmptyHistoryState, registerHistory } from '@lexical/history';
@@ -19,7 +19,7 @@ import { $findMatchingParent, $insertNodeToNearestRoot, mergeRegister } from '@l
 import { TableNode, TableRowNode, TableCellNode, registerTablePlugin, registerTableSelectionObserver } from '@lexical/table';
 import { completeUrl, sanitizeUrl } from './sanitize';
 import { convertWordLists, hasWordList } from './word-paste';
-import { $createPictureNode, $isPictureNode, PictureNode, type ArticlePicture } from './rich-text-picture';
+import { $insertPicture, $isPictureNode, $liftPictures, PictureNode } from './rich-text-picture';
 
 function attach(rt: Element) {
   const el = rt as HTMLElement;
@@ -88,16 +88,6 @@ function attach(rt: Element) {
     const sel = $getSelection();
     return $isNodeSelection(sel) ? sel.getNodes().find($isPictureNode) : undefined;
   };
-  const insertPicture = (picture: ArticlePicture) => {
-    const node = $insertNodeToNearestRoot($createPictureNode(picture));
-    // At the start of a paragraph, or in an empty one, this leaves an empty one above.
-    const before = node.getPreviousSibling();
-    if ($isParagraphNode(before) && before.isEmpty()) before.remove();
-    // Between two items of a numbered list: the second half counts on.
-    const [first, second] = [node.getPreviousSibling(), node.getNextSibling()];
-    const last = $isListNode(first) ? first.getLastChild() : null;
-    if ($isListNode(first) && $isListNode(second) && first.getListType() === 'number' && second.getListType() === 'number' && $isListItemNode(last)) second.setStart(last.getValue() + 1);
-  };
   const editPicture = async () => {
     const now = editor.read(() => selectedPicture()?.getPicture());
     const chosen = await window.shPictures.choose({ current: now?.src, alt: now?.alt });
@@ -106,12 +96,13 @@ function attach(rt: Element) {
     editor.update(() => {
       const selected = selectedPicture();
       if (selected) selected.setPicture(picture);
-      else insertPicture(picture);
+      else $insertPicture(picture);
     }, { tag: HISTORY_PUSH_TAG });
     editor.focus();
   };
   if (pictures) {
     mergeRegister(
+      editor.registerNodeTransform(PictureNode, $liftPictures),
       editor.registerCommand(CLICK_COMMAND, (event) => {
         const figure = event.target instanceof Element ? event.target.closest('.rt-picture') : null;
         const node = figure && $getNearestNodeFromDOMNode(figure);

@@ -2,7 +2,12 @@
 // Its HTML is <figure><img src alt width height></figure>: only the address of the
 // picture; the article page adds its other sizes (lib/article-contents.ts).
 import { PICTURE_ADDRESS } from './sanitize';
-import { $applyNodeReplacement, DecoratorNode, type DOMConversionMap, type DOMExportOutput, type NodeKey, type SerializedLexicalNode, type Spread } from 'lexical';
+import { $createListNode, $isListItemNode, $isListNode, type ListItemNode, type ListNode } from '@lexical/list';
+import { $dfs } from '@lexical/utils';
+import {
+  $applyNodeReplacement, $createParagraphNode, $findMatchingParent, $getPreviousSelection, $getRoot, $getSelection, $isElementNode, $isRangeSelection, $isRootOrShadowRoot, DecoratorNode,
+  type DOMConversionMap, type DOMExportOutput, type LexicalNode, type NodeKey, type PointType, type SerializedLexicalNode, type Spread,
+} from 'lexical';
 
 export interface ArticlePicture { src: string; alt: string; w?: number; h?: number }
 type SerializedPicture = Spread<{ picture: ArticlePicture }, SerializedLexicalNode>;
@@ -60,3 +65,81 @@ export class PictureNode extends DecoratorNode<null> {
 
 export const $createPictureNode = (picture: ArticlePicture): PictureNode => $applyNodeReplacement(new PictureNode(picture));
 export const $isPictureNode = (node: unknown): node is PictureNode => node instanceof PictureNode;
+
+/** A list inside a list sits in an item of its own, after the one it belongs to. */
+const $holdsList = (n: LexicalNode | null): n is ListItemNode => $isListItemNode(n) && $isListNode(n.getFirstChild());
+
+/** The whole paragraph, heading, quote or table a node is in; in a list, the step. */
+function $blockAround(at: LexicalNode): LexicalNode | null {
+  const block = $findMatchingParent(at, (n) => $isRootOrShadowRoot(n.getParent()));
+  const step = $isListNode(block) ? $findMatchingParent(at, (n) => block.is(n.getParent())) : null;
+  return step ?? block;
+}
+
+// Between two steps: the list goes on in a second one below the picture, with the next number.
+function $putInList(node: PictureNode, list: ListNode, item: LexicalNode, above: boolean): void {
+  let last = item;
+  for (let next = item.getNextSibling(); !above && $holdsList(next); next = next.getNextSibling()) last = next; // the steps under it stay with it
+  const rest = above ? [item, ...item.getNextSiblings()] : last.getNextSiblings();
+  const first = list.getChildren().slice(0, list.getChildrenSize() - rest.length);
+  if (!first.length) { list.insertBefore(node); return; }
+  list.insertAfter(node);
+  if (!rest.length) return;
+  const type = list.getListType();
+  const second = $createListNode(type, type === 'number' ? list.getStart() + first.filter((n) => !$holdsList(n)).length : 1);
+  node.insertAfter(second);
+  second.append(...rest);
+}
+
+/**
+ * Puts a picture below the block `at` is in, or above it, or in place of an empty one, as
+ * WordPress does. A text is never cut in two, so no empty half of one is left behind.
+ */
+function $put(node: PictureNode, at: LexicalNode | null, above = false): void {
+  const block = at && $blockAround(at);
+  if (!block) { $getRoot().append(node); return; }
+  const empty = $isElementNode(block) && block.isEmpty() && !$holdsList(block.getNextSibling());
+  const list = block.getParent();
+  if (!$isListNode(list)) {
+    if (empty) block.replace(node);
+    else if (above) block.insertBefore(node);
+    else block.insertAfter(node);
+  } else {
+    $putInList(node, list, block, empty || (above && !$holdsList(block)));
+    if (empty) block.remove(); // and the list, when that was its only step
+  }
+}
+
+/** Whether the cursor is at the very start of the block it is in. */
+function $atStart(point: PointType): boolean {
+  const block = $blockAround(point.getNode());
+  for (let n: LexicalNode | null = point.getNode(); n && !n.is(block); n = n.getParent()) if (n.getPreviousSibling()) return false;
+  return point.offset === 0;
+}
+
+/** Puts a picture where the cursor is, and the cursor below it. */
+export function $insertPicture(picture: ArticlePicture): void {
+  const node = $createPictureNode(picture);
+  const sel = $getSelection() ?? $getPreviousSelection();
+  if ($isRangeSelection(sel)) {
+    const point = sel.isBackward() ? sel.anchor : sel.focus;
+    const at = point.getNode();
+    // Beside a picture or a line, the cursor is between two blocks.
+    if ($isRootOrShadowRoot(at)) $put(node, at.getChildAtIndex(Math.max(point.offset - 1, 0)), point.offset === 0);
+    else $put(node, at, sel.isCollapsed() && $atStart(point));
+  } else $put(node, sel?.getNodes().at(-1) ?? $getRoot().getLastChild());
+  if (!node.getNextSibling()) node.insertAfter($createParagraphNode()); // somewhere to go on typing
+  node.getNextSibling()?.selectStart();
+}
+
+/** A picture pasted inside a paragraph, a link or a step: moved below it. Stored inside one, it would gain blank lines. */
+export function $liftPictures(node: PictureNode): void {
+  if ($isRootOrShadowRoot(node.getParent())) return;
+  const block = $blockAround(node);
+  if (!block) return;
+  // The last one first, each right below the block, so they keep their order.
+  for (const inside of $dfs(block).map((d) => d.node).filter($isPictureNode).reverse()) {
+    inside.remove();
+    $put($createPictureNode(inside.getPicture()), block);
+  }
+}
