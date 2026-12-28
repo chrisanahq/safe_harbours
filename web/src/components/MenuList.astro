@@ -31,6 +31,10 @@ const lists = [['Top menu', main], ['Links at the bottom', footer]] as const;
   .menu-list ul { list-style: none; margin: 1rem 0 0; }
   .menu-list li { padding: 0.5rem 0; border-top: 1px solid #dfe2e8; overflow-wrap: anywhere; }
   .menu-list li.under { margin-left: 1.75rem; }
-  .menu-list span { color: #5c6478; font-size: 0.9rem; }
-  .menu-list em { display: block; color: #b3261e; font-size: 0.9rem; }
+
+  /* Beside the form it is drawn as on a computer, shrunk to about half. */
+  @media (width >= 1024px) { .menu-list { font-size: 1.5rem; } }
+
+  .menu-list span { color: #5c6478; font-size: 0.9em; }
+  .menu-list em { display: block; color: #b3261e; font-size: 0.9em; }
 </style>

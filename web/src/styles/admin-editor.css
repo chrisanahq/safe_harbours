@@ -34,6 +34,9 @@
 .preview__bar a { font-weight: 600; text-decoration: none; }
 .preview__bar-right { display: flex; align-items: center; gap: 0.85rem; }
 #preview { flex: 1; width: 100%; border: 0; }
+/* Drawn as wide as a computer, then shrunk to fit its pane (lib/preview-viewport.ts); 2.8rem is the bar above it. */
+.pane--preview:has(> .is-shrunk) { min-width: 0; overflow: hidden; }
+#preview.is-shrunk { flex: none; width: 1200px; height: calc((100% - 2.8rem) / var(--scale)); transform: scale(var(--scale)); transform-origin: 0 0; }
 
 /* Viewport size toggle (Desktop / Tablet / Mobile) */
 .preview__viewport { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
@@ -51,8 +54,11 @@
 @media (width <= 920px) {
   .editor { grid-template-columns: 1fr; height: auto; }
   .pane--edit { border-right: 0; border-bottom: 1px solid var(--line); }
-  #preview { height: 70vh; }
+  #preview { flex: none; height: 70vh; }
+  #preview.is-shrunk { height: calc(70vh / var(--scale)); margin-bottom: calc(70vh - 70vh / var(--scale)); }
 }
+
+@media (width <= 520px) { .preview__viewport { display: none; } } /* a phone already shows the phone's page */
 
 /* ---- Composer block cards (shared by both editors) -------------------------
    The block cards are built at runtime by /assets/composer.js (innerHTML), so
@@ -173,6 +179,14 @@
 .pane--edit .rep-grip:hover { background: #d7dae1; }
 .pane--edit .rep-grip:active { cursor: grabbing; }
 .pane--edit .rep-add { width: 100%; }
+
+/* The menu's lines: words and link side by side, and what sits under another set in from it. */
+.pane--edit [data-kind='menu'] .rep-item { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 0.75rem; }
+.pane--edit [data-kind='menu'] .rep-head, .pane--edit [data-kind='menu'] .rev { grid-column: 1 / -1; }
+.pane--edit [data-kind='menu'] .rep-item .mini { grid-row: 2; margin-top: 0; }
+.pane--edit [data-kind='menu'] .field { grid-row: 3; }
+.pane--edit [data-kind='menu'] .rep-add + .mini { margin-top: 1.75rem; }
+.pane--edit [data-kind='menu'] .rep-item:has([data-subfield='under']:checked) { margin-left: 2rem; }
 
 /* Multi-line plain text fields (e.g. a banner reason's explanation). */
 .pane--edit textarea.field { resize: vertical; min-height: 4.5rem; }

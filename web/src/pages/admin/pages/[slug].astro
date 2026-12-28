@@ -9,6 +9,8 @@ export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import OldVersions from '../../../components/OldVersions.astro';
+import SiteAddresses from '../../../components/SiteAddresses.astro';
+import { siteAddresses } from '../../../lib/site-addresses';
 import { currentStamp } from '../../../lib/history';
 import { isAuthed } from '../../../lib/admin';
 import { getPage, getPageForEditing, hasUnpublishedChanges, type Page } from '../../../lib/landing-pages';
@@ -107,6 +109,7 @@ const composerConfig = {
       </p>
 
       <ol class="sections" id="composer" role="list"></ol>
+      <SiteAddresses list={await siteAddresses()} />
 
       <div class="palette">
         <span class="palette-label">Add a section</span>

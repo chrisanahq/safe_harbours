@@ -1,0 +1,78 @@
+// The menus on a real SQLite database with the site's own tables: what they start
+// from, what an editor's change does, and what follows a page that moves or goes.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { env } from '../../test/cloudflare-workers';
+import { testDb } from '../../test/d1';
+import { startingMenu, type MenuData, type NavItem } from '../data/nav';
+import { getBlocksForEditing, hasUnpublishedChanges, publish, replaceBlocks } from './content';
+import { discardDraft, restoreVersion } from './history';
+import { savePageDraft, publishPage } from './landing-pages';
+import { getMenus, menusFrom, moveInMenu } from './menu';
+import { saveRedirect } from './redirects';
+import { listVersions } from './versions';
+
+let db: ReturnType<typeof testDb>;
+beforeEach(() => { db = testDb(); Object.assign(env, { DB: db.d1 }); });
+afterEach(() => { Reflect.deleteProperty(env, 'DB'); vi.restoreAllMocks(); });
+
+const store = (data: Partial<MenuData>) => replaceBlocks('menu', 'main', [{ kind: 'menu', body: JSON.stringify(data) }]);
+const live = () => publish('menu', 'main', 'Menu', 'someone');
+/** "Our Story(Our Impact)", for each item. */
+const words = (items: NavItem[]) => items.map((i) => i.label + (i.children ? `(${i.children.map((c) => c.label).join()})` : ''));
+const page = (slug: string) => savePageDraft({ slug, title: slug, description: '', blocks: [], noindex: true, inNav: false });
+
+describe('the menus', () => {
+  it('start from the ones in the code, also when the database can’t be read', async () => {
+    const start = await getMenus(false);
+    expect(words(start.main)).toEqual(['About Fostering', 'Become a Foster Parent', 'Our Story(Our Impact)', 'Careers', 'Program Description(Complaints)', 'Resources', 'Contact Us']);
+    expect(await hasUnpublishedChanges('menu', 'main')).toBe(false);
+    expect(JSON.parse((await getBlocksForEditing('menu', 'main'))[0].body)).toEqual(startingMenu);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    Reflect.deleteProperty(env, 'DB');
+    expect(await getMenus(false)).toEqual(start);
+    // Damaged data is not a reason to have no menu.
+    expect(words((await menusFrom([{ kind: 'menu', body: 'not json' }])).main)).toEqual(words(start.main));
+  });
+
+  it('show a change to visitors once it is published, and keep the one from the code to go back to', async () => {
+    await store({ main: [{ label: 'Careers', href: '/careers' }], footer: [] });
+    expect(words((await getMenus(false)).main)).toHaveLength(7);
+    expect(words((await getMenus(true)).main)).toEqual(['Careers']);
+    await live();
+    expect(await getMenus(false)).toMatchObject({ main: [{ label: 'Careers' }], footer: [] });
+    const versions = await listVersions('page', 'menu');
+    expect(versions?.map((v) => v.by)).toEqual(['someone', '']);
+    expect(await restoreVersion(versions?.at(-1)?.id ?? 0, 'someone')).toMatchObject({ ok: true });
+    expect(words((await getMenus(true)).main)).toHaveLength(7);
+    expect(await discardDraft('page', 'menu', 'someone')).toMatchObject({ ok: true });
+    expect(words((await getMenus(true)).main)).toEqual(['Careers']);
+  });
+
+  it('put an item under the one above, never under nothing, and leave out one without words or a link', async () => {
+    const { main } = await menusFrom([{ kind: 'menu', body: JSON.stringify({ main: [{ label: 'A', href: '/our-story', under: true }, { label: 'B', href: '/careers', under: true }, { label: '', href: '/x' }, { label: 'C', href: '' }, { label: 'D', href: 'https://example.org' }] }) }]);
+    expect(words(main)).toEqual(['A(B)', 'D']);
+    expect(main.map((i) => i.liClass.includes('has-children'))).toEqual([true, false]);
+  });
+
+  it('hide what leads to an offline page, with what sits under it, and show it again once it is live', async () => {
+    await page('spring');
+    await saveRedirect('/flyer', '/careers', 301);
+    await store({ main: [{ label: 'Story', href: '/our-story' }, { label: 'Spring', href: '/spring' }, { label: 'Under', href: '/careers', under: true }, { label: 'Flyer', href: '/flyer/' }], footer: [{ label: 'Gone', href: '/resources/no-such-article' }] });
+    expect(await getMenus(true)).toMatchObject({ main: [{ label: 'Story' }, { label: 'Flyer' }], footer: [] });
+    await publishPage('spring', 'someone');
+    expect(words((await getMenus(true)).main)).toEqual(['Story', 'Spring(Under)', 'Flyer']);
+  });
+
+  it('follow a page to its new address, live and draft, and touch nothing else', async () => {
+    await store({ main: [{ label: 'Spring', href: '/spring/' }, { label: 'Other', href: '/spring-2' }], footer: [{ label: 'Spring', href: '/spring' }] });
+    await live();
+    await store({ main: [{ label: 'New words', href: '/spring' }], footer: [] });
+    const writes = await moveInMenu('/spring', '/summer');
+    expect(writes).toHaveLength(2);
+    await db.d1.batch(writes as never);
+    const hrefs = (preview: boolean) => { const rows = db.sqlite.prepare('SELECT body FROM content_blocks WHERE state = ?').all(preview ? 'draft' : 'published') as { body: string }[]; return rows.flatMap((r) => Object.values(JSON.parse(r.body) as MenuData).flat().map((e: { href: string }) => e.href)); };
+    expect(hrefs(false)).toEqual(['/summer', '/spring-2', '/summer']);
+    expect(hrefs(true)).toEqual(['/summer']);
+    expect(await moveInMenu('/nowhere', '/x')).toEqual([]);
+  });
+});

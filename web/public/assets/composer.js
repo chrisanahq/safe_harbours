@@ -11,7 +11,8 @@
        blocks:  [{ kind, body }],                          // initial draft blocks
        save:    { url, body },   // POST {…body, …pageMeta, blocks} to autosave the draft
        publish: { url, body },   // POST {…body} to promote draft → live
-       base                      // when the draft was last saved (editor-save.js)
+       base,                     // when the draft was last saved (editor-save.js)
+       noun                      // what to call it in messages ('page' if left out)
      }
    Any [data-page-meta] inputs in the document (e.g. a campaign page's title /
    slug / noindex) are merged into every save payload, so the same engine persists
@@ -43,7 +44,7 @@
   // Saving, publishing, leaving and the preview frame are shared with the article
   // editor: /assets/editor-save.js, loaded before this file.
   const editor = window.shEditor({
-    noun: 'page',
+    noun: CFG.noun || 'page',
     delay: 700,
     base: CFG.base,
     save: { url: SAVE.url, body: () => ({ ...SAVE.body, ...collectMeta(), blocks: collect() }) },
@@ -104,7 +105,7 @@
   // nested inside a repeater item (so the two never collide when we collect).
   function fieldHtml(f, v, attr = 'data-field') {
     // data-words: what the box holds is shown on the page as it is (paint).
-    if (f.t === 'plain' || f.t === 'url') return `<label class="mini">${f.l}</label><input class="field" ${f.t === 'plain' ? 'data-words' : ''} ${attr}="${f.n}" value="${esc(v)}">`;
+    if (f.t === 'plain' || f.t === 'url') return `<label class="mini">${f.l}</label><input class="field" ${f.t === 'plain' ? 'data-words' : f.hosts ? '' : 'list="site-addresses"'} ${attr}="${f.n}" value="${esc(v)}">`;
     if (f.t === 'text') return `<label class="mini">${f.l}</label><textarea class="field" rows="3" data-words ${attr}="${f.n}">${esc(v)}</textarea>`;
     if (f.t === 'rich') return `<label class="mini">${f.l}</label><div class="rt" data-rt-label="${esc(f.l)}"><div class="rt-toolbar" role="toolbar" aria-label="Text formatting"><button type="button" data-rt="bold" aria-label="Bold" aria-pressed="false"><b>B</b></button><button type="button" data-rt="italic" aria-label="Italic" aria-pressed="false"><i>I</i></button><button type="button" data-rt="link" aria-label="Link">Link</button>${f.lists ? '<button type="button" data-rt="ul" aria-label="Bullet list">•</button>' : ''}<button type="button" data-rt="undo" title="Undo" aria-label="Undo" disabled>↶</button><button type="button" data-rt="redo" title="Redo" aria-label="Redo" disabled>↷</button></div><div class="rt-editor"></div><input type="hidden" class="rt-value" data-words ${attr}="${f.n}" value="${esc(v)}"></div>`;
     if (f.t === 'toggle') return `<label class="rev"><input type="checkbox" ${attr}="${f.n}" ${v ? 'checked' : ''}> ${f.l}</label>`;

@@ -81,15 +81,27 @@ a.button-secondary {
     padding: 15px 44px !important;
   }
 
-  /* Submenu chevron (e.g. Program Description): the theme's 16px ::after pinned
-     to the screen edge — make it bigger and inset to line up with item padding. */
-  .off-canvas-wrapper .site-navigation > li.menu-item-has-children::after {
-    width: 24px !important;
-    height: 24px !important;
-    right: 24px !important;
-    background-size: 24px 24px !important;
-    background-repeat: no-repeat !important;
-    background-position: center !important;
+  /* What sits under an item is always shown: the theme opens it on hover, which a
+     phone doesn't have, so its arrow led nowhere. */
+  .off-canvas-wrapper .site-navigation > li.menu-item-has-children::after { content: none !important; }
+
+  .off-canvas-wrapper .site-navigation .sub-menu {
+    position: static !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    transform: none !important;
+    box-shadow: none !important;
+    background: none !important;
+    padding: 0 !important;
+  }
+
+  .off-canvas-wrapper .site-navigation .sub-menu li { margin-bottom: 0 !important; }
+
+  .off-canvas-wrapper .site-navigation .sub-menu a {
+    display: block !important;
+    color: #484e5e !important;
+    font-size: 1.0625rem !important;
+    padding: 10px 28px 10px 52px !important;
   }
 
   /* The panel moves focus to the logo on open, painting an ugly box around it.

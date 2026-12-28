@@ -18,6 +18,7 @@ already in the repo.
 | Area | Route | What it manages |
 |---|---|---|
 | Pages | `/admin`, `/admin/edit/<page>` | The fixed site pages, composed from typed blocks |
+| Menu | `/admin/edit/menu` | The top menu and the footer's links |
 | Campaign pages | `/admin/pages`, `/admin/pages/<slug>` | DB-driven landing pages (catch-all route). One with a "Job details and application form" section is a job page, at `/careers/<slug>` |
 | Resources | `/admin/articles`, `/admin/articles/<slug>` | Blog/resource articles |
 | Redirects | `/admin/redirects` | Old→new same-origin redirects |
@@ -141,6 +142,27 @@ form's cards, list items and boxes (`matchPage` in `composer.js`):
   (`sanitizeArticle`). `withPictures` adds its sizes when the page is drawn. It goes
   below the paragraph or list step the cursor is in and never cuts a text in two
   (`lib/rich-text-picture.ts`). Text in sections holds no pictures.
+
+### The menu
+
+- The top menu and the footer's links are one section of the fixed page `menu`
+  (`lib/menu.ts`, `lib/pages.ts`), so they have a draft, Publish and old versions like
+  any page. Publishing does not flush every page: each shows the new menu within the
+  60 seconds it may be kept.
+- An item is words and a link, and may sit under the item above it (one level). The
+  theme draws the last top item as the yellow button. The social links are in
+  `data/nav.ts`.
+- An item that leads to a campaign page or article that isn't live is left out, with
+  what sits under it (`offlineAmong`).
+- `/admin/menu-preview` is what the editor's preview shows, drawn 1200 px wide and
+  shrunk to fit, because the menu folds away on anything narrower.
+
+### Pages that start from the words in the code
+
+A page whose words were once in the code starts from them until it is first published
+(`lib/starting-blocks.ts`): the site and the editor read the same thing, nothing has to
+be written to the database, and the first publish keeps it as an old version. Visitors
+also get it if the database can't be read.
 
 ### Section types live in one list
 

@@ -65,6 +65,23 @@ Foster Parent, Contact, etc.).
 
 ---
 
+### The menu
+
+Go to **Pages → Menu**. The first list is the menu at the top of every page, the second
+the links at the bottom.
+
+- **Add an item:** click **+ Add menu item**, type its words, then start typing in
+  **Page or link** and pick a page, or paste any address.
+- **Move it:** use ↑ and ↓, or drag ⠿. The last item of the top menu shows as the yellow
+  button, so keep Contact Us last.
+- **Put it under another:** place it below that item and tick **Sits under the item
+  above**. On a computer it opens below that item; on a phone it always shows.
+- **Publish:** visitors see the new menu within about a minute. **Old versions** brings
+  any earlier menu back.
+
+An item whose page is offline hides by itself, and comes back with the page. The top menu
+has room for about eight short items on a computer.
+
 ## 2. Campaign & landing pages
 
 Build a standalone page for an ad campaign or a specific audience — live the
