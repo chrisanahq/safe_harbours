@@ -86,11 +86,29 @@ describe('the picture library', () => {
     expect(await usesOf(at(2))).toEqual({ on: [], old: 0 });
   });
 
+  it('names a page whose draft no longer has the picture, but whose visitors still see it', async () => {
+    await store(1);
+    await replaceBlocks('our-story', 'main', [{ kind: 'imageText', body: JSON.stringify({ img: { jpg: at(1) } }) }]);
+    await publish('our-story', 'main', 'Our Story', '');
+    expect((await usesOf(at(1))).on).toEqual(['Our Story']);
+    await replaceBlocks('our-story', 'main', [{ kind: 'imageText', body: JSON.stringify({ img: {} }) }]);
+    expect((await usesOf(at(1))).on).toEqual(['Our Story (until you publish it)']);
+    expect(await deletePicture(at(1))).toMatchObject({ ok: false });
+    await publish('our-story', 'main', 'Our Story', '');
+    expect(await deletePicture(at(1))).toEqual({ ok: true });
+  });
+
   it('counts a section that shows its standard picture as using it, until another is chosen', async () => {
     await replaceBlocks('contact-us', 'main', [{ kind: 'contactHero', body: JSON.stringify({ heading: 'x' }) }]);
     expect((await usesOf(STANDARD_PICTURES.contact.src)).on).toEqual(['Contact Us']);
-    await replaceBlocks('contact-us', 'main', [{ kind: 'contactHero', body: JSON.stringify({ heading: 'x', img: {} }) }]);
-    expect((await usesOf(STANDARD_PICTURES.contact.src)).on).toEqual([]);
+    for (const more of [{ img: {} }, { showImage: false }]) {
+      await replaceBlocks('contact-us', 'main', [{ kind: 'contactHero', body: JSON.stringify({ heading: 'x', ...more }) }]);
+      expect((await usesOf(STANDARD_PICTURES.contact.src)).on).toEqual([]);
+    }
+    await replaceBlocks('home', 'main', [{ kind: 'homeHero', body: '{}' }]);
+    await savePageDraft({ slug: 'spring', title: 'Spring', description: '', noindex: true, inNav: false, blocks: [{ kind: 'cta', body: '{}' }, { kind: 'odd', body: 'not json' }] });
+    expect((await usesOf(STANDARD_PICTURES.homePhone.src)).on).toEqual(['Home']);
+    expect((await usesOf(STANDARD_PICTURES.cta.src)).on).toEqual(['Spring']);
   });
 
   it('deletes every size of an unused upload, and nothing else', async () => {
@@ -106,7 +124,7 @@ describe('the picture library', () => {
     await store(1);
     const before = media.files.size;
     await replaceBlocks('our-story', 'main', [{ kind: 'imageText', body: JSON.stringify({ img: { jpg: at(1) } }) }]);
-    expect(await deletePicture(at(1))).toEqual({ ok: false, error: 'This picture is still used on Our Story. Take it off there first.' });
+    expect(await deletePicture(at(1))).toEqual({ ok: false, error: 'This picture is still used on Our Story. Take it off there, and publish, first.' });
     expect(await deletePicture(STANDARD_PICTURES.cta.src)).toMatchObject({ ok: false });
     expect(await deletePicture('/media/private/last-jobs.json')).toMatchObject({ ok: false });
     expect(media.files.size).toBe(before);

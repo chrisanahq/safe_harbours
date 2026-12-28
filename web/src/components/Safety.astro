@@ -9,7 +9,7 @@ import { pictureImg, STANDARD_PICTURES } from '../lib/picture';
 type Props = SafetyData;
 const { content = '', cards = [], important = '', img: picture = pictureImg(STANDARD_PICTURES.safety.src) } = Astro.props;
 ---
-<section class="safety">
+<section class:list={['safety', !picture.jpg && 'safety--plain']}>
   <div class="grid-container">
     <div class="grid-x">
       <div class="cell large-6 content-container">
@@ -52,6 +52,8 @@ const { content = '', cards = [], important = '', img: picture = pictureImg(STAN
 </section>
 
 <style is:global>
+  /* The theme pulls the cards up over the picture; without one they would cover the text. */
+  .safety--plain .card-items { margin-top: 0; }
   .safety .card .card-body { color: #fff; font-size: 1.25rem; line-height: 2.1875rem; }
   .safety .card .card-body p { margin: 0; color: #fff; }
 </style>

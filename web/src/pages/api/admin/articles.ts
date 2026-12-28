@@ -5,13 +5,11 @@ import { sanitizeArticle, toPlainText, sanitizeUrl } from '../../../lib/sanitize
 import { changedElsewhere, deleteItem, newStamp } from '../../../lib/history';
 import { flushPublicPages } from '../../../lib/cache';
 import { todayInOrg } from '../../../lib/dates';
-import { json } from '../../../lib/json-response';
+import { json, str } from '../../../lib/json-response';
 
 // Article authoring writes. The admin editor posts JSON (same-origin, so safe
 // from cross-site forms). Everything is sanitized per field before it touches D1.
 export const prerender = false;
-
-const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 /**
  * `storedBodies`: the article text already stored (draft and published). The

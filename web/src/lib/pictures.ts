@@ -2,10 +2,10 @@
 // site, with the words describing it. The files are in the MEDIA bucket. What is known
 // of a picture (its name, description and size) is on an empty object beside them, at
 // library/<address>, so one listing answers everything; pages/media does not serve those.
-import { env } from 'cloudflare:workers';
 import { sitePictures } from '../data/site-pictures';
 import type { ZigImage } from './content';
 import { requireDb } from './db';
+import { mediaBucket } from './media';
 import { findPage } from './pages';
 import { isSitePicture, pictureImg, STANDARD_PICTURES, uploadedPicture, uploadWidths } from './picture';
 import { toPlainText } from './sanitize';
@@ -21,7 +21,7 @@ export interface LibraryPicture {
 }
 
 const bucket = (): R2Bucket => {
-  const media = (env as unknown as { MEDIA?: R2Bucket }).MEDIA;
+  const media = mediaBucket();
   if (!media) throw new Error('The MEDIA bucket is not set up');
   return media;
 };
@@ -98,22 +98,31 @@ export interface Uses {
   old: number;
 }
 
+interface Row { item: string; title: string; inDraft: number; hasDraft: number }
+
 /** Where a picture is used. Throws on a failed read. */
 export async function usesOf(src: string): Promise<Uses> {
   const d = requireDb();
   // Every size of an uploaded picture has its id in the address.
   const words = uploadedPicture(src)?.id ?? src;
-  // Sections that show this picture until another is chosen.
-  const kinds = JSON.stringify(Object.entries(STANDARD_PICTURES).filter(([, s]) => s.src === src).map(([, s]) => s.kind));
+  // Sections that show this picture until another is chosen (picture.ts).
+  const standard = JSON.stringify(Object.values(STANDARD_PICTURES).filter((s) => s.src === src));
+  const showsStandard = (kind: string, body: string) => `EXISTS (SELECT 1 FROM json_each(?2) s WHERE json_extract(s.value, '$.kind') = ${kind} AND json_valid(${body})
+    AND json_extract(${body}, '$.' || json_extract(s.value, '$.field')) IS NULL AND json_extract(${body}, '$.showImage') IS NOT 0)`;
+  // One row per page or article: whether its draft has the picture, and whether it has a draft.
+  const using = (table: string, item: string, title: string, uses: string) =>
+    d.prepare(`SELECT ${item} AS item, ${title} AS title, MAX(state = 'draft') AS inDraft, EXISTS (SELECT 1 FROM ${table} o WHERE o.${item} = t.${item} AND o.state = 'draft') AS hasDraft
+                 FROM ${table} t WHERE ${uses} GROUP BY ${item}`);
   const [pages, campaigns, articles, old] = await Promise.all([
-    d.prepare(`SELECT DISTINCT page FROM content_blocks WHERE instr(body, ?1) > 0
-                 OR (kind IN (SELECT value FROM json_each(?2)) AND json_valid(body) AND json_extract(body, '$.img') IS NULL)`).bind(words, kinds).all<{ page: string }>(),
-    d.prepare('SELECT slug, MAX(title) AS title FROM pages WHERE instr(blocks, ?) > 0 GROUP BY slug').bind(words).all<{ slug: string; title: string }>(),
-    d.prepare("SELECT slug, MAX(title) AS title FROM articles WHERE instr(hero_image || ' ' || thumbnail || ' ' || body, ?) > 0 GROUP BY slug").bind(words).all<{ slug: string; title: string }>(),
+    using('content_blocks', 'page', "''", `instr(body, ?1) > 0 OR ${showsStandard('t.kind', 't.body')}`).bind(words, standard).all<Row>(),
+    using('pages', 'slug', 'MAX(title)', `instr(blocks, ?1) > 0 OR EXISTS (SELECT 1 FROM json_each(t.blocks) b WHERE ${showsStandard("json_extract(b.value, '$.kind')", "json_extract(b.value, '$.body')")})`).bind(words, standard).all<Row>(),
+    using('articles', 'slug', 'MAX(title)', "instr(hero_image || ' ' || thumbnail || ' ' || body, ?1) > 0").bind(words).all<Row>(),
     d.prepare('SELECT COUNT(*) AS n FROM versions WHERE instr(body, ?) > 0').bind(words).first<{ n: number }>(),
   ]);
+  // Taken off in the draft, but still what visitors see.
+  const named = (r: Row, name: string) => (r.hasDraft && !r.inDraft ? `${name} (until you publish it)` : name);
   return {
-    on: [...pages.results.map((r) => findPage(r.page)?.name ?? r.page), ...campaigns.results.map((r) => r.title || r.slug), ...articles.results.map((r) => r.title || r.slug)],
+    on: [...pages.results.map((r) => named(r, findPage(r.item)?.name ?? r.item)), ...[...campaigns.results, ...articles.results].map((r) => named(r, r.title || r.item))],
     old: old?.n ?? 0,
   };
 }
@@ -123,7 +132,7 @@ export async function deletePicture(src: string): Promise<{ ok: true } | { ok: f
   const up = uploadedPicture(src);
   if (!up) return { ok: false, error: 'This picture came with the site, so it can’t be deleted here.' };
   const { on } = await usesOf(src);
-  if (on.length) return { ok: false, error: `This picture is still used on ${on.join(', ')}. Take it off there first.` };
+  if (on.length) return { ok: false, error: `This picture is still used on ${on.join(', ')}. Take it off there, and publish, first.` };
   await bucket().delete([...uploadWidths(up.w).flatMap((w) => [`uploads/${up.id}-${w}.webp`, `uploads/${up.id}-${w}.jpg`]), noteKey(src)]);
   return { ok: true };
 }

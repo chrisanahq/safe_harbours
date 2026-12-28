@@ -214,3 +214,46 @@ describe('typing on the page', () => {
     expect(last.activeElement).toBe(last.body);
   });
 });
+
+describe('pictures on the page', () => {
+  const setUp = (inside = '') => {
+    document.body.insertAdjacentHTML('beforeend', '<input type="hidden" data-picture="background" id="photo"><input type="hidden" data-picture="image" id="picture">');
+    const change = vi.fn();
+    Object.assign(window, { shPictures: { change } });
+    const frame = document.createElement('iframe');
+    document.body.appendChild(frame);
+    const doc = frame.contentDocument;
+    if (!doc) throw new Error('no frame');
+    doc.body.innerHTML = `<div class="hero">${inside}<div class="content"><h2>Our values</h2><a class="button">Go</a><form><p>Form</p></form></div><picture class="wide"><img></picture><picture class="narrow"><img></picture></div>`;
+    editOnPage(doc, new Map([[get(doc, '.hero'), get(document, '#photo')], [get(doc, 'h2'), get(document, '#heading')], [get(doc, '.wide'), get(document, '#picture')], [get(doc, '.narrow'), get(document, '#picture')]]));
+    const click = (sel: string) => {
+      const at = get(doc, sel);
+      for (const name of ['mousedown', 'click']) at.dispatchEvent(new MouseEvent(name, { bubbles: true, cancelable: true, detail: 1 }));
+      return (change.mock.calls.splice(0) as [Element][]).map(([box]) => box.id);
+    };
+    return { doc, click };
+  };
+
+  it('open the library for the picture that was clicked, whichever copy of it', () => {
+    const { click } = setUp();
+    expect(click('.wide img')).toEqual(['picture']);
+    expect(click('.narrow img')).toEqual(['picture']);
+    expect(click('.content')).toEqual(['photo']); // the photo behind it
+    for (const sel of ['form p', 'a.button', 'h2']) expect(click(sel), sel).toEqual([]);
+  });
+
+  it('leave a click alone that only ends typing', () => {
+    const { doc, click } = setUp();
+    get(doc, 'h2').focus();
+    expect(click('.content')).toEqual([]);
+    get(doc, 'h2').blur();
+    expect(click('.content')).toEqual(['photo']);
+  });
+
+  it('leave a photo alone that a video hides', () => {
+    const { doc, click } = setUp('<div class="background-video"></div>');
+    expect(click('.content')).toEqual(['photo']);
+    Object.defineProperty(get(doc, '.background-video'), 'offsetHeight', { value: 500 });
+    expect(click('.content')).toEqual([]);
+  });
+});

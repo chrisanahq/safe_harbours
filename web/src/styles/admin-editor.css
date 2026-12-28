@@ -133,6 +133,7 @@
 .pictures__one img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; font-size: 0.75rem; }
 .pictures__one:hover { border-color: #b9c6e4; }
 .pictures__one[aria-pressed='true'] { border-color: #2f6fed; }
+.pictures__side:focus { outline: none; }
 .pictures__side { overflow-y: auto; max-height: 32rem; padding: 0.25rem; }
 .pictures__big { width: 100%; max-height: 14rem; object-fit: contain; background: #a9b0be; border-radius: 8px; display: block; }
 .pictures__name { margin: 0.5rem 0 0; font-weight: 600; overflow-wrap: anywhere; }

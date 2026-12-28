@@ -39,8 +39,8 @@ const TAGS = {
   td: ['colspan', 'rowspan', 'style'],
 };
 
-// A picture's address: an uploaded one or a file of the site, never another website's.
-const PICTURE = /^\/(?:media\/uploads|assets\/uploads)\/[\w\-./]+\.(?:jpe?g|png)$/i;
+/** A picture's address in an article: an uploaded one or a file of the site, never another website's. */
+export const PICTURE_ADDRESS = /^\/(?:media\/uploads|assets\/uploads)\/[\w\-./]+\.(?:jpe?g|png)$/i;
 
 const filterFor = (whiteList: Record<string, string[]>) => new FilterXSS({
   whiteList,
@@ -52,7 +52,7 @@ const filterFor = (whiteList: Record<string, string[]>) => new FilterXSS({
     if (name === 'colspan' || name === 'rowspan') return /^[1-9]\d?$/.test(value) ? `${name}="${value}"` : '';
     // A numbered list may go on from an earlier one.
     if (name === 'start') return /^[1-9]\d{0,2}$/.test(value) ? `start="${value}"` : '';
-    if (tag === 'img' && name === 'src') return PICTURE.test(value) && !value.includes('..') ? `src="${value}"` : '';
+    if (tag === 'img' && name === 'src') return PICTURE_ADDRESS.test(value) && !value.includes('..') ? `src="${value}"` : '';
     if (name === 'width' || name === 'height') return /^[1-9]\d{0,4}$/.test(value) ? `${name}="${value}"` : '';
     if (name !== 'style') return undefined;
     const align = /(?:^|;)\s*text-align\s*:\s*(center|right|justify)\s*(?:;|$)/i.exec(value);

@@ -21,15 +21,19 @@ export const isSitePicture = (src: string): boolean => sitePictures.some(([s]) =
 
 const set = (base: string, widths: number[], type: string) => widths.map((w) => `${base}-${w}.${type} ${w}w`).join(', ');
 
-/** What a section shows until an editor chooses another picture: the ones the site was built with. */
+/**
+ * What a section shows in one of its fields until an editor chooses another picture:
+ * the ones the site was built with. A section whose layout hides its picture
+ * (showImage: false) shows none.
+ */
 export const STANDARD_PICTURES = {
-  cta: { kind: 'cta', src: '/assets/uploads/2024/10/GetStarted-Global.png' },
-  contact: { kind: 'contactHero', src: '/assets/uploads/2024/10/Interview-ContactUs.png' },
-  safety: { kind: 'safety', src: '/assets/uploads/2024/10/Family2-1.png' },
-  home: { kind: 'homeHero', src: '/assets/uploads/2024/10/Family-Home-e1728610237634.png' },
+  cta: { kind: 'cta', field: 'img', src: '/assets/uploads/2024/10/GetStarted-Global.png' },
+  contact: { kind: 'contactHero', field: 'img', src: '/assets/uploads/2024/10/Interview-ContactUs.png' },
+  safety: { kind: 'safety', field: 'img', src: '/assets/uploads/2024/10/Family2-1.png' },
+  home: { kind: 'homeHero', field: 'img', src: '/assets/uploads/2024/10/Family-Home-e1728610237634.png' },
+  /** Behind the title of the home page on a phone, where a computer plays the video. */
+  homePhone: { kind: 'homeHero', field: 'bg', src: '/assets/uploads/2024/10/Hero-Mobile-1-scaled-e1728576191410.jpg' },
 } as const;
-/** Behind the title of the home page on a phone, where a computer plays the video. */
-export const HOME_PHONE_PHOTO = '/assets/uploads/2024/10/Hero-Mobile-1-scaled-e1728576191410.jpg';
 
 /** A picture with all its sizes, as a section stores it and CmsImage draws it. */
 export function pictureImg(src: string, w?: number, h?: number, alt = ''): ZigImage {
@@ -49,12 +53,13 @@ export function pictureImg(src: string, w?: number, h?: number, alt = ''): ZigIm
   return img;
 }
 
-/** CSS for a picture behind something: the largest size up to `maxWidth`, in the smallest format the browser reads. */
+/** CSS for a picture behind something that is up to `maxWidth` wide, in the smallest format the browser reads. */
 export function bgImageSet(src: string, maxWidth = 1920): string {
   const up = uploadedPicture(src);
   const widths = up ? uploadWidths(up.w) : Object.hasOwn(imageVariants, src) ? imageVariants[src] : [];
   if (!widths.length) return `url("${src}")`; // no other sizes: the file itself
-  const pick = widths.filter((w) => w <= maxWidth).pop() ?? widths[0];
+  // An upload has few sizes: the first that is wide enough, so that it stays sharp.
+  const pick = up ? (widths.find((w) => w >= maxWidth) ?? up.w) : (widths.filter((w) => w <= maxWidth).pop() ?? widths[0]);
   if (up) return `image-set(url("/media/uploads/${up.id}-${pick}.webp") type("image/webp"), url("/media/uploads/${up.id}-${pick}.jpg") type("image/jpeg"))`;
   const base = src.replace(/\.(jpe?g|png)$/i, '');
   return `image-set(url("${base}-${pick}.avif") type("image/avif"), url("${base}-${pick}.webp") type("image/webp"), url("${src}"))`;

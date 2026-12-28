@@ -4,7 +4,7 @@
 // it writes back to the form.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initRichText } from './rich-text-client';
-import { sanitizeRich } from './sanitize';
+import { sanitizeArticle, sanitizeRich } from './sanitize';
 
 // Things a browser has and jsdom lacks: the text box tells pastes and drops apart
 // by their event types, and measures the selection to keep it in view.
@@ -13,9 +13,9 @@ class FakeClipboardEvent extends Event { clipboardData: unknown = null; }
 
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
-async function open(html: string) {
-  document.body.innerHTML = `<div class="pane--edit"><div class="rt"><div class="rt-toolbar">
-    ${['bold', 'link', 'hr', 'h2'].map((c) => `<button type="button" data-rt="${c}"></button>`).join('')}
+async function open(html: string, attrs = '') {
+  document.body.innerHTML = `<div class="pane--edit"><div class="rt" ${attrs}><div class="rt-toolbar">
+    ${['bold', 'link', 'hr', 'h2', 'picture'].map((c) => `<button type="button" data-rt="${c}"></button>`).join('')}
     <button type="button" data-rt="undo" disabled></button><button type="button" data-rt="redo" disabled></button>
     </div><div class="rt-editor"></div><input type="hidden" class="rt-value"></div></div>`;
   const value = document.querySelector<HTMLInputElement>('.rt-value');
@@ -157,5 +157,63 @@ describe('the formatted text box', () => {
     const step = (n: number, text: string) => `<p style='mso-list:l0 level1 lfo1'><span style='mso-list:Ignore'>${n}.&nbsp;</span>${text}</p>`;
     await box.paste(`${step(1, 'Call')}<p>We answer.</p>${step(2, 'Meet')}`);
     expect(sanitizeRich(box.value.value)).toMatch(/<ol>.*Call.*<\/ol><p>We answer\.<\/p><ol start="2">.*Meet/);
+  });
+});
+
+describe('pictures in an article', () => {
+  const SRC = '/media/uploads/0f8fad5b-d9cb-469f-a165-70867728950e-600.jpg';
+  const FIGURE = `<figure><img src="${SRC}" alt="A boat" width="600" height="400"></figure>`;
+  const article = (html: string) => open(html, 'data-rt-pictures');
+  /** The kinds of blocks a text is stored as, empty paragraphs marked. */
+  const shape = (html: string) => {
+    const at = document.createElement('div');
+    at.innerHTML = sanitizeArticle(html);
+    return [...at.children].map((c) => c.localName + (c.textContent || c.localName === 'figure' ? '' : ' (empty)') + (c.getAttribute('start') ? ` from ${c.getAttribute('start')}` : ''));
+  };
+  const choose = () => { vi.stubGlobal('shPictures', { choose: () => Promise.resolve({ src: SRC, alt: 'A boat', img: { w: 600, h: 400 } }) }); };
+
+  it('stay as they are however often the article is opened and edited', async () => {
+    let stored = `${FIGURE}<p>One</p>${FIGURE}${FIGURE}<p>Two</p>${FIGURE}`;
+    for (let day = 0; day < 4; day++) {
+      const box = await article(stored);
+      await box.select('One');
+      await box.press('bold');
+      expect(box.value.value).not.toBe(stored);
+      stored = sanitizeArticle(box.value.value);
+      expect(stored).toContain(FIGURE);
+      expect(shape(stored)).toEqual(['figure', 'p', 'figure', 'figure', 'p', 'figure']);
+    }
+  });
+
+  it.each([
+    ['at the end of a paragraph', '<p>One</p><p>Two</p>', 'One', 3, ['p', 'figure', 'p']],
+    ['at the start of one', '<p>One</p><p>Two</p>', 'Two', 0, ['p', 'figure', 'p']],
+    ['in the middle of one', '<p>One</p><p>Two and three</p>', ' and', 0, ['p', 'p', 'figure', 'p']],
+    ['in a numbered list', '<ol><li>a</li><li>b</li><li>c</li></ol>', 'b', 1, ['ol', 'figure', 'ol from 3']],
+  ])('go where the cursor is, with no gap: %s', async (_, html, text, offset, expected) => {
+    choose();
+    const box = await article(html);
+    await box.select(text, true);
+    const s = getSelection();
+    s?.collapse(s.anchorNode, s.anchorOffset + offset);
+    document.dispatchEvent(new Event('selectionchange'));
+    await settle();
+    await box.press('picture');
+    await settle();
+    expect(shape(box.value.value)).toEqual(expected);
+  });
+
+  it('come along when copied from this site, and only then', async () => {
+    const box = await article('<p>One</p>');
+    await box.select('One', true);
+    await box.paste(`<figure><picture><source srcset="x"><img src="${location.origin}${SRC}" alt="A boat" width="600" height="400"></picture></figure><p>ours</p><figure><img src="https://evil.example${SRC}"><figcaption>theirs</figcaption></figure>`);
+    const stored = sanitizeArticle(box.value.value);
+    expect(stored.match(/<img[^>]*>/g)).toEqual([`<img src="${SRC}" alt="A boat" width="600" height="400">`]);
+    expect(stored).toContain('theirs');
+  });
+
+  it('have no place in the other text boxes', async () => {
+    const box = await open(`<p>One</p>${FIGURE}`);
+    expect(box.surface.querySelector('img')).toBeNull();
   });
 });

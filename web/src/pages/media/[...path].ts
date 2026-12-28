@@ -1,12 +1,12 @@
 import type { APIRoute } from 'astro';
-import { env } from 'cloudflare:workers';
+import { mediaBucket } from '../../lib/media';
 
 // Serves uploaded images out of R2. Existing site images stay static under
 // /assets; only editor uploads come through here.
 export const prerender = false;
 
 export const GET: APIRoute = async ({ params }) => {
-  const media = (env as unknown as { MEDIA?: R2Bucket }).MEDIA;
+  const media = mediaBucket();
   const key = params.path;
   // Uploads only: the bucket also holds the site's own copy of the job list (lib/last-jobs.ts).
   if (!media || !key?.startsWith('uploads/')) return new Response('Not found', { status: 404 });

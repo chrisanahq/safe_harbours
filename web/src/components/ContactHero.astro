@@ -9,7 +9,9 @@ import { MAX_MESSAGE, MAX_TEXT } from '../lib/enquiry';
 import { background, pictureImg, STANDARD_PICTURES } from '../lib/picture';
 import CmsImage from './CmsImage.astro';
 type Props = ContactHeroData;
-const { heading = '', phone = '', email = '', address = '', bg = '', variant = '', description = '', showImage = true, img: picture = pictureImg(STANDARD_PICTURES.contact.src) } = Astro.props;
+const { heading = '', phone = '', email = '', address = '', bg = '', variant = '', description = '', showImage = true, img } = Astro.props;
+// Its own picture, unless its layout has none; one that was chosen is always shown.
+const picture = img ?? (showImage ? pictureImg(STANDARD_PICTURES.contact.src) : {});
 // The intro replaces the phone, email and address list, so it must hold real
 // text: an intro typed and then cleared is stored as an empty paragraph, and
 // that must not hide the contact details.
@@ -32,7 +34,7 @@ const hasIntro = toPlainText(description) !== '';
               <li><span class="label">Address:</span><div class="hero-contact-address" data-cms-field="address" set:html={address}></div></li>
             </ul>
           )}
-          {showImage && picture.jpg && (
+          {picture.jpg && (
           <div class="image show-for-medium">
             <span class="circle-2">
               <svg xmlns="http://www.w3.org/2000/svg" width="341" height="341" viewBox="0 0 341 341" fill="none"><circle cx="170.5" cy="170.5" r="170.5" fill="#ECD455" fill-opacity="0.89"></circle></svg>
@@ -72,7 +74,7 @@ const hasIntro = toPlainText(description) !== '';
         <svg class="hero-circle-1 show-for-large" xmlns="http://www.w3.org/2000/svg" width="174" height="174" viewBox="0 0 174 174" fill="none"><circle cx="87" cy="87" r="87" fill="#DAB527" fill-opacity="0.89"></circle></svg>
         <svg class="hero-circle-2" xmlns="http://www.w3.org/2000/svg" width="109" height="109" viewBox="0 0 109 109" fill="none"><circle cx="54.5" cy="54.5" r="54.5" fill="#F9A5A2"></circle></svg>
       </div>
-      {showImage && picture.jpg && (
+      {picture.jpg && (
       <div class="image hide-for-medium">
         <span class="circle-2">
           <svg xmlns="http://www.w3.org/2000/svg" width="341" height="341" viewBox="0 0 341 341" fill="none"><circle cx="170.5" cy="170.5" r="170.5" fill="#ECD455" fill-opacity="0.89"></circle></svg>
@@ -80,7 +82,7 @@ const hasIntro = toPlainText(description) !== '';
         <span class="circle-3">
           <svg xmlns="http://www.w3.org/2000/svg" width="261" height="261" viewBox="0 0 261 261" fill="none"><path d="M251.597 177.225C225.787 244.054 150.689 277.307 83.8591 251.498C17.0296 225.688 -16.2237 150.59 9.5858 83.7602C35.3953 16.9308 110.494 -16.3225 177.323 9.48695C244.153 35.2964 277.406 110.395 251.597 177.225Z" fill="#F88E8A" fill-opacity="0.85"></path></svg>
         </span>
-        <CmsImage img={picture} />
+        <CmsImage img={picture} field="img" />
       </div>
       )}
     </div>

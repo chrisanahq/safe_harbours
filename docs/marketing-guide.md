@@ -48,7 +48,8 @@ Foster Parent, Contact, etc.).
    - **Remove a section:** click **Remove**, then confirm.
    - **Change a picture:** click it in the preview, or click **Choose a picture…** on
      the left. Pick one you already have, or upload a JPEG or PNG. It's resized for you.
-     This includes the big photos behind page titles. **Remove** takes it off the page.
+     This includes the big photos behind page titles; the Home page's shows on phones
+     only, so choose **Mobile** first. **Remove** takes it off the page.
    - **Describe a picture:** in the same window, say in a few words what it shows.
      People who can't see it hear this, and Google reads it. Leave it empty if the
      picture is only decoration.
@@ -180,7 +181,8 @@ box at that word.
 
 **Pictures in the text:** click where you want it, then **Picture** above the box. To
 change or describe it later, click it and then **Picture**. To remove it, click it and
-press Backspace.
+press Backspace. Pictures don't come along when you paste text from Word or another
+website: add them this way.
 
 **Undo** (↶, or Ctrl+Z) works in the text box until you leave the page. Bulleted and
 numbered lists can be pasted from Word.
@@ -210,7 +212,8 @@ want to compare two approaches now, the practical way is:
   last 50), with the date and who did it.
 - **How do I delete a picture for good?** Click it in the **Choose a picture** window,
   then **Delete**. This works for pictures you uploaded that no page or article uses.
-  A deleted picture can't be brought back.
+  If you just took it off a page, publish that page first. A deleted picture can't be
+  brought back.
 - **I want to start my changes over.** Click **Old versions**, then **Throw away my
   unpublished changes**.
 - **I deleted a campaign page or an article.** It is under **Recently deleted** at the

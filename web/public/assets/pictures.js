@@ -14,12 +14,14 @@
 (function () {
   const API = '/api/admin/pictures';
   const el = window.shEl;
-  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const parsed = (json) => { try { return JSON.parse(json || '{}') || {}; } catch { return {}; } };
+  const esc = window.shEsc;
+  const parsed = (json) => window.shParsed(json, {});
   const small = (img) => (img.webpset || img.webp || '').split(' ')[0] || img.jpg;
 
   // ---- The window -----------------------------------------------------------------
-  let dialog, grid, side, status, pictures = null, picked = null, finish = null, describe = true;
+  let dialog, grid, side, status, picked = null, finish = null, describe = true;
+  let pictures = [], loaded = false; // `loaded`: the list came; before that there are only new uploads
+  let steps = 0; // counts what the person picks and writes, to tell whether they went on during an upload
 
   function build() {
     const file = el('input', { type: 'file', accept: 'image/jpeg,image/png', hidden: true });
@@ -31,7 +33,10 @@
     status = el('p', { className: 'pictures__status muted' });
     status.setAttribute('role', 'status');
     grid = el('div', { className: 'pictures__grid' });
-    side = el('div', { className: 'pictures__side' });
+    side = el('div', { className: 'pictures__side', tabIndex: -1 });
+    side.setAttribute('role', 'group');
+    side.setAttribute('aria-label', 'The picture you picked');
+    side.addEventListener('input', () => { steps += 1; });
     dialog = el('dialog', { className: 'pictures' },
       el('div', { className: 'pictures__head' }, el('h2', { id: 'pictures-title', textContent: 'Choose a picture' }), el('span', { className: 'pictures__do' }, upload, cancel)),
       status, el('div', { className: 'pictures__body' }, grid, side), file);
@@ -44,7 +49,7 @@
     grid.replaceChildren(...pictures.map((p) => {
       const b = el('button', { type: 'button', className: 'pictures__one', title: p.name }, el('img', { src: small(p.img), alt: p.alt || p.name || 'Picture without a name', loading: 'lazy', decoding: 'async' }));
       b.setAttribute('aria-pressed', String(p === picked));
-      b.addEventListener('click', () => pick(p));
+      b.addEventListener('click', (e) => { pick(p); if (!e.detail) side.focus(); }); // from the keyboard: on to its words and buttons
       return b;
     }));
   }
@@ -53,6 +58,7 @@
   /** Show one picture at the side, with what can be done with it. `alt`: the words it has where it is used. */
   function pick(p, alt = p.alt) {
     picked = p;
+    steps += 1;
     [...grid.children].forEach((b, i) => b.setAttribute('aria-pressed', String(pictures[i] === p)));
     const big = el('img', { className: 'pictures__big', src: p.img.jpg, alt: '' });
     const words = el('textarea', { className: 'field', rows: 2, maxLength: 300, value: alt, id: 'pictures-alt' });
@@ -87,24 +93,30 @@
       del.disabled = true;
       const gone = await window.shRequest(API, { method: 'DELETE', json: { src: p.src } });
       if (!gone.ok) { del.disabled = false; status.textContent = gone.error; return; }
+      const at = pictures.indexOf(p);
       pictures = pictures.filter((x) => x !== p);
       picked = null;
       side.replaceChildren();
       status.textContent = 'Deleted.';
       draw();
+      (grid.children[at] || grid.lastElementChild)?.focus();
     });
     side.querySelector('.pictures__do').append(del);
   }
 
   async function add(file) {
     status.textContent = 'Uploading…';
+    const before = steps;
     const r = await window.shUploadImage(file);
     if (!r.ok) { status.textContent = r.error; return; }
-    pictures = [r.picture, ...(pictures || [])];
-    status.textContent = 'Uploaded.';
+    pictures = [r.picture, ...pictures];
     draw();
+    // Picked something else, or writing about it, meanwhile: leave them to it.
+    if (steps !== before) { status.textContent = 'Uploaded. It is the first picture below.'; return; }
+    status.textContent = 'Uploaded.';
     pick(r.picture);
     buttonOf(r.picture).scrollIntoView({ block: 'nearest' });
+    side.focus({ preventScroll: true });
   }
 
   async function done(p, big, alt) {
@@ -130,11 +142,14 @@
     side.replaceChildren();
     const answer = new Promise((resolve) => { finish = resolve; });
     dialog.showModal();
-    if (!pictures) {
+    if (!loaded) {
       status.textContent = 'Loading your pictures…';
+      draw();
       const r = await window.shRequest(API);
       if (!r.ok) { status.textContent = r.error; return answer; }
-      pictures = r.data.pictures;
+      const all = r.data.pictures;
+      pictures = [...pictures.filter((p) => !all.some((x) => x.src === p.src)), ...all];
+      loaded = true;
     }
     status.textContent = `${pictures.length} pictures, newest first.`;
     draw();
@@ -181,7 +196,7 @@
     if (!at) return;
     const input = at.closest('.zz-image').querySelector('[data-picture]');
     if (at.matches('.zz-choose')) void change(input);
-    else set(input, input.dataset.picture === 'image' ? '{}' : '');
+    else { set(input, input.dataset.picture === 'image' ? '{}' : ''); at.parentElement.querySelector('.zz-choose').focus(); }
   });
 
   window.shPictures = { box, show, change, choose };

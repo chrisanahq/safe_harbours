@@ -1,9 +1,9 @@
 import type { APIRoute } from 'astro';
-import { env } from 'cloudflare:workers';
 import { isAuthed } from '../../../lib/admin';
 import { imageSize } from 'image-size';
 import { processImage } from '../../../lib/image-process';
 import { json } from '../../../lib/json-response';
+import { mediaBucket } from '../../../lib/media';
 import { uploadWidths } from '../../../lib/picture';
 import { addNote } from '../../../lib/pictures';
 
@@ -21,7 +21,7 @@ const MAX_SIDE = 2400;
 export const POST: APIRoute = async ({ request }) => {
   if (!(await isAuthed(request))) return json({ ok: false, error: 'Unauthorized' }, 401);
 
-  const media = (env as unknown as { MEDIA?: R2Bucket }).MEDIA;
+  const media = mediaBucket();
   if (!media) return json({ ok: false, error: 'Image storage is not set up yet.' }, 500);
 
   let form: FormData;

@@ -1,13 +1,20 @@
 // A picture between two paragraphs in the article text box (lib/rich-text-client.ts).
 // Its HTML is <figure><img src alt width height></figure>: only the address of the
 // picture; the article page adds its other sizes (lib/article-contents.ts).
+import { PICTURE_ADDRESS } from './sanitize';
 import { $applyNodeReplacement, DecoratorNode, type DOMConversionMap, type DOMExportOutput, type NodeKey, type SerializedLexicalNode, type Spread } from 'lexical';
 
 export interface ArticlePicture { src: string; alt: string; w?: number; h?: number }
 type SerializedPicture = Spread<{ picture: ArticlePicture }, SerializedLexicalNode>;
 
-// The addresses lib/sanitize.ts keeps. Any other picture (pasted from a website) is left out.
-const OURS = /^\/(?:media|assets)\/uploads\/[\w\-./]+\.(?:jpe?g|png)$/i;
+/** The picture an <img> shows, or null when it is not one of this site's (pasted from another). */
+function pictureIn(img: Element | null): ArticlePicture | null {
+  const typed = img?.getAttribute('src') ?? '';
+  // One copied from a page of this site comes with its full address.
+  const src = typed.startsWith(`${location.origin}/`) ? typed.slice(location.origin.length) : typed;
+  if (!img || !PICTURE_ADDRESS.test(src)) return null;
+  return { src, alt: img.getAttribute('alt') ?? '', w: Number(img.getAttribute('width')) || undefined, h: Number(img.getAttribute('height')) || undefined };
+}
 
 function imgOf({ src, alt, w, h }: ArticlePicture): HTMLImageElement {
   const img = document.createElement('img');
@@ -30,12 +37,12 @@ export class PictureNode extends DecoratorNode<null> {
   }
 
   static importDOM(): DOMConversionMap {
+    const conversion = (picture: ArticlePicture | null) => picture && { conversion: () => ({ node: $createPictureNode(picture), after: () => [] }), priority: 1 as const };
     return {
-      // The figure itself is made again on the way out; what is in it stays.
-      figure: () => ({ conversion: () => ({ node: null }), priority: 0 }),
-      img: (el) => OURS.test(el.getAttribute('src') ?? '')
-        ? { conversion: () => ({ node: $createPictureNode({ src: el.getAttribute('src') ?? '', alt: el.getAttribute('alt') ?? '', w: Number(el.getAttribute('width')) || undefined, h: Number(el.getAttribute('height')) || undefined }) }), priority: 0 }
-        : null,
+      // The whole figure is the picture: made from the <img> inside it alone, the picture
+      // would be put in a paragraph, and gain blank lines each time the text is opened.
+      figure: (el) => (el.textContent.trim() === '' && el.querySelectorAll('img').length === 1 ? conversion(pictureIn(el.querySelector('img'))) : null),
+      img: (el) => conversion(pictureIn(el)),
     };
   }
   static importJSON(json: SerializedPicture): PictureNode { return $createPictureNode(json.picture); }

@@ -10,6 +10,11 @@
   /** Make an element: its properties, then what goes in it. */
   window.shEl = (tag, props, ...children) => { const n = Object.assign(document.createElement(tag), props); n.append(...children); return n; };
 
+  /** Text, safe to put in HTML. */
+  window.shEsc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  /** Read JSON; `fallback` when it can't be read or holds nothing. */
+  window.shParsed = (json, fallback) => { try { return JSON.parse(json || '') ?? fallback; } catch { return fallback; } };
+
   const NO_ANSWER_MS = 30000;
   window.shRequest = async function (url, { json, method, body, timeout = NO_ANSWER_MS } = {}) {
     try {

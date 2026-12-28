@@ -302,7 +302,7 @@ const live = all.some((a) => a.slug === slug && a.published);
         // A card picture that was the same as the main one follows it.
         if (e.target.id === 'f-heroImage') {
           const card = document.getElementById('f-thumbnail');
-          if (card.value !== '' && card.value === hero) { card.value = ''; window.shPictures.show(card); }
+          if (e.target.value !== '' && card.value !== '' && card.value === hero) { card.value = ''; window.shPictures.show(card); }
           hero = e.target.value;
         }
         // The author and the main picture are at the top of the page: save, then show them.

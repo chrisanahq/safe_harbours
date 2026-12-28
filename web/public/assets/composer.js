@@ -98,7 +98,7 @@
   // except formatted text, which starts as an empty paragraph to type into.
   const subDefault = (sf) => sf.t === 'rich' ? '<p></p>' : JSON.parse(JSON.stringify(sf.empty ?? ''));
   const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const esc = window.shEsc;
   // Render one field's editor UI. `attr` is the data-attribute the value input
   // carries — 'data-field' for a block's own fields, 'data-subfield' for a field
   // nested inside a repeater item (so the two never collide when we collect).
@@ -145,7 +145,7 @@
     // (empty box, unticked switch), but an untouched one is not sent back: a
     // section renders a missing value its own way, and "missing" must stay missing.
     li.dataset.absent = JSON.stringify(spec.fields.filter((f) => !(f.n in data)).map((f) => f.n));
-    const fields = spec.locked ? `<p class="muted">${raw !== undefined && Object.hasOwn(SPECS, kind) ? UNREADABLE_NOTE : LOCKED_NOTE}</p>` : spec.fields.map((f) => fieldHtml(f, data[f.n])).join('');
+    const fields = spec.locked ? `<p class="muted">${raw !== undefined && Object.hasOwn(SPECS, kind) ? UNREADABLE_NOTE : LOCKED_NOTE}</p>` : spec.fields.map((f) => fieldHtml(data.showImage === false ? { ...f, shows: '' } : f, data[f.n])).join('');
     if (config.single) {
       li.innerHTML = fields; // single fixed block (e.g. hero): no header / drag / remove
     } else {
@@ -171,7 +171,7 @@
     if (f.t === 'image') { try { return JSON.parse(el.value || '{}'); } catch { return {}; } }
     return el.value;
   }
-  const parsed = (json, fallback) => { try { const v = JSON.parse(json || ''); return v ?? fallback; } catch { return fallback; } };
+  const parsed = window.shParsed;
   // Is this the form's state for a field with nothing in it? `f.empty` comes with
   // the field from the server's list, so the form and the server use one rule.
   const isFormEmpty = (f, val) => JSON.stringify(val ?? f.empty) === JSON.stringify(f.empty);
@@ -231,8 +231,9 @@
     drawn.clear(); formOf.clear();
     if (!doc) return;
     const fields = new Map();
-    const pair = (el, part) => { if (el && part) { drawn.set(part, el); formOf.set(el, part); } };
-    const pairField = (el, box) => { if (el && box) { pair(el, box); fields.set(el, box); } };
+    const pair = (el, part) => { if (el && part) { if (!drawn.has(part)) drawn.set(part, el); formOf.set(el, part); } };
+    // A picture may be drawn twice, once for wide screens and once for narrow ones.
+    const pairField = (els, box) => { if (box) for (const el of els) { pair(el, box); fields.set(el, box); } };
     cards().forEach((li, i) => {
       const block = doc.querySelector(`[data-cms-block="${i}"]`);
       if (!block) return;
@@ -243,12 +244,12 @@
             const el = block.querySelector(`[data-cms-item="${n}"]`);
             if (!el) return;
             pair(el, item);
-            for (const sf of f.item.filter(isShown)) pairField(el.querySelector(`[data-cms-field="${sf.n}"]`), item.querySelector(`[data-subfield="${sf.n}"]`));
+            for (const sf of f.item.filter(isShown)) pairField(el.querySelectorAll(`[data-cms-field="${sf.n}"]`), item.querySelector(`[data-subfield="${sf.n}"]`));
           });
         } else if (isShown(f)) {
           // The section's own field, not one of the same name inside a list item (a step's
           // title, when the section's heading is empty and so not drawn).
-          pairField([...block.querySelectorAll(`[data-cms-field="${f.n}"]`)].find((el) => !el.closest('[data-cms-item]')), li.querySelector(`[data-field="${f.n}"]`));
+          pairField([...block.querySelectorAll(`[data-cms-field="${f.n}"]`)].filter((el) => !el.closest('[data-cms-item]')), li.querySelector(`[data-field="${f.n}"]`));
         }
       }
     });

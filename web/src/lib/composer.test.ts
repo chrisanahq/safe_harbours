@@ -323,3 +323,24 @@ describe('editing on the page', () => {
     expect(cleanBlocks(posted, storedValues(odd)).ok).toBe(true);
   });
 });
+
+describe('pictures in the form', () => {
+  const thumb = (at: Element) => at.querySelector('.zz-thumb')?.getAttribute('src') ?? '';
+  const box = (at: Element) => at.querySelector<HTMLInputElement>('[data-picture="image"]');
+
+  it('shows the section’s own picture only where the page does, and stores neither', async () => {
+    const stored = [{ kind: 'contactHero', body: '{"heading":"a"}' }, { kind: 'contactHero', body: '{"heading":"b","showImage":false}' }];
+    const editor = openEditor(stored);
+    expect(thumb(editor.card(0).querySelectorAll('.zz-image')[0])).toContain('Interview-ContactUs');
+    expect(thumb(editor.card(1).querySelectorAll('.zz-image')[0])).toBe('');
+    expect((await editor.save()).map(parse)).toEqual(stored.map(parse));
+  });
+
+  it('opens the same box for both copies of a picture that is drawn twice', () => {
+    const editor = openEditor([{ kind: 'contactHero', body: '{"heading":"a"}' }]);
+    const change = vi.spyOn((window as unknown as { shPictures: { change: (i: Element) => void } }).shPictures, 'change').mockImplementation(() => undefined);
+    const doc = editor.draw('<div data-cms-block="0"><div class="hero" data-cms-field="bg"><picture data-cms-field="img"><img></picture><picture data-cms-field="img"><img></picture></div></div>');
+    for (const img of doc.querySelectorAll('img')) img.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    expect(change.mock.calls.map(([i]) => i)).toEqual([box(editor.card(0)), box(editor.card(0))]);
+  });
+});

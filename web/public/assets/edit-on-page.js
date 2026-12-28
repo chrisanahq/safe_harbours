@@ -177,7 +177,9 @@
     for (const name of ['dragover', 'drop']) on(name, (e) => e.preventDefault()); // a dropped file would replace the page
 
     // A new click starts afresh. On a link the browser would keep the words selected before.
+    let wasTyping = false; // when the button went down
     on('mousedown', (e) => {
+      wasTyping = Boolean(typed({ target: doc.activeElement }));
       if (!typed(e) && e.button === 0 && e.detail === 1 && !e.shiftKey) doc.getSelection().removeAllRanges();
     });
     on('click', (e) => {
@@ -191,8 +193,10 @@
       const opens = e.target.closest && e.target.closest('[data-sh-opens]');
       if (e.detail < 2 && !doc.getSelection().isCollapsed) return; // words selected by dragging, to copy them
       const picture = !opens && e.target.closest && e.target.closest('[data-sh-picture]');
-      // Not the form or the buttons that sit on a photo.
-      if (picture && !e.target.closest('form, a, button, input, textarea, select, label')) { onElsewhere(e.target); void window.shPictures.change(fields.get(picture)); return; }
+      // Not the form or the buttons that sit on a photo, nor a video that hides it. And a
+      // click beside a text is how people stop typing in it.
+      const video = picture && picture.querySelector(':scope > .background-video');
+      if (picture && !wasTyping && !(video && video.offsetHeight) && !e.target.closest('form, a, button, input, textarea, select, label')) { onElsewhere(e.target); void window.shPictures.change(fields.get(picture)); return; }
       if (!opens) { onElsewhere(e.target); return; }
       if (opens.localName !== 'summary') e.preventDefault();
       onOpen(fields.get(opens));

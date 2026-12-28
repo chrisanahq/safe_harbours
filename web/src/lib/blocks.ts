@@ -11,7 +11,7 @@
 // blocks.test.ts fails if a kind here has no renderer.
 //
 // This module must stay free of `cloudflare:workers` so it can be unit-tested.
-import { HOME_PHONE_PHOTO, STANDARD_PICTURES } from './picture';
+import { STANDARD_PICTURES } from './picture';
 import { isRecord } from './plain-object';
 import { completeUrl, sanitizeRich, sanitizeUrl, toPlainText } from './sanitize';
 
@@ -330,7 +330,7 @@ export const BLOCK_SPECS = {
       { n: 'featureHeading', t: 'plain', l: 'Feature heading' },
       { n: 'featureBody', t: 'rich', l: 'Feature text' },
       { n: 'img', t: 'image', l: 'Feature picture', shows: STANDARD_PICTURES.home.src },
-      { n: 'bg', t: 'bgimage', l: 'Photo behind the title on phones (a computer plays the video)', shows: HOME_PHONE_PHOTO },
+      { n: 'bg', t: 'bgimage', l: 'Photo behind the title on phones (a computer plays the video)', shows: STANDARD_PICTURES.homePhone.src },
     ],
     defaults: { heading: 'New heading', intro: '<p></p>', featureHeading: '', featureBody: '<p></p>' },
   },
