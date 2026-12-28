@@ -13,7 +13,7 @@ its `/api/admin/*` endpoints) **writes** them.
 | `articles`       | Resource articles. One row per `(slug, state)`.                      | `content-schema.sql` |
 | `settings`       | Site-wide key/values (tag ids, pixels, form conversions).            | `content-schema.sql` |
 | `pages`          | Campaign pages. One row per `(slug, state)`.                         | `content-schema.sql`, `pages-schema.sql` |
-| `versions`       | Old versions and the 30-day trash.                                   | `content-schema.sql`, `versions-schema.sql` |
+| `versions`       | Old versions, the 30-day trash, and copies that go live later.       | `content-schema.sql`, `versions-schema.sql` |
 | `redirects`      | Old address → new address.                                           | `content-schema.sql`, `redirects-schema.sql` |
 
 (`pages`, `redirects` and `versions` are defined in two files; both use `CREATE TABLE IF NOT

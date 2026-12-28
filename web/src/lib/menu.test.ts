@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { env } from '../../test/cloudflare-workers';
 import { testDb } from '../../test/d1';
 import { startingMenu, type MenuData, type NavItem } from '../data/nav';
-import { getBlocksForEditing, hasUnpublishedChanges, publish, replaceBlocks } from './content';
+import { getBlocksForEditing, hasUnpublishedChanges, replaceBlocks } from './content';
 import { discardDraft, restoreVersion } from './history';
-import { savePageDraft, publishPage } from './landing-pages';
+import { savePageDraft } from './landing-pages';
 import { getMenus, menusFrom, moveInMenu } from './menu';
+import { publishDraft } from './publish';
 import { saveRedirect } from './redirects';
 import { listVersions } from './versions';
 
@@ -16,7 +17,7 @@ beforeEach(() => { db = testDb(); Object.assign(env, { DB: db.d1 }); });
 afterEach(() => { Reflect.deleteProperty(env, 'DB'); vi.restoreAllMocks(); });
 
 const store = (data: Partial<MenuData>) => replaceBlocks('menu', 'main', [{ kind: 'menu', body: JSON.stringify(data) }]);
-const live = () => publish('menu', 'main', 'Menu', 'someone');
+const live = () => publishDraft('page', 'menu', 'someone');
 /** "Our Story(Our Impact)", for each item. */
 const words = (items: NavItem[]) => items.map((i) => i.label + (i.children ? `(${i.children.map((c) => c.label).join()})` : ''));
 const page = (slug: string) => savePageDraft({ slug, title: slug, description: '', blocks: [], noindex: true, inNav: false });
@@ -64,7 +65,7 @@ describe('the menus', () => {
     await saveRedirect('/flyer', '/careers', 301);
     await store({ main: [{ label: 'Story', href: '/our-story' }, { label: 'Spring', href: '/spring' }, { label: 'Under', href: '/careers', under: true }, { label: 'Flyer', href: '/flyer/' }], footer: [{ label: 'Gone', href: '/resources/no-such-article' }] });
     expect(await getMenus(true)).toMatchObject({ main: [{ label: 'Story' }, { label: 'Flyer' }], footer: [] });
-    await publishPage('spring', 'someone');
+    await publishDraft('campaign', 'spring', 'someone');
     expect(words((await getMenus(true)).main)).toEqual(['Story', 'Spring(Under)', 'Flyer']);
   });
 
@@ -74,7 +75,7 @@ describe('the menus', () => {
     // Its own pages are drawn as paths, so that the current one is marked.
     expect((await getMenus(true)).main.map((i) => i.href)).toEqual(['https://example.org/spring', '/careers', '/']);
     await page('spring');
-    await publishPage('spring', 'someone');
+    await publishDraft('campaign', 'spring', 'someone');
     expect((await getMenus(true)).main).toHaveLength(10);
     await db.d1.batch((await moveInMenu(new Map([['/spring', '/summer']]))) as never);
     const stored = JSON.parse((await getBlocksForEditing('menu', 'main'))[0].body) as MenuData;

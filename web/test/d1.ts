@@ -7,6 +7,7 @@ import { readWeb } from '../src/lib/seed-rows';
 export function testDb() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(readWeb('db/content-schema.sql'));
+  const changed = () => ({ changes: Number(sqlite.prepare('SELECT changes() AS n').get()?.n) });
   const prepare = (sql: string, params: SQLInputValue[] = []) => {
     // Prepared only when run, as D1 does: a missing table is an error of the query, not of prepare().
     const query = () => {
@@ -20,14 +21,14 @@ export function testDb() {
       bind: (...values: SQLInputValue[]) => prepare(sql, values),
       all: () => Promise.resolve().then(() => ({ results: all() })),
       first: () => Promise.resolve().then(() => all()[0] ?? null),
-      run: () => Promise.resolve().then(() => ({ results: all() })),
+      run: () => Promise.resolve().then(() => ({ results: all(), meta: changed() })),
       now: all,
     };
   };
   const batch = (statements: { now: () => unknown[] }[]) => Promise.resolve().then(() => {
     sqlite.exec('BEGIN');
     try {
-      const out = statements.map((s) => ({ results: s.now() }));
+      const out = statements.map((s) => ({ results: s.now(), meta: changed() }));
       sqlite.exec('COMMIT');
       return out;
     } catch (err) {

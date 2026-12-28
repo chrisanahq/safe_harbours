@@ -40,7 +40,7 @@ redirects for 60 seconds).
 | `content_blocks` | fixed-page blocks, one row per (page, slot, position, state) | `db/content-schema.sql` |
 | `articles` | resource articles, one row per (slug, state) | `db/content-schema.sql` |
 | `pages` | campaign/landing pages, one row per (slug, state); whole page (metadata + `blocks` JSON) in the row | `db/pages-schema.sql` |
-| `versions` | old versions and the 30-day trash: one row per kept copy, with who made it and when | `db/versions-schema.sql` |
+| `versions` | old versions, the 30-day trash, and copies that go live later: one row per kept copy, with who made it and when | `db/versions-schema.sql` |
 | `redirects` | `from_path` (unique) → `to_path` + status | `db/redirects-schema.sql` |
 
 R2 (`MEDIA`) stores editor-uploaded images, resized in the Worker (`/api/admin/upload`),
@@ -64,9 +64,11 @@ description.
 | Saving, publishing, leaving and the preview frame (all three editors) | `public/assets/editor-save.js` (tests: `lib/editor-save.test.ts`). Saves run one at a time; leaving waits for them |
 | Old versions, throwing a draft away, the trash, and "changed since you opened it" | `lib/versions.ts` (the table), `lib/history.ts` (what restoring and deleting mean; tests on a real SQLite: `lib/history.test.ts`), `components/OldVersions.astro`, `components/RecentlyDeleted.astro`, `public/assets/versions.js`, `pages/admin/versions/[id].astro` |
 | Copy, Take offline, Change the address (the buttons beside "Old versions") | `lib/page-actions.ts` (tests on a real SQLite: `lib/page-actions.test.ts`), `components/PageActions.astro`, `public/assets/page-actions.js`, `pages/api/admin/page-actions.ts` |
+| Publishing: the one way anything goes live, for a click and for a time that has come | `lib/publish.ts` |
+| "Publish later" | `lib/later.ts` (tests on a real SQLite: `lib/later.test.ts`), `components/EditorHead.astro` (the top of all three editors), `public/assets/page-actions.js` (tests: `lib/publish-later-box.test.ts`), `pages/api/admin/later.ts`; the look on a visit is in `middleware.ts` |
 | The formatted text box | `lib/rich-text-client.ts` (Lexical; undo, links, dividing lines), `lib/word-paste.ts` |
 | Admin shell / editors | `layouts/AdminLayout.astro`, `pages/admin/**` |
-| Write endpoints | `pages/api/admin/{blocks,publish,settings,upload,pages,pages/publish,redirects,articles,articles/publish,versions,page-actions}.ts` (plus `login.ts` and `logout.ts` for the local password sign-in) |
+| Write endpoints | `pages/api/admin/{blocks,publish,settings,upload,pages,pages/publish,redirects,articles,articles/publish,versions,page-actions,later}.ts` (plus `login.ts` and `logout.ts` for the local password sign-in) |
 | Tag / pixel / conversion injection | `layouts/ThemeLayout.astro` |
 | Consent gating | `components/ConsentBanner.astro` (Google Consent Mode v2 + a `sh-consent-granted` event) |
 | Edge cache + flush | `middleware.ts`, `lib/cache.ts`, `lib/cache-key.ts` |
@@ -109,6 +111,34 @@ if it predates the check.
   without saving it anew (a move, a link that follows one) gives it a new mark and
   leaves its time (`RESTAMP`).
 
+### Publish later
+
+An editor picks a day and a half hour, in Ontario time (owner, 2026-12-28: "Yes, build it").
+Main pages, the menu, campaign pages and articles all have it.
+
+- **What goes live is what was there when the time was picked.** The draft is copied into a
+  row of `versions` whose `kind` is `waiting`; its `reason` is when it goes live, in UTC. Later
+  changes stay in the draft ("They wait"), because the editors save while someone types.
+  "Use what's here now" swaps the copy for the present draft and keeps the time.
+- **There is no timer.** A visit to a public page makes the Worker look for what is due, at
+  most once a minute per copy of the Worker and without keeping the visitor waiting
+  (`lookForDue`). Opening an editor or a list looks too. So a page is live within a minute or
+  two of its time while the site has visitors. With none it is late, and the next visit puts
+  it right without having seen it.
+- **Once, and never after a change of mind.** The publish is one batch that starts with a write
+  that fails unless the copy still waits exactly as it was read (`onlyIfWaiting`). Two visits
+  at once, a cancel, a new time or a move in between: the whole batch is undone.
+- **Publishing by hand, taking offline and deleting cancel it** (in the same batch), and the
+  editor says so. If the waiting text differs from the draft or from what is published
+  instead, it is kept as an old version (`dropWaiting`), as it is after "Don't publish it"
+  and "Use what's here now". Changing the address takes it along, with the links to that address in a
+  waiting menu and in waiting "related" lists. Throwing the draft away does not cancel it.
+- **One that can't go live stays,** and is tried again at each look. The list says that it is
+  late, and its editor also why, for example a redirect at its address.
+- **Featuring another article** clears the flag on what waits of the article that is featured
+  now, so it doesn't take the place back. One that waits to become featured still will.
+- **A picture in a waiting copy can't be deleted** from the library.
+
 ### Copy, take offline, change the address
 
 Campaign pages and articles have all three; a main page can only be copied (owner,
@@ -126,7 +156,7 @@ Campaign pages and articles have all three; a main page can only be copied (owne
   pages and other articles' "related" lists. The old address gets a permanent redirect
   if the page was ever live. Links inside texts are left alone: the redirect carries them.
 - **A redirect always wins over a page.** So a page is not made, brought back, moved to
-  or published at an address that has one (`hiddenBy` in `lib/history.ts`).
+  or published at an address that has one, now or later (`hiddenBy` in `lib/history.ts`).
 - **A visitor's query** (`?gclid=…`) goes along with a redirect that has none of its own.
   An editor's own preview (`?preview=1`) is never redirected.
 
@@ -158,7 +188,7 @@ form's cards, list items and boxes (`matchPage` in `composer.js`):
   (`data/site-pictures.ts`). A description written there is offered the next time the
   picture is used; each use keeps its own.
 - **Deleting** is for uploads only, and refused while a page, campaign page or article
-  uses the picture, live or in a draft. Old versions and the trash do not stop it: the
+  uses the picture, live, in a draft or waiting to go live. Old versions and the trash do not stop it: the
   window says how many would have a gap.
 - **Some sections show a picture until another is chosen** (`shows` in `lib/blocks.ts`,
   `STANDARD_PICTURES` in `lib/picture.ts`). "Missing" shows it; an empty picture is a

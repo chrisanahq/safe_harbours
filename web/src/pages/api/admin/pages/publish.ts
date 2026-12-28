@@ -1,9 +1,8 @@
 import type { APIRoute } from 'astro';
 import { editorOf, isAuthed } from '../../../../lib/admin';
-import { publishPage } from '../../../../lib/landing-pages';
 import { flushItem } from '../../../../lib/cache';
-import { hiddenBy } from '../../../../lib/history';
 import { json } from '../../../../lib/json-response';
+import { publishDraft } from '../../../../lib/publish';
 
 // On-demand: promote a campaign page's draft to live, then flush its edge-cached
 // URL so anonymous visitors see the change without waiting out the cache TTL.
@@ -22,9 +21,8 @@ export const POST: APIRoute = async ({ request }) => {
   if (!slug) return json({ ok: false, error: 'slug required' }, 400);
 
   try {
-    const hidden = await hiddenBy('campaign', slug);
-    if (hidden) return json({ ok: false, error: `Not published. ${hidden}` }, 400);
-    if (!(await publishPage(slug, await editorOf(request)))) return json({ ok: false, error: 'There is no draft to publish.' }, 400);
+    const outcome = await publishDraft('campaign', slug, await editorOf(request));
+    if (!outcome.ok) return json(outcome, 400);
     await flushItem(new URL(request.url).origin, 'campaign', slug);
   } catch (err) {
     console.error('admin/pages/publish: publish failed', err);

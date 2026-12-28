@@ -9,14 +9,15 @@ import { GET, POST } from '../pages/api/admin/page-actions';
 import { POST as savePage } from '../pages/api/admin/pages';
 import { POST as publishRoute } from '../pages/api/admin/pages/publish';
 import { POST as addRedirect } from '../pages/api/admin/redirects';
-import { getArticleStrict, listArticles, publishArticle, resourcesListing, saveArticleDraft, uniqueSlug, type Article } from './articles';
-import { getBlocksStrict, getSettings, kindAndBody, publish, replaceBlocks, setSettings, thankYouPathFor } from './content';
+import { getArticleStrict, listArticles, resourcesListing, saveArticleDraft, uniqueSlug, type Article } from './articles';
+import { getBlocksStrict, getSettings, kindAndBody, replaceBlocks, setSettings, thankYouPathFor } from './content';
 import { FOSTER_PARENT_ROLE } from './enquiry';
 import { rssFeed } from './feed';
 import { bringBack, changedElsewhere, CHANGED_ELSEWHERE, currentStamp, deleteItem, discardDraft, GONE_ELSEWHERE, restoreVersion } from './history';
-import { getPageStrict, getPublishedPageCached, listIndexablePublishedPages, publishPage, savePageDraft, uniquePageSlug, type Page } from './landing-pages';
+import { getPageStrict, getPublishedPageCached, listIndexablePublishedPages, savePageDraft, uniquePageSlug, type Page } from './landing-pages';
 import { getMenus } from './menu';
 import { beforeOffline, changeAddress, copyItem, takeOffline } from './page-actions';
+import { publishDraft } from './publish';
 import { listRedirectsStrict, lookupRedirect, saveRedirect } from './redirects';
 import { seededPages } from './seed-rows';
 import { getVersion, listTrash, listVersions } from './versions';
@@ -45,13 +46,13 @@ const article = (over: Partial<Article> = {}): Article => ({
   category: 'Training', related: ['b'], indexOrder: 3, featured: true, body: '<p>One</p>', ...over,
 });
 const draft = async (over?: Partial<Page>) => { tick(); await savePageDraft(campaign(over)); };
-const live = async (over?: Partial<Page>) => { await draft(over); await publishPage(over?.slug ?? 'spring', BY); };
+const live = async (over?: Partial<Page>) => { await draft(over); await publishDraft('campaign', over?.slug ?? 'spring', BY); };
 const draftArticle = async (over?: Partial<Article>) => { tick(); await saveArticleDraft(article(over)); };
-const liveArticle = async (over?: Partial<Article>) => { await draftArticle(over); await publishArticle(over?.slug ?? 'a', BY); };
+const liveArticle = async (over?: Partial<Article>) => { await draftArticle(over); await publishDraft('article', over?.slug ?? 'a', BY); };
 /** Only what is live, as after a publish that nobody has edited since a draft was thrown away. */
 const noDraft = (table: 'pages' | 'articles') => { db.sqlite.exec(`DELETE FROM ${table} WHERE state = 'draft'`); };
 const redirects = async () => Object.fromEntries((await listRedirectsStrict()).map((r) => [r.from, r.to]));
-const menu = async (data: Partial<MenuData>) => { await replaceBlocks('menu', 'main', [{ kind: 'menu', body: JSON.stringify(data) }]); await publish('menu', 'main', 'Menu', BY); };
+const menu = async (data: Partial<MenuData>) => { await replaceBlocks('menu', 'main', [{ kind: 'menu', body: JSON.stringify(data) }]); await publishDraft('page', 'menu', BY); };
 const inMenu = async () => (await getMenus(false)).main.map((i) => i.href);
 const thankYou = (path: string) => setSettings({ form_conversions: JSON.stringify({ [FOSTER_PARENT_ROLE]: { event: 'foster_lead', thankYou: path } }) });
 /** Everything in the database, to see that nothing changed. */
@@ -81,7 +82,7 @@ describe('copying', () => {
     expect(await listVersions('campaign', 'spring-copy')).toEqual([]);
     const before = [await getPageStrict('spring', 'draft'), await getPageStrict('spring', 'published')];
     await savePageDraft(campaign({ slug: 'spring-copy', blocks: text('Changed') }));
-    await publishPage('spring-copy', BY);
+    await publishDraft('campaign', 'spring-copy', BY);
     await deleteItem('campaign', 'spring-copy', BY);
     expect([await getPageStrict('spring', 'draft'), await getPageStrict('spring', 'published')]).toEqual(before);
     expect(await listVersions('campaign', 'spring')).toHaveLength(1);
@@ -133,7 +134,7 @@ describe('taking a page offline', () => {
     expect(await getPageStrict('spring', 'draft')).toEqual(campaign());
     const [kept] = (await listVersions('campaign', 'spring')) ?? [];
     expect((await getVersion(kept.id))?.body).toEqual(campaign());
-    expect(await publishPage('spring', BY)).toBe(true);
+    expect(await publishDraft('campaign', 'spring', BY)).toMatchObject({ ok: true });
     expect(await getPageStrict('spring', 'published')).toEqual(campaign());
   });
 
@@ -183,7 +184,7 @@ describe('taking a page offline', () => {
     await draft({ slug: 'later', title: 'Later', blocks: linkTo('/spring') });
     await liveArticle({ title: 'An article', body: '<p>Go to <a href="/spring">it</a></p>' });
     await replaceBlocks('our-story', 'main', linkTo('/spring'));
-    await publish('our-story', 'main', 'Our Story', BY);
+    await publishDraft('page', 'our-story', BY);
     expect(await beforeOffline('campaign', 'spring')).toEqual({ ok: true, links: ['Our Story', 'One', 'Two', 'An article'], inMenu: false });
     await menu({ main: [{ label: 'Spring', href: '/spring' }] });
     expect(await beforeOffline('campaign', 'spring')).toMatchObject({ inMenu: true });
@@ -208,7 +209,7 @@ describe('taking a page offline', () => {
     expect(await getPageStrict('spring', 'draft')).toEqual(campaign());
     expect(await getPageStrict('spring', 'published')).toBeNull();
     // And the other way round: a change made since is not taken down unseen.
-    await publishPage('spring', BY);
+    await publishDraft('campaign', 'spring', BY);
     const seen = await currentStamp('campaign', 'spring');
     await draft({ title: 'Theirs' });
     expect(await takeOffline('campaign', 'spring', { base: seen })).toEqual({ ok: false, error: CHANGED_ELSEWHERE });
@@ -272,7 +273,7 @@ describe('changing the address', () => {
     await draft();
     await changeAddress('campaign', 'spring', 'summer');
     expect(await redirects()).toEqual({});
-    await publishPage('summer', BY);
+    await publishDraft('campaign', 'summer', BY);
     await takeOffline('campaign', 'summer');
     await changeAddress('campaign', 'summer', 'autumn');
     expect(await redirects()).toEqual({ '/summer': '/autumn' });

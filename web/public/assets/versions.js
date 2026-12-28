@@ -50,23 +50,26 @@
   }
   const putBack = (v) => { if (!dialog.open) dialog.showModal(); ask(`Put ${named(v)} in your draft? What is in your draft now is kept in this list.`, 'Put it back', () => replaceDraft({ action: 'restore', id: v.id })); };
 
-  // Look: the version in the preview, with a bar over it that leads back.
+  // Look: a kept copy in the preview, with a bar over it that leads back. Also for one that waits to go live (page-actions.js).
   let bar;
   function endLook() { bar?.remove(); bar = undefined; }
   document.addEventListener('sh-look-ended', endLook);
-  function look(v) {
-    dialog.close();
+  window.shLookAt = (id, name, ...buttons) => {
     endLook();
     const back = el('button', { type: 'button', className: 'btn btn--ghost', textContent: 'Back to my draft' });
     back.addEventListener('click', () => window.shLook(null));
-    const put = el('button', { type: 'button', className: 'btn btn--primary', textContent: 'Put it back' });
-    put.addEventListener('click', () => putBack(v));
-    bar = el('div', { className: 'looking' }, `You’re looking at ${named(v)}`, put, back);
+    bar = el('div', { className: 'looking' }, `You’re looking at ${name}`, ...buttons, back);
     bar.setAttribute('role', 'status');
     document.querySelector('.preview__bar').after(bar);
-    window.shLook(`/admin/versions/${v.id}`);
+    window.shLook(`/admin/versions/${id}`);
     bar.scrollIntoView({ block: 'nearest' });
     back.focus();
+  };
+  function look(v) {
+    dialog.close();
+    const put = el('button', { type: 'button', className: 'btn btn--primary', textContent: 'Put it back' });
+    put.addEventListener('click', () => putBack(v));
+    window.shLookAt(v.id, named(v), put);
   }
 
   function row(v, isLive) {
@@ -100,7 +103,9 @@
     // Only with something unpublished, and something live to go back to.
     discard.hidden = document.getElementById('livenote').dataset.pending !== 'true' || !isLive;
   });
-  discard.addEventListener('click', () => ask('Throw away everything you haven’t published, and go back to what is live? A copy of your draft is kept in this list.', 'Throw it away', () => replaceDraft({ action: 'discard', kind, item })));
+  // What waits to go live is not part of the draft, and stays.
+  const andWaiting = () => { const w = document.querySelector('#waiting[data-due]'); return w ? ` What is to go live ${w.dataset.when} stays: “Don’t publish it” stops that too.` : ''; };
+  discard.addEventListener('click', () => ask(`Throw away everything in your draft, and go back to what is live? A copy of your draft is kept in this list.${andWaiting()}`, 'Throw it away', () => replaceDraft({ action: 'discard', kind, item })));
   dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
   confirmBox.querySelector('[data-no]').addEventListener('click', () => { confirmBox.hidden = true; });
 })();

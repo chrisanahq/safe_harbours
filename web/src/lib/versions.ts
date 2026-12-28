@@ -1,6 +1,7 @@
-// Old versions of pages, campaign pages and articles, and the trash. A copy of
-// the whole thing is kept each time it is published, before a draft is replaced
-// (a restore, or "throw away my changes"), and when it is deleted. Table:
+// Old versions of pages, campaign pages and articles, the trash, and copies that
+// wait for their time. A copy of the whole thing is kept each time it is published,
+// before a draft is replaced (a restore, or "throw away my changes"), when it is
+// deleted, and when it is to go live later. Table:
 // db/versions-schema.sql. What restoring and deleting mean is in lib/history.ts.
 import { requireDb } from './db';
 
@@ -66,15 +67,15 @@ const values = (c: Copy) => [c.kind, c.item, c.reason, c.title, JSON.stringify(c
 export function keepStatements(c: Copy): D1PreparedStatement[] {
   const d = requireDb();
   const insert = d.prepare(`${INSERT} VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(...values(c));
-  if (c.reason === 'deleted') return [insert];
-  return [
-    insert,
-    d.prepare(
+  return c.reason === 'deleted' ? [insert] : [insert, dropOldest(c.kind, c.item, c.reason)];
+}
+const dropOldest = (kind: ItemKind, item: string, reason: keyof typeof KEEP): D1PreparedStatement =>
+  requireDb()
+    .prepare(
       `DELETE FROM versions WHERE kind = ?1 AND item = ?2 AND reason = ?3 AND id NOT IN
          (SELECT id FROM versions WHERE kind = ?1 AND item = ?2 AND reason = ?3 ORDER BY id DESC LIMIT ?4)`,
-    ).bind(c.kind, c.item, c.reason, KEEP[c.reason]),
-  ];
-}
+    )
+    .bind(kind, item, reason, KEEP[reason]);
 
 /**
  * The write that keeps what is live now, if nothing was ever kept of it: without
@@ -121,9 +122,113 @@ export async function listVersions(kind: ItemKind, item: string): Promise<Versio
 
 /** One copy with its content, or null. Throws on a failed read. */
 export async function getVersion(id: number): Promise<(VersionInfo & { body: unknown }) | null> {
-  const r = await requireDb().prepare(`SELECT ${INFO}, body FROM versions WHERE id = ?`).bind(id).first<VersionInfo & { body: string }>();
-  return r ? { ...r, body: JSON.parse(r.body) as unknown } : null;
+  const r = await requireDb().prepare(`SELECT ${INFO}, body FROM versions WHERE id = ?`).bind(id).first<Omit<VersionInfo, 'kind'> & { kind: string; body: string }>();
+  if (!r) return null;
+  // One that waits for its time is a kept draft like any other.
+  const whose = r.kind === WAITING ? { ...ownerOf(r.item), reason: 'draft' as const } : { kind: r.kind as ItemKind };
+  return { ...r, ...whose, body: JSON.parse(r.body) as unknown };
 }
+
+// ---------------------------------------------------------------------------
+// A copy that waits for its time ("Publish later", lib/later.ts)
+// ---------------------------------------------------------------------------
+
+// It is a row of a kind of its own, so nothing that reads old versions meets it. `item`
+// says whose it is ("article/my-article") and `reason` when it goes live, in UTC. That way
+// the table's index answers "what is waiting?" without reading a single copy.
+export const WAITING = 'waiting';
+const nameOf = (kind: ItemKind, item: string) => `${kind}/${item}`;
+const ownerOf = (name: string) => ({ kind: name.slice(0, name.indexOf('/')) as ItemKind, item: name.slice(name.indexOf('/') + 1) });
+
+/** SQL: the waiting copies of every page or article of a kind, or of one. For writes that must reach into them. */
+export const isWaiting = (kind: ItemKind, item?: string): string => `kind = '${WAITING}' AND item ${item === undefined ? `GLOB '${kind}/*'` : `= '${nameOf(kind, item)}'`}`;
+
+export interface Waiting {
+  id: number;
+  kind: ItemKind;
+  item: string;
+  /** When it goes live (ISO, UTC). */
+  due: string;
+}
+
+/** Every copy that waits for its time, the first due first. Empty when the table has not been made yet. Throws on a failed read. */
+export async function listWaiting(): Promise<Waiting[]> {
+  try {
+    const { results } = await requireDb().prepare(`SELECT id, item AS name, reason AS due FROM versions WHERE kind = '${WAITING}' ORDER BY reason, id`).all<{ id: number; name: string; due: string }>();
+    return results.map(({ id, name, due }) => ({ id, ...ownerOf(name), due }));
+  } catch (err) {
+    if (isMissingTable(err)) return [];
+    throw err;
+  }
+}
+
+/**
+ * The writes that take away the copy of a page or article that waits, if there is one; the
+ * last of them is the delete. `instead`: the text that stays, or takes its place. When the
+ * copy is another text than that, it is kept as an old version, like any draft that is
+ * replaced: by then it can be the only place that text is. (Unless it was kept already.)
+ */
+export const dropWaiting = (kind: ItemKind, item: string, instead: unknown, by: string): D1PreparedStatement[] => [
+  requireDb()
+    .prepare(`${INSERT} SELECT ?1, ?2, 'draft', title, body, ?3, ?4 FROM versions WHERE kind = '${WAITING}' AND item = ?5 AND body != ?6
+        AND body NOT IN (SELECT body FROM versions WHERE kind = ?1 AND item = ?2 AND reason = 'draft')`)
+    .bind(kind, item, new Date().toISOString(), by, nameOf(kind, item), JSON.stringify(instead ?? null)),
+  dropOldest(kind, item, 'draft'),
+  requireDb().prepare(`DELETE FROM versions WHERE kind = '${WAITING}' AND item = ?`).bind(nameOf(kind, item)),
+];
+
+/** The writes that keep a copy until `due`, in place of one that waited before it. */
+export const waitStatements = (c: Pick<Copy, 'kind' | 'item' | 'title' | 'body' | 'by'>, due: string): D1PreparedStatement[] => [
+  ...dropWaiting(c.kind, c.item, c.body, c.by),
+  requireDb().prepare(`${INSERT} VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(WAITING, nameOf(c.kind, c.item), due, c.title, JSON.stringify(c.body), new Date().toISOString(), c.by),
+];
+
+/** The articles (a JSON list) that wait to become featured, and aren't now. None when the table has not been made yet. */
+export async function waitingToBeFeatured(): Promise<string> {
+  try {
+    const r = await requireDb()
+      .prepare(
+        `SELECT json_group_array(substr(item, length('article/') + 1)) AS slugs FROM versions WHERE ${isWaiting('article')} AND json_extract(body, '$.featured')
+           AND item NOT IN (SELECT 'article/' || slug FROM articles WHERE state = 'published' AND featured = 1)`,
+      )
+      .first<{ slugs: string }>();
+    return r?.slugs ?? '[]';
+  } catch (err) {
+    if (isMissingTable(err)) return '[]';
+    throw err;
+  }
+}
+
+/** Give a waiting copy another time. False when it no longer waits. */
+export async function changeDue({ id, kind, item }: Omit<Waiting, 'due'>, due: string): Promise<boolean> {
+  const { meta } = await requireDb().prepare(`UPDATE versions SET reason = ? WHERE id = ? AND kind = '${WAITING}' AND item = ?`).bind(due, id, nameOf(kind, item)).run();
+  return meta.changes > 0;
+}
+
+/** The write that makes a waiting copy follow its page or article to a new address. */
+export const moveWaiting = (kind: ItemKind, from: string, to: string): D1PreparedStatement =>
+  requireDb().prepare(`UPDATE versions SET item = ?, body = json_set(body, '$.slug', ?) WHERE kind = '${WAITING}' AND item = ?`).bind(nameOf(kind, to), to, nameOf(kind, from));
+
+/** A waiting copy with its text as stored, or null when it no longer waits. */
+export const readWaiting = (w: Waiting): Promise<{ title: string; body: string; by: string } | null> =>
+  requireDb()
+    .prepare(`SELECT title, body, made_by AS "by" FROM versions WHERE id = ? AND kind = '${WAITING}' AND item = ? AND reason = ?`)
+    .bind(w.id, nameOf(w.kind, w.item), w.due)
+    .first();
+
+/**
+ * For the front of a batch: a write that fails, and the whole batch with it, unless this
+ * copy still waits just as it was read. So it goes live once, however many visits find it
+ * due together, and never after it was cancelled, moved, or given another time.
+ */
+export const onlyIfWaiting = (w: Waiting, body: string): D1PreparedStatement =>
+  requireDb()
+    .prepare(
+      `INSERT INTO versions (kind, item, reason, body, made_at) SELECT NULL, '', '', '', '' WHERE NOT EXISTS
+         (SELECT 1 FROM versions WHERE id = ? AND kind = '${WAITING}' AND item = ? AND reason = ? AND body = ?)`,
+    )
+    .bind(w.id, nameOf(w.kind, w.item), w.due, body);
+export const isNoLongerWaiting = (err: unknown) => /NOT NULL constraint failed: versions\.kind/i.test(String(err));
 
 const trashCutoff = () => new Date(Date.now() - TRASH_DAYS * 24 * 60 * 60_000).toISOString();
 

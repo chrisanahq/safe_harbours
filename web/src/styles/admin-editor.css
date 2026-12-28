@@ -14,15 +14,15 @@
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1rem; }
 .back { font-weight: 600; text-decoration: none; font-size: 0.9rem; }
 .back:hover { text-decoration: underline; }
-.pub { display: flex; align-items: center; gap: 0.75rem; }
+.pub { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.5rem 0.75rem; }
 .editor h1 { font-size: 1.5rem; margin: 0 0 0.3rem; }
 
 .livenote { margin: 0 0 1.25rem; font-size: 0.9rem; }
 .livenote[data-pending='true'] { color: var(--warn); font-weight: 600; }
 .livenote[data-pending='false'] { color: var(--ok); }
-/* Disabled Publish recedes to a quiet outline — it only blooms to solid clay
+/* A disabled button recedes to a quiet outline — Publish only blooms to solid clay
    when there are real changes to publish, so it stops competing with the content. */
-.btn--primary:disabled { background: transparent; color: var(--muted); border: 1px solid var(--line); opacity: 1; cursor: default; }
+.btn--primary:disabled, .btn--ghost:disabled { background: transparent; color: var(--muted); border: 1px solid var(--line); opacity: 1; cursor: default; }
 
 .save { font-size: 0.82rem; font-weight: 600; padding: 0.2rem 0.6rem; border-radius: 999px; }
 .save[data-state='saved'] { color: var(--ok); background: var(--ok-bg); }
@@ -58,7 +58,13 @@
   #preview.is-shrunk { height: calc(70vh / var(--scale)); margin-bottom: calc(70vh - 70vh / var(--scale)); }
 }
 
-@media (width <= 520px) { .preview__viewport { display: none; } } /* a phone already shows the phone's page */
+@media (width <= 520px) {
+  .preview__viewport { display: none; } /* a phone already shows the phone's page */
+  /* The way back and "Saved" on one line, the two buttons under them. */
+  .topbar { flex-wrap: wrap; justify-content: flex-start; gap: 0.75rem 0.5rem; }
+  .topbar .back { flex: 1 1 60%; }
+  .pub { display: contents; }
+}
 
 /* ---- Composer block cards (shared by both editors) -------------------------
    The block cards are built at runtime by /assets/composer.js (innerHTML), so

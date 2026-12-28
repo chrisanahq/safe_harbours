@@ -83,13 +83,14 @@ CREATE TABLE IF NOT EXISTS redirects (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_redirects_from ON redirects(from_path);
 
--- Old versions of pages and articles, and the 30-day trash. Written when something
--- is published, restored or deleted; read only in /admin (lib/versions.ts).
+-- Old versions of pages and articles, the 30-day trash, and copies that go live later.
+-- Written when something is published, restored or deleted, or a time is picked; read in
+-- /admin, and about once a minute on a visit to see what is due (lib/versions.ts).
 CREATE TABLE IF NOT EXISTS versions (
   id      INTEGER PRIMARY KEY AUTOINCREMENT,
-  kind    TEXT NOT NULL,             -- 'page' (a fixed page) | 'campaign' | 'article'
-  item    TEXT NOT NULL,             -- the page's key, or the slug
-  reason  TEXT NOT NULL,             -- 'published' | 'draft' (kept before it was replaced) | 'deleted' (the trash)
+  kind    TEXT NOT NULL,             -- 'page' (a fixed page) | 'campaign' | 'article' | 'waiting' (to go live later)
+  item    TEXT NOT NULL,             -- the page's key, or the slug; for 'waiting' its kind too: 'article/my-article'
+  reason  TEXT NOT NULL,             -- 'published' | 'draft' (kept before it was replaced) | 'deleted' (the trash); for 'waiting' when it goes live (ISO, UTC)
   title   TEXT NOT NULL DEFAULT '',
   body    TEXT NOT NULL,             -- JSON: the whole page or article as it was
   made_at TEXT NOT NULL,             -- ISO datetime

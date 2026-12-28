@@ -5,9 +5,10 @@ import { env } from '../../test/cloudflare-workers';
 import { testDb } from '../../test/d1';
 import { DELETE, GET, POST } from '../pages/api/admin/pictures';
 import { saveArticleDraft } from './articles';
-import { publish, replaceBlocks } from './content';
+import { replaceBlocks } from './content';
 import { savePageDraft } from './landing-pages';
 import { STANDARD_PICTURES, uploadWidths } from './picture';
+import { publishDraft } from './publish';
 import { saveRedirect } from './redirects';
 import { addNote, deletePicture, describePicture, listPictures, usesOf } from './pictures';
 
@@ -79,7 +80,7 @@ describe('the picture library', () => {
     await store(1);
     const hero = [{ kind: 'hero', body: JSON.stringify({ heading: 'x', bg: `url('${at(1)}')` }) }];
     await replaceBlocks('our-story', 'main', hero);
-    await publish('our-story', 'main', 'Our Story', '');
+    await publishDraft('page', 'our-story', '');
     await savePageDraft({ slug: 'spring', title: 'Spring', description: '', noindex: true, inNav: false, blocks: [{ kind: 'imageText', body: JSON.stringify({ img: { jpg: at(1) } }) }] });
     const article = { slug: 'a', title: 'An article', heroImage: '', thumbnail: '', excerpt: '', author: '', date: new Date(), category: '', related: [], indexOrder: null, featured: false };
     await saveArticleDraft({ ...article, body: `<figure><img src="${at(1)}" alt=""></figure>` });
@@ -90,12 +91,12 @@ describe('the picture library', () => {
   it('names a page whose draft no longer has the picture, but whose visitors still see it', async () => {
     await store(1);
     await replaceBlocks('our-story', 'main', [{ kind: 'imageText', body: JSON.stringify({ img: { jpg: at(1) } }) }]);
-    await publish('our-story', 'main', 'Our Story', '');
+    await publishDraft('page', 'our-story', '');
     expect((await usesOf(at(1))).on).toEqual(['Our Story']);
     await replaceBlocks('our-story', 'main', [{ kind: 'imageText', body: JSON.stringify({ img: {} }) }]);
     expect((await usesOf(at(1))).on).toEqual(['Our Story (until you publish it)']);
     expect(await deletePicture(at(1))).toMatchObject({ ok: false });
-    await publish('our-story', 'main', 'Our Story', '');
+    await publishDraft('page', 'our-story', '');
     expect(await deletePicture(at(1))).toEqual({ ok: true });
   });
 

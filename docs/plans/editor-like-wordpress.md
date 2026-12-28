@@ -1,6 +1,6 @@
 # Editing more like WordPress: what was found, and the plan
 
-Status: decided 2026-12-27 (below). Step 1, the bug fixes, went live on 2026-12-27 (#83), and so did step 2, old versions (#87). Step 3, editing on the page, went live the same day (#88). Step 4, pictures, went live on 2026-12-28 (#90), with the wording fixes and six topics for the articles. Step 5, pages and menu, is being built. Reviewed at `eb53538` on 2026-12-27, on a local copy with sample content plus read-only visits to the public site.
+Status: decided 2026-12-27 (below). Step 1, the bug fixes, went live on 2026-12-27 (#83), and so did step 2, old versions (#87). Step 3, editing on the page, went live the same day (#88). Step 4, pictures, went live on 2026-12-28 (#90), with the wording fixes and six topics for the articles. Step 5, pages and menu, went live the same day (#92). Publishing at a set time is being built. Reviewed at `eb53538` on 2026-12-27, on a local copy with sample content plus read-only visits to the public site.
 
 Four testers and one researcher worked through the editor and the site; a second agent then tried to disprove every reported bug. Severity below is the second agent's.
 
@@ -18,6 +18,9 @@ The owner misses all four (2026-12-27): editing on the page, undo and old versio
 | Pages and menu as drawn (2026-12-28): a menu with Publish and old versions; Copy, Take offline and Change the address for campaign pages and articles; editable words on Careers and Resources | "Yes, build it all (Recommended)" |
 | Where the link to Our Impact goes (2026-12-28) | "Under Our Story (Recommended)" |
 | Should the 12 main pages go offline or change address too? (2026-12-28) | "No, keep them fixed (Recommended)": they can be copied, and left out of the menu |
+| Publishing at a set time as drawn (2026-12-28): pick a day and hour; it goes live by itself within a minute or two; no timer, no change to the tables | "Yes, build it (Recommended)" |
+| Changes made after the time was picked (2026-12-28) | "They wait (Recommended)": what was seen when the time was picked is what goes live |
+| Our Impact, now in the menu, looks unfinished (2026-12-28) | "fix it" |
 
 Schema sign-off: 2026-12-27, owner, "In one new table" (one new table for old versions, recording who published each; the last 50 published versions of each page are kept; undone by removing the table).
 
@@ -306,7 +309,7 @@ Keep formatted text in the form, where a click takes you to it.
 - WordPress [does not do this for pages](https://developer.wordpress.org/reference/functions/wp_old_slug_redirect/), only for posts and similar types.
 - The 12 fixed pages have their addresses in code, so this covers campaign pages and articles only.
 
-**Scheduling**
+**Scheduling** (built another way on 2026-12-28: a visit to the site makes it look, so no cron and no entry file are needed; the copy waits in `versions`. See "Publish later" in `docs/cms.md`)
 
 | Option | For | Against |
 |---|---|---|

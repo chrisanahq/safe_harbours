@@ -4,19 +4,19 @@
 // DRAFT, never straight onto the live site, and a draft that is replaced is kept.
 import { usesJobFeed } from './careers';
 import { articleCopy, articleStatement, getArticleStrict, type Article } from './articles';
-import { getBlocksStrict, kindAndBody, replaceStatements } from './content';
+import { getBlocksStrict, kindAndBody, replaceStatements, type State } from './content';
 import { requireDb } from './db';
 import { getPageStrict, invalidatePageCache, pageStatement, type Page, type PageBlock } from './landing-pages';
 import { findPage } from './pages';
 import { listRedirectsStrict } from './redirects';
-import { emptyOldTrash, fileVersions, getVersion, keepFirstStatement, keepStatements, removeStatement, storedAt, TABLE, type ItemKind } from './versions';
+import { dropWaiting, emptyOldTrash, fileVersions, getVersion, keepFirstStatement, keepStatements, removeStatement, storedAt, TABLE, type ItemKind } from './versions';
 
 /** `item`: the page's key or the address of what was changed or made. */
 export type Outcome = { ok: true; item: string } | { ok: false; error: string };
 export const no = (error: string): Outcome => ({ ok: false, error });
 
 /** One page or article in one state, as it is kept; null when there is none. */
-interface Snapshot {
+export interface Snapshot {
   title: string;
   body: unknown;
 }
@@ -26,7 +26,7 @@ interface Item {
   live: Snapshot | null;
 }
 
-const same = (a: Snapshot | null, b: Snapshot | null) => JSON.stringify(a?.body) === JSON.stringify(b?.body);
+export const same = (a: Snapshot | null, b: Snapshot | null) => JSON.stringify(a?.body) === JSON.stringify(b?.body);
 
 /** Both states of a page or article. Throws on a failed read. */
 export async function readItem(kind: ItemKind, item: string): Promise<Item> {
@@ -70,11 +70,11 @@ export const articleFrom = (body: unknown): Article => {
   return { ...a, date: new Date(a.date) };
 };
 
-/** The writes that make a kept copy the draft. */
-function draftStatements(kind: ItemKind, item: string, body: unknown): D1PreparedStatement[] {
-  if (kind === 'page') return replaceStatements(item, findPage(item)?.slot ?? 'main', body as PageBlock[], 'draft');
-  if (kind === 'campaign') return [pageStatement('draft', { ...(body as Page), slug: item })];
-  return [articleStatement('draft', { ...articleFrom(body), slug: item })];
+/** The writes that make a kept copy the draft, or what is live (lib/publish.ts). */
+export function storeStatements(state: State, kind: ItemKind, item: string, body: unknown): D1PreparedStatement[] {
+  if (kind === 'page') return replaceStatements(item, findPage(item)?.slot ?? 'main', body as PageBlock[], state);
+  if (kind === 'campaign') return [pageStatement(state, { ...(body as Page), slug: item })];
+  return [articleStatement(state, { ...articleFrom(body), slug: item })];
 }
 
 // ---------------------------------------------------------------------------
@@ -150,7 +150,7 @@ export async function restoreVersion(id: number, by: string, seen: Seen = {}): P
     const { noindex, inNav } = current.body as Page;
     body = { ...(body as Page), noindex, inNav };
   }
-  await requireDb().batch([...keepDraft(v.kind, v.item, now, by), ...draftStatements(v.kind, v.item, body)]);
+  await requireDb().batch([...keepDraft(v.kind, v.item, now, by), ...storeStatements('draft', v.kind, v.item, body)]);
   return { ok: true, item: v.item };
 }
 
@@ -165,7 +165,7 @@ export async function discardDraft(kind: ItemKind, item: string, by: string, see
   return { ok: true, item };
 }
 
-/** Take a campaign page or an article off the site and into the trash, with its old versions. */
+/** Take a campaign page or an article off the site and into the trash, with its old versions. What was to go live later no longer does. */
 export async function deleteItem(kind: Movable, item: string, by: string): Promise<void> {
   const { draft, live } = await readItem(kind, item);
   const { from, where } = TABLE[kind];
@@ -176,6 +176,7 @@ export async function deleteItem(kind: Movable, item: string, by: string): Promi
     // What visitors were reading is kept as a version of its own, so bringing the
     // draft back never loses it (a publish keeps one, but not before that existed).
     ...(live ? [await keepFirstStatement({ kind, item, ...live })] : []),
+    ...dropWaiting(kind, item, last?.body, by),
     ...(last ? [fileVersions(kind, item, at, 'trash'), ...keepStatements({ kind, item, reason: 'deleted', title: last.title, body: last.body, by, at })] : []),
     d.prepare(`DELETE FROM ${from} WHERE ${where}`).bind(item),
     ...emptyOldTrash(),
@@ -193,6 +194,6 @@ export async function bringBack(id: number): Promise<Outcome> {
   if (hidden) return no(hidden);
   // Another article may have been given the Featured place since.
   const body = v.kind === 'article' ? { ...(v.body as Article), featured: false } : v.body;
-  await requireDb().batch([...draftStatements(v.kind, v.item, body), fileVersions(v.kind, v.item, v.at, 'item'), removeStatement(id)]);
+  await requireDb().batch([...storeStatements('draft', v.kind, v.item, body), fileVersions(v.kind, v.item, v.at, 'item'), removeStatement(id)]);
   return { ok: true, item: v.item };
 }

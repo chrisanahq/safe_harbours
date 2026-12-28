@@ -1,6 +1,7 @@
 import { defineMiddleware } from 'astro:middleware';
 import type { APIContext, MiddlewareNext } from 'astro';
 import { publicCacheKey } from './lib/cache-key';
+import { lookForDue } from './lib/later';
 import { lookupRedirect } from './lib/redirects';
 import { locationFor, normalizePath } from './lib/redirect-target';
 import { isAuthed } from './lib/admin';
@@ -57,6 +58,9 @@ async function handle(context: APIContext, next: MiddlewareNext): Promise<Respon
     res.headers.set('Cache-Control', 'private, no-store');
     return res;
   }
+
+  // Pages that were to go live by now ("Publish later") do so because someone visits.
+  lookForDue(url.origin);
 
   // DB-driven redirects: applied to public paths BEFORE any cache lookup or
   // render, so a retired/moved URL 301s straight from the edge for everyone

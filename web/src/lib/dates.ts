@@ -12,6 +12,29 @@ export function orgUtcOffset(day: string): string {
   return m ? m[1] : '+00:00';
 }
 
+// Swedish writes a date and time as YYYY-MM-DD HH:MM, which is what is wanted here.
+const orgClock = new Intl.DateTimeFormat('sv-SE', { timeZone: ORG_TZ, dateStyle: 'short', timeStyle: 'short' });
+
+/** The moment it is `time` (HH:MM) at the office on `day` (YYYY-MM-DD), or null when that is no day or time. */
+export function orgMoment(day: string, time: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return null;
+  const [summer, winter] = ['-04:00', '-05:00'].map((offset) => new Date(`${day}T${time}:00${offset}`));
+  if (Number.isNaN(winter.getTime())) return null;
+  if (orgClock.format(summer) === `${day} ${time}`) return summer;
+  // In winter; or in the hour the clocks skip in March, when it is an hour later on the clock.
+  return orgClock.format(winter).startsWith(day) ? winter : null;
+}
+
+/** A moment as the office's clock and calendar show it: day YYYY-MM-DD, time HH:MM. */
+export function orgDayAndTime(at: Date): { day: string; time: string } {
+  const [day, time] = orgClock.format(at).split(' ');
+  return { day, time };
+}
+
+/** A moment in words, in Ontario time: "Tuesday, January 5 at 9:00 a.m.", or without the weekday. */
+export const orgWords = (at: Date, { weekday = true } = {}): string =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: ORG_TZ, ...(weekday && { weekday: 'long' }), month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(at);
+
 /** A date's UTC day as YYYY-MM-DD (how articles store their dates), or '' for an invalid date. */
 export function isoDate(d: Date): string {
   return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);

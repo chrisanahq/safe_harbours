@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { env } from '../../test/cloudflare-workers';
 import { testDb } from '../../test/d1';
 import { POST as saveBlocks } from '../pages/api/admin/blocks';
-import { getArticleStrict, publishArticle, saveArticleDraft, type Article } from './articles';
-import { getBlocksStrict, kindAndBody, publish, replaceBlocks } from './content';
+import { getArticleStrict, saveArticleDraft, type Article } from './articles';
+import { getBlocksStrict, kindAndBody, replaceBlocks } from './content';
 import { bringBack, changedElsewhere, CHANGED_ELSEWHERE, currentStamp, deleteItem, discardDraft, GONE_ELSEWHERE, restoreVersion } from './history';
-import { getPageStrict, publishPage, savePageDraft, type Page } from './landing-pages';
+import { getPageStrict, savePageDraft, type Page } from './landing-pages';
+import { publishDraft } from './publish';
 import { getVersion, listTrash, listVersions } from './versions';
 
 const BY = 'editor@example.org';
@@ -24,7 +25,7 @@ afterEach(() => { delete env.DB; delete env.ADMIN_TOKEN; vi.useRealTimers(); vi.
 const tick = () => vi.advanceTimersByTime(1000);
 const text = (t: string) => [{ kind: 'heading', body: JSON.stringify({ text: t }) }];
 const draftPage = async (t: string) => { tick(); return replaceBlocks('our-story', 'main', text(t)); };
-const publishStory = async (t: string) => { await draftPage(t); tick(); expect(await publish('our-story', 'main', 'Our Story', BY)).toBe(true); };
+const publishStory = async (t: string) => { await draftPage(t); tick(); expect(await publishDraft('page', 'our-story', BY)).toMatchObject({ ok: true }); };
 const story = async (state: 'draft' | 'published') => kindAndBody(await getBlocksStrict('our-story', 'main', state)).map((b) => (JSON.parse(b.body) as { text: string }).text);
 const kept = async (kind: 'page' | 'campaign' | 'article', item: string) => (await listVersions(kind, item)) ?? [];
 
@@ -62,7 +63,7 @@ describe('keeping versions', () => {
 
   it('keeps the last 50 of each page, and leaves other pages alone', async () => {
     await saveArticleDraft(article());
-    await publishArticle('a', BY);
+    await publishDraft('article', 'a', BY);
     for (let i = 1; i <= 53; i++) await publishStory(`v${i}`);
     const versions = await kept('page', 'our-story');
     expect(versions).toHaveLength(50);
@@ -96,9 +97,9 @@ describe('putting a version back', () => {
 
   it('gives an article back its text and day, but not its old place on the Resources page', async () => {
     await saveArticleDraft(article({ featured: true }));
-    await publishArticle('a', BY);
+    await publishDraft('article', 'a', BY);
     await saveArticleDraft(article({ body: '<p>Two</p>', date: new Date('2026-12-20'), indexOrder: 9, featured: false }));
-    await publishArticle('a', BY);
+    await publishDraft('article', 'a', BY);
     const [, first] = await kept('article', 'a');
     await restoreVersion(first.id, BY);
     expect(await getArticleStrict('a', 'draft')).toEqual(article({ indexOrder: 9, featured: false }));
@@ -106,9 +107,9 @@ describe('putting a version back', () => {
 
   it('leaves "hide from search engines" as it is now', async () => {
     await savePageDraft(campaign({ noindex: true }));
-    await publishPage('spring', BY);
+    await publishDraft('campaign', 'spring', BY);
     await savePageDraft(campaign({ title: 'Two', noindex: false }));
-    await publishPage('spring', BY);
+    await publishDraft('campaign', 'spring', BY);
     const [, first] = await kept('campaign', 'spring');
     await restoreVersion(first.id, BY);
     expect(await getPageStrict('spring', 'draft')).toEqual(campaign({ noindex: false }));
@@ -122,7 +123,7 @@ describe('putting a version back', () => {
 describe('throwing a draft away', () => {
   it('goes back to what is live, and keeps the draft', async () => {
     await savePageDraft(campaign());
-    await publishPage('spring', BY);
+    await publishDraft('campaign', 'spring', BY);
     await savePageDraft(campaign({ title: 'Changed' }));
     expect(await discardDraft('campaign', 'spring', BY)).toMatchObject({ ok: true });
     expect(await getPageStrict('spring', 'draft')).toBeNull();
@@ -139,7 +140,7 @@ describe('throwing a draft away', () => {
 describe('the trash', () => {
   it('brings a deleted page back as a draft, not live', async () => {
     await savePageDraft(campaign());
-    await publishPage('spring', BY);
+    await publishDraft('campaign', 'spring', BY);
     await deleteItem('campaign', 'spring', BY);
     expect(await getPageStrict('spring', 'published')).toBeNull();
     const [item] = await listTrash('campaign');
@@ -154,7 +155,7 @@ describe('the trash', () => {
 
   it('never loses what visitors were reading, even if it was published before versions were kept', async () => {
     await saveArticleDraft(article({ body: '<p>Live since October</p>' }));
-    await publishArticle('a', BY);
+    await publishDraft('article', 'a', BY);
     db.sqlite.exec('DELETE FROM versions');
     await saveArticleDraft(article({ body: '<p>Half a sentence</p>' }));
     await deleteItem('article', 'a', BY);
@@ -167,7 +168,7 @@ describe('the trash', () => {
 
   it('keeps a deleted page’s old versions apart from a new page at its address, and gives them back', async () => {
     await savePageDraft(campaign({ title: 'Spring 2025' }));
-    await publishPage('spring', BY);
+    await publishDraft('campaign', 'spring', BY);
     await deleteItem('campaign', 'spring', BY);
     await savePageDraft(campaign({ title: 'Spring 2026' }));
     expect(await kept('campaign', 'spring')).toEqual([]);
@@ -197,7 +198,7 @@ describe('the trash', () => {
 
   it('empties itself after 30 days', async () => {
     await saveArticleDraft(article());
-    await publishArticle('a', BY);
+    await publishDraft('article', 'a', BY);
     await deleteItem('article', 'a', BY);
     vi.advanceTimersByTime(31 * 24 * 60 * 60_000);
     expect(await listTrash('article')).toEqual([]);
@@ -226,7 +227,7 @@ describe('a page someone else has changed', () => {
     await draftPage('Theirs');
     expect(await check(opened)).toBe(CHANGED_ELSEWHERE);
     tick();
-    await publish('our-story', 'main', 'Our Story', BY);
+    await publishDraft('page', 'our-story', BY);
     await draftPage('Another idea');
     await discardDraft('page', 'our-story', BY);
     expect(await story('draft')).toEqual([]);
@@ -251,7 +252,7 @@ describe('a page someone else has changed', () => {
     expect(await changedElsewhere(...story_, { base })).toBe(CHANGED_ELSEWHERE);
     // An article with no date, deleted while it was open: a save must not make it again.
     await saveArticleDraft(article());
-    await publishArticle('a', BY);
+    await publishDraft('article', 'a', BY);
     db.sqlite.exec("DELETE FROM articles WHERE state = 'draft'; UPDATE articles SET updated_at = ''");
     const opened = await currentStamp('article', 'a');
     await deleteItem('article', 'a', BY);

@@ -5,9 +5,19 @@ export const prerender = false;
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../lib/admin';
 import { EDITABLE_PAGES } from '../../lib/pages';
+import { notLoaded } from '../../lib/admin-load-error';
 import { usesJobFeed } from '../../lib/careers';
+import { waitingLabels } from '../../lib/later';
 
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
+
+let waiting: Awaited<ReturnType<typeof waitingLabels>>;
+try {
+  waiting = await waitingLabels(Astro.url.origin);
+} catch (err) {
+  console.error('admin: what waits to go live could not be read', err);
+  return notLoaded('The list of pages');
+}
 
 // Where the jobs on the Careers page come from (lib/careers.ts).
 const JOBS = usesJobFeed()
@@ -31,6 +41,7 @@ const JOBS = usesJobFeed()
           <a class="page" href={`/admin/edit/${p.key}`}>
             <span class="page__name">{p.name}</span>
             <span class="page__path muted">{p.path}</span>
+            {waiting('page', p.key) && <span class="page__waiting">{waiting('page', p.key)}</span>}
             <span class="page__blurb muted">{p.key === 'careers' ? `${p.blurb} ${JOBS}` : p.blurb}</span>
             <span class="page__go" aria-hidden="true">Edit →</span>
           </a>
@@ -67,6 +78,7 @@ const JOBS = usesJobFeed()
     .page__name { grid-column: 1; font-family: Montserrat, sans-serif; font-weight: 600; font-size: 1.05rem; }
     .page__path { grid-column: 1; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.76rem; }
     .page__blurb { grid-column: 1; font-size: 0.9rem; margin-top: 0.15rem; }
+    .page__waiting { grid-column: 1; justify-self: start; margin-top: 0.35rem; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.72rem; font-weight: 600; color: var(--warn); background: var(--saving-bg); }
     .page__go { grid-column: 2; grid-row: 1 / span 3; color: var(--accent); font-weight: 600; }
   </style>
 </AdminLayout>

@@ -1,5 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { flushCacheKey } from './cache-key';
+import { findPage } from './pages';
+import type { ItemKind } from './versions';
 
 // Flush edge-cached public pages after a publish, so anonymous visitors see the
 // change without waiting out the cache TTL. (Authed editors already bypass the
@@ -43,10 +45,13 @@ export async function flushPublicPages(origin: string, paths: string[]): Promise
   }
 }
 
-/**
- * Flush a campaign page or article after it was published, moved or taken down:
- * its address and the page that lists it. A campaign page may have just become, or
- * stopped being, a job page, so its address under /careers goes too.
- */
-export const flushItem = (origin: string, kind: 'campaign' | 'article', ...slugs: string[]): Promise<void> =>
-  flushPublicPages(origin, kind === 'article' ? ['/resources', ...slugs.map((s) => `/resources/${s}`)] : ['/careers', ...slugs.flatMap((s) => [`/${s}`, `/careers/${s}`])]);
+/** Where a page or article is seen, and listed. A campaign page may have just become, or stopped being, a job page. */
+const placesOf: Record<ItemKind, (item: string) => string[]> = {
+  page: (key) => [findPage(key)?.path].filter((p) => p !== undefined),
+  article: (slug) => ['/resources', `/resources/${slug}`],
+  campaign: (slug) => ['/careers', `/${slug}`, `/careers/${slug}`],
+};
+
+/** Flush a page or article after it was published, moved or taken down. */
+export const flushItem = (origin: string, kind: ItemKind, ...items: string[]): Promise<void> =>
+  flushPublicPages(origin, [...new Set(items.flatMap(placesOf[kind]))]);
