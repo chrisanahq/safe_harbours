@@ -3,6 +3,7 @@
 // to the right over a background photo, with the two decorative circles.
 // Markup and classes match the captured section.
 import type { IntroBandData } from '../lib/content';
+import { background } from '../lib/picture';
 type Props = IntroBandData;
 const { eyebrow = '', heading = '', body = '', label = '', href = '', ariaLabel = '', bg = '' } = Astro.props;
 // The button's spoken name is only used while it still contains the visible
@@ -10,7 +11,7 @@ const { eyebrow = '', heading = '', body = '', label = '', href = '', ariaLabel 
 // one thing and show another.
 const spoken = ariaLabel && label && ariaLabel.toLowerCase().includes(label.toLowerCase()) ? ariaLabel : undefined;
 ---
-<section class="main" style={bg ? `background-image: ${bg};` : undefined}>
+<section class="main" data-cms-field={bg ? 'bg' : undefined} style={bg ? `background-image: ${background(bg)};` : undefined}>
   <div class="grid-container content">
     <div class="grid-x">
       <div class="cell medium-8 medium-offset-4 large-5 large-offset-6">

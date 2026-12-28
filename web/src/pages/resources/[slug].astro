@@ -7,7 +7,7 @@ export const prerender = false;
 import ThemeLayout from '../../layouts/ThemeLayout.astro';
 import ResourceArticle from '../../components/ResourceArticle.astro';
 import { getArticleForView } from '../../lib/articles';
-import { readingMinutes, withContents } from '../../lib/article-contents';
+import { readingMinutes, withContents, withPictures } from '../../lib/article-contents';
 import { isAuthed } from '../../lib/admin';
 import { isProbe } from '../../lib/not-found';
 
@@ -30,6 +30,6 @@ const { body, headings } = withContents(article.body);
     headings={headings}
     related={article.related}
   >
-    <Fragment set:html={body} />
+    <Fragment set:html={withPictures(body)} />
   </ResourceArticle>
 </ThemeLayout>

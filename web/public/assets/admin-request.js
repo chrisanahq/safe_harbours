@@ -7,6 +7,9 @@
    says what to tell the editor, and one of these may be set: r.signedOut,
    r.offline (no answer: it may or may not have been done), r.status. */
 (function () {
+  /** Make an element: its properties, then what goes in it. */
+  window.shEl = (tag, props, ...children) => { const n = Object.assign(document.createElement(tag), props); n.append(...children); return n; };
+
   const NO_ANSWER_MS = 30000;
   window.shRequest = async function (url, { json, method, body, timeout = NO_ANSWER_MS } = {}) {
     try {

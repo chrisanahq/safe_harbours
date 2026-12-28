@@ -7,7 +7,7 @@
 // put `data-cms-item` directly ON the row (not a wrapper) so the row stays a
 // direct child of `.zig-zag` — the theme's :nth-child rules drive the alternating
 // layout + number colours, and the editor can patch it live by item index.
-import ResponsiveImage from './ResponsiveImage.astro';
+import CmsImage from './CmsImage.astro';
 import type { ZigImage } from '../lib/content';
 interface Props {
   reverse?: boolean;
@@ -22,15 +22,7 @@ const { reverse = false, count = '', heading = '', body = '', img = {}, item } =
 <div class={`zig-zag-row${reverse ? ' reverse' : ''}`} data-cms-item={item}>
   <div class="grid-x grid-padding-x align-middle">
     <div class="zig-zag-image cell medium-6">
-      {img.webpset ? (
-        <ResponsiveImage jpg={img.jpg ?? ''} webpset={img.webpset} jpgset={img.jpgset} w={img.w} h={img.h} />
-      ) : img.jpg ? (
-        <picture>
-          {img.avif && <source type="image/avif" srcset={img.avif} sizes="100vw" />}
-          {img.webp && <source type="image/webp" srcset={img.webp} sizes="100vw" />}
-          <img alt="" src={img.jpg} decoding="async" loading="lazy" width={img.w} height={img.h} />
-        </picture>
-      ) : null}
+      <CmsImage img={img} field="img" {...(img.webpset && { sizes: '(max-width: 800px) 100vw, 50vw', style: 'max-width:100%;height:auto;' })} />
     </div>
     <div class="zig-zag-content cell medium-6">
       {count && <span class="row-count">{count}</span>}

@@ -15,7 +15,7 @@ const { heading = '', logos = [] } = Astro.props;
         </div>
         <ul>
           {logos.map((l, i) => (
-            <li data-cms-item={i}><CmsImage img={l.img} /></li>
+            <li data-cms-item={i}><CmsImage img={l.img} field="img" /></li>
           ))}
         </ul>
       </div>

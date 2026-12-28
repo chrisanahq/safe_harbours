@@ -3,7 +3,7 @@
 // it the author and reading time (as the WordPress theme shows them), over a
 // background image, with the theme's decorative circle. The title is plain text
 // and is printed as text.
-import { bgImageSet } from '../lib/img';
+import { bgImageSet } from '../lib/picture';
 interface Props {
   title: string;
   image: string;
@@ -12,7 +12,7 @@ interface Props {
 }
 const { title, image, author, minutes } = Astro.props;
 ---
-<div class="page-hero blog">
+<div class="page-hero blog" data-cms-field="heroImage">
   <div class="grid-container">
     <div class="overlay"></div>
     <div class="background-image" style={`background-image: ${bgImageSet(image)};`}></div>

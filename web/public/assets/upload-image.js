@@ -1,5 +1,5 @@
-/* Sends an image from an admin screen to /api/admin/upload. Shared by the page
-   editor (composer.js) and the article editor, so there is one copy of it.
+/* Sends an image from an admin screen to /api/admin/upload, for the picture library
+   (pictures.js).
 
    A photo straight off a phone is far larger than any page shows, and too large
    for the server to resize (it would run out of memory). So a picture longer
@@ -7,8 +7,8 @@
    is sent. Smaller pictures are sent untouched. The server refuses anything over
    its own limit with a message, in case this step could not run.
 
-   Use: const r = await window.shUploadImage(file);  →  { ok: true, img } or
-   { ok: false, error }. It never throws. */
+   Use: const r = await window.shUploadImage(file);  →  { ok: true, picture } (as
+   lib/pictures.ts lists it) or { ok: false, error }. It never throws. */
 (function () {
   var MAX_SIDE = 2400; // pixels on the longer side; the server's limit (api/admin/upload.ts) is the same
 
@@ -37,7 +37,7 @@
       var fd = new FormData();
       fd.append('file', await shrink(file));
       var r = await window.shRequest('/api/admin/upload', { body: fd, timeout: 120000 });
-      if (r.ok) return { ok: true, img: r.data.img };
+      if (r.ok) return { ok: true, picture: r.data.picture };
       return { ok: false, error: r.signedOut ? 'You’ve been signed out. Sign in again in another tab, then choose the picture again.' : r.offline ? 'Upload failed' : r.error };
     } catch (e) {
       return { ok: false, error: 'Upload failed' };

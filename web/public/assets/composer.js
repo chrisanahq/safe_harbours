@@ -64,33 +64,6 @@
   const save = () => editor.changed();
   const saveAndReload = () => editor.changed({ reload: true });
 
-  // Shared image-upload wiring. Opens the file dialog on the "Upload image…"
-  // button and sends the file to be resized; the returned manifest is written
-  // into the field's hidden input — a `.zz-imgval` (JSON ZigImage, for <picture>
-  // fields) and/or a `.zz-bgval` (a CSS url(), for background-image fields).
-  // `onDone` runs on success (a save+reload, since adding an image is structural).
-  function wireUpload(list, onDone) {
-    list.addEventListener('click', (e) => {
-      if (e.target.matches('.zz-upload')) e.target.closest('.zz-image').querySelector('.zz-file').click();
-    });
-    list.addEventListener('change', async (e) => {
-      if (!e.target.matches('.zz-file') || !e.target.files[0]) return;
-      const wrap = e.target.closest('.zz-image');
-      const msg = wrap.querySelector('.zz-upmsg');
-      msg.textContent = 'Resizing…';
-      // upload-image.js (loaded before this file) shrinks a large photo, sends it, and never throws.
-      const d = await window.shUploadImage(e.target.files[0]);
-      if (d.ok) {
-        const jsonEl = wrap.querySelector('.zz-imgval'); if (jsonEl) jsonEl.value = JSON.stringify(d.img);
-        const bgEl = wrap.querySelector('.zz-bgval'); if (bgEl) bgEl.value = `url('${d.img.jpg}')`;
-        const t = wrap.querySelector('.zz-thumb'); t.src = d.img.jpg; t.hidden = false;
-        msg.textContent = '';
-        onDone();
-      } else msg.textContent = d.error;
-      e.target.value = '';
-    });
-  }
-
   // (Rich text is handled by Lexical — see lib/rich-text-client. It writes
   // serialized HTML into the hidden .rt-value inputs and fires `input` events.)
 
@@ -126,7 +99,6 @@
   const subDefault = (sf) => sf.t === 'rich' ? '<p></p>' : JSON.parse(JSON.stringify(sf.empty ?? ''));
   const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const bgUrl = (v) => { const m = /url\(['"]?([^'")]+)/.exec(v || ''); return m ? m[1] : ''; };
   // Render one field's editor UI. `attr` is the data-attribute the value input
   // carries — 'data-field' for a block's own fields, 'data-subfield' for a field
   // nested inside a repeater item (so the two never collide when we collect).
@@ -138,8 +110,8 @@
     if (f.t === 'toggle') return `<label class="rev"><input type="checkbox" ${attr}="${f.n}" ${v ? 'checked' : ''}> ${f.l}</label>`;
     if (f.t === 'date') return `<label class="mini">${f.l}</label><input class="field" type="date" ${attr}="${f.n}" value="${esc(v)}">`;
     if (f.t === 'select') return `<label class="mini">${f.l}</label><select class="kind" ${attr}="${f.n}">${f.opts.map((o) => `<option value="${o[0]}" ${v === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>`;
-    if (f.t === 'image') { const thumb = (v && (v.src || v.jpg)) || ''; return `<label class="mini">${f.l}</label><div class="zz-image"><img class="zz-thumb" src="${esc(thumb)}" alt="" ${thumb ? '' : 'hidden'}><input type="hidden" class="zz-imgval" ${attr}="${f.n}" value="${esc(JSON.stringify(v || {}))}"><button type="button" class="btn btn--ghost zz-upload">Upload image…</button><span class="zz-upmsg muted"></span><input type="file" class="zz-file" accept="image/jpeg,image/png" hidden></div>`; }
-    if (f.t === 'bgimage') { const thumb = bgUrl(v); return `<label class="mini">${f.l}</label><div class="zz-image"><img class="zz-thumb" src="${esc(thumb)}" alt="" ${thumb ? '' : 'hidden'}><input type="hidden" class="zz-bgval" ${attr}="${f.n}" value="${esc(v || '')}"><button type="button" class="btn btn--ghost zz-upload">Upload image…</button><span class="zz-upmsg muted"></span><input type="file" class="zz-file" accept="image/jpeg,image/png" hidden></div>`; }
+    if (f.t === 'image') return `<label class="mini">${f.l}</label>${window.shPictures.box({ kind: 'image', attrs: `${attr}="${f.n}"`, value: JSON.stringify(v || {}), shows: v ? '' : f.shows })}`;
+    if (f.t === 'bgimage') return `<label class="mini">${f.l}</label>${window.shPictures.box({ kind: 'background', attrs: `${attr}="${f.n}"`, value: v || '', shows: v === undefined ? f.shows : '' })}`;
     if (f.t === 'repeater') {
       // Only real items are drawn. A stored entry that is not an object (a
       // hand-edited row) is left out, and so drops out of the next save, which is
@@ -180,8 +152,11 @@
       const label = config.numbered ? 'Step' : spec.label;
       li.innerHTML = `${addHere(spec.label)}<div class="section__head"><button type="button" class="grip" title="Drag to reorder" aria-hidden="true" tabindex="-1">⠿</button><button type="button" class="moveb" data-move="up" aria-label="Move up">↑</button><button type="button" class="moveb" data-move="down" aria-label="Move down">↓</button><span class="zz-num">${label}</span><span class="section__do"><button type="button" class="btn btn--quiet" data-duplicate>Duplicate</button><button type="button" class="btn btn--quiet" data-remove>Remove</button></span></div>${fields}`;
     }
+    showPictures(li);
     return li;
   }
+  // The thumbnails of a new card or list item: nothing in it was changed yet.
+  const showPictures = (part) => part.querySelectorAll('[data-picture]').forEach((input) => window.shPictures.show(input, true));
   const cards = () => [...list.querySelectorAll('[data-block]')];
   function renumber() {
     if (!config.numbered) return;
@@ -250,13 +225,14 @@
   const drawn = new Map(), formOf = new Map();
   let opened = null; // the box a click on the page is opening
   const unseen = new Set(); // boxes typed in while the page was about to be redrawn
-  const isText = (f) => f.t === 'plain' || f.t === 'text' || f.t === 'rich';
+  // What a click on the page can open: a text or a picture.
+  const isShown = (f) => ['plain', 'text', 'rich', 'image', 'bgimage'].includes(f.t);
   function matchPage(doc) {
     drawn.clear(); formOf.clear();
     if (!doc) return;
     const fields = new Map();
     const pair = (el, part) => { if (el && part) { drawn.set(part, el); formOf.set(el, part); } };
-    const pairText = (el, box) => { if (el && box) { pair(el, box); fields.set(el, box); } };
+    const pairField = (el, box) => { if (el && box) { pair(el, box); fields.set(el, box); } };
     cards().forEach((li, i) => {
       const block = doc.querySelector(`[data-cms-block="${i}"]`);
       if (!block) return;
@@ -267,12 +243,12 @@
             const el = block.querySelector(`[data-cms-item="${n}"]`);
             if (!el) return;
             pair(el, item);
-            for (const sf of f.item.filter(isText)) pairText(el.querySelector(`[data-cms-field="${sf.n}"]`), item.querySelector(`[data-subfield="${sf.n}"]`));
+            for (const sf of f.item.filter(isShown)) pairField(el.querySelector(`[data-cms-field="${sf.n}"]`), item.querySelector(`[data-subfield="${sf.n}"]`));
           });
-        } else if (isText(f)) {
+        } else if (isShown(f)) {
           // The section's own field, not one of the same name inside a list item (a step's
           // title, when the section's heading is empty and so not drawn).
-          pairText([...block.querySelectorAll(`[data-cms-field="${f.n}"]`)].find((el) => !el.closest('[data-cms-item]')), li.querySelector(`[data-field="${f.n}"]`));
+          pairField([...block.querySelectorAll(`[data-cms-field="${f.n}"]`)].find((el) => !el.closest('[data-cms-item]')), li.querySelector(`[data-field="${f.n}"]`));
         }
       }
     });
@@ -301,7 +277,7 @@
 
   /** Show a text box's words on the page. False when it isn't drawn there (a new section): redraw instead. */
   function paint(box) {
-    const el = drawn.get(box);
+    const el = box.matches('[data-words]') && drawn.get(box);
     if (!el) return false;
     if (box.classList.contains('rt-value')) el.innerHTML = box.value;
     else if (el.textContent !== box.value) el.textContent = box.value; // the same when it was typed on the page: leave the cursor be
@@ -319,7 +295,6 @@
     else if (box.matches('[data-words]') && editor.redrawDue()) { unseen.add(box); save(); }
     else saveAndReload();
   });
-  wireUpload(list, saveAndReload);
 
   // Repeater item drag-reorder — one Sortable per repeater container, set up lazily.
   const repSortables = new WeakSet();
@@ -390,6 +365,7 @@
       const def = {}; for (const sf of f.item) def[sf.n] = subDefault(sf);
       const tmp = document.createElement('div'); tmp.innerHTML = repeaterItemHtml(f, def);
       const node = tmp.firstElementChild; wrap.appendChild(node);
+      showPictures(node);
       ensureRepSortable(wrap); syncMoveButtons();
       focusFirst(node, true);
       saveAndReload();

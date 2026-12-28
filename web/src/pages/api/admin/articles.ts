@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { editorOf, isAuthed } from '../../../lib/admin';
 import { saveArticleDraft, getArticleStrict, firstIndexOrder, uniqueSlug, slugify, type Article } from '../../../lib/articles';
-import { sanitizeRich, toPlainText, sanitizeUrl } from '../../../lib/sanitize';
+import { sanitizeArticle, toPlainText, sanitizeUrl } from '../../../lib/sanitize';
 import { changedElsewhere, deleteItem, newStamp } from '../../../lib/history';
 import { flushPublicPages } from '../../../lib/cache';
 import { todayInOrg } from '../../../lib/dates';
@@ -36,7 +36,7 @@ function cleanArticle(slug: string, raw: Record<string, unknown>, storedBodies: 
     related,
     indexOrder: order !== null && Number.isNaN(order) ? null : order,
     featured: raw.featured === true,
-    body: storedBodies.includes(body) ? body : sanitizeRich(body),
+    body: storedBodies.includes(body) ? body : sanitizeArticle(body),
   };
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { headingId, readingMinutes, withContents } from './article-contents';
+import { headingId, readingMinutes, withContents, withPictures } from './article-contents';
 
 describe('the contents list', () => {
   it('gives each section heading an id, as WordPress made them, and lists them in order', () => {
@@ -52,5 +52,16 @@ describe('the reading time', () => {
     expect(readingMinutes(`<p>${'word '.repeat(1474)}</p>`)).toBe(7);
     expect(readingMinutes('<p>Short.</p>')).toBe(1);
     expect(readingMinutes('')).toBe(1);
+  });
+});
+
+describe('pictures in an article', () => {
+  it('gives each its other sizes, and leaves the text alone', () => {
+    const src = '/media/uploads/0f8fad5b-d9cb-469f-a165-70867728950e-600.jpg';
+    const html = withPictures(`<p>One</p><figure><img src="${src}" alt="A &quot;boat&quot;" width="600" height="400"></figure><p>Two</p>`);
+    expect(html).toContain(`<source type="image/webp" srcset="${src.replace('-600.jpg', '-480.webp')} 480w, ${src.replace('.jpg', '.webp')} 600w"`);
+    expect(html).toContain(`<img src="${src}" alt="A &quot;boat&quot;" width="600" height="400" loading="lazy" decoding="async">`);
+    expect(html.startsWith('<p>One</p><figure><picture>') && html.endsWith('</picture></figure><p>Two</p>')).toBe(true);
+    expect(withPictures('<p>No pictures</p>')).toBe('<p>No pictures</p>');
   });
 });

@@ -13,7 +13,7 @@
   const status = dialog.querySelector('.versions__status');
   const API = '/api/admin/versions';
 
-  const el = (tag, props, ...children) => { const n = Object.assign(document.createElement(tag), props); n.append(...children); return n; };
+  const el = window.shEl;
   const when = (at) => new Date(at).toLocaleString('en-CA', { timeZone: 'America/Toronto', dateStyle: 'medium', timeStyle: 'short' });
   // What was live before copies were kept may have no date.
   const named = (v) => (v.at ? `the version from ${when(v.at)}` : 'the earliest version kept (date not known)');

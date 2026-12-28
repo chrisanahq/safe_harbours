@@ -60,7 +60,7 @@ const live = all.some((a) => a.slug === slug && a.published);
           : 'This article is up to date with the live site.'}
       </p>
       <OldVersions kind="article" item={slug} noun="article" live={live} />
-      <p class="muted hint">In the preview, click the title to type right there, or any word of the article to open its box at that word.</p>
+      <p class="muted hint">In the preview, click the title to type right there, any word of the article to open its box at that word, or the main photo to change it.</p>
 
       <form id="form" autocomplete="off">
         <section class="group">
@@ -75,24 +75,10 @@ const live = all.some((a) => a.slug === slug && a.published);
         <section class="group">
           <h2 class="group-head">Images</h2>
           <label>Hero image <span class="muted">— the banner at the top of the article</span></label>
-          <div class="img" data-img>
-            <img class="thumb" src={article.heroImage} alt="" hidden={!article.heroImage} />
-            <input type="hidden" id="f-heroImage" data-f data-imgval value={article.heroImage} />
-            <button type="button" class="btn btn--ghost up">Upload image…</button>
-            <button type="button" class="btn btn--quiet rm" hidden>Remove</button>
-            <span class="upmsg muted"></span>
-            <input type="file" class="file" accept="image/jpeg,image/png" hidden />
-          </div>
+          <div data-picture-box="f-heroImage" data-value={article.heroImage}></div>
 
           <label>Card thumbnail <span class="muted">— optional; defaults to the hero</span></label>
-          <div class="img" data-img>
-            <img class="thumb" src={article.thumbnail} alt="" hidden={!article.thumbnail} />
-            <input type="hidden" id="f-thumbnail" data-f data-imgval value={article.thumbnail} />
-            <button type="button" class="btn btn--ghost up">Upload image…</button>
-            <button type="button" class="btn btn--quiet rm" hidden>Remove</button>
-            <span class="upmsg muted"></span>
-            <input type="file" class="file" accept="image/jpeg,image/png" hidden />
-          </div>
+          <div data-picture-box="f-thumbnail" data-value={article.thumbnail}></div>
         </section>
 
         <section class="group">
@@ -135,7 +121,7 @@ const live = all.some((a) => a.slug === slug && a.published);
 
         <section class="group group--content">
           <h2 class="group-head">Article content</h2>
-          <div class="rt" data-rt-label="Article body" data-rt-tables>
+          <div class="rt" data-rt-label="Article body" data-rt-tables data-rt-pictures>
           <div class="rt-toolbar" role="toolbar" aria-label="Text formatting">
             <button type="button" data-rt="h2" title="Heading" aria-label="Heading">H2</button>
             <button type="button" data-rt="h3" title="Subheading" aria-label="Subheading">H3</button>
@@ -145,6 +131,7 @@ const live = all.some((a) => a.slug === slug && a.published);
             <button type="button" data-rt="bold" title="Bold" aria-label="Bold" aria-pressed="false"><b>B</b></button>
             <button type="button" data-rt="italic" title="Italic" aria-label="Italic" aria-pressed="false"><i>I</i></button>
             <button type="button" data-rt="link" title="Link" aria-label="Link">Link</button>
+            <button type="button" data-rt="picture" title="Picture" aria-label="Picture">Picture</button>
             <button type="button" data-rt="hr" title="Dividing line" aria-label="Dividing line">―</button>
             <button type="button" data-rt="undo" title="Undo" aria-label="Undo" disabled>↶</button>
             <button type="button" data-rt="redo" title="Redo" aria-label="Redo" disabled>↷</button>
@@ -196,9 +183,6 @@ const live = all.some((a) => a.slug === slug && a.published);
     .related__list { max-height: 14rem; overflow-y: auto; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 0.35rem 0.65rem; }
     .related__list label { display: flex; gap: 0.5rem; align-items: baseline; margin: 0; padding: 0.3rem 0; font-weight: 400; font-size: 0.95rem; }
     .related__list input { width: auto; flex: none; }
-    .img { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
-    .thumb { width: 110px; height: 64px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); background: #f0f1f4; }
-    .upmsg { font-size: 0.8rem; }
 
     /* clip, not hidden: hidden would stop the toolbar staying in view in a long article */
     .rt { border: 1px solid var(--line); border-radius: 8px; overflow: clip; background: #fff; margin-top: 0.35rem; }
@@ -221,11 +205,17 @@ const live = all.some((a) => a.slug === slug && a.published);
     initPreviewViewport();
   </script>
   <script src="/assets/upload-image.js" is:inline></script>
+  <script src="/assets/pictures.js" is:inline></script>
   <script src="/assets/editor-save.js" is:inline></script>
   <script src="/assets/edit-on-page.js" is:inline></script>
   <script is:inline define:vars={{ slug, base }}>
     const preview = document.getElementById('preview');
     const form = document.getElementById('form');
+    for (const at of document.querySelectorAll('[data-picture-box]')) {
+      at.innerHTML = window.shPictures.box({ kind: 'address', attrs: `id="${at.dataset.pictureBox}" data-f`, value: at.dataset.value });
+      window.shPictures.show(at.querySelector('[data-picture]'), true);
+    }
+    let hero = document.getElementById('f-heroImage').value;
 
     const val = (id) => document.getElementById(id).value;
     function collect() {
@@ -268,7 +258,7 @@ const live = all.some((a) => a.slug === slug && a.published);
           patchBody(val('f-body'));
         }
         // The title is typed on the page; a click in the text opens its box there.
-        const fields = [['[data-cms-field="title"]', 'f-title'], ['[data-cms-article-body]', 'f-body']];
+        const fields = [['[data-cms-field="title"]', 'f-title'], ['[data-cms-article-body]', 'f-body'], ['[data-cms-field="heroImage"]', 'f-heroImage']];
         window.shEditOnPage(doc, new Map(fields.map(([sel, id]) => [doc.querySelector(sel), document.getElementById(id)]).filter(([el]) => el)));
       },
     });
@@ -308,34 +298,16 @@ const live = all.some((a) => a.slug === slug && a.published);
         if (now !== lastHeadings) { lastHeadings = now; saveAndReload(); }
         else editor.changed({ reload: !patchBody(e.target.value) });
       }
-      // The author shows under the title: save, then show it.
-      else editor.changed({ reload: e.target.id === 'f-author' });
-    });
-
-    // Image uploads (hero + thumbnail): resize via the Worker, store the URL.
-    for (const wrap of document.querySelectorAll('[data-img]')) {
-      const btn = wrap.querySelector('.up');
-      const file = wrap.querySelector('.file');
-      const valEl = wrap.querySelector('[data-imgval]');
-      const thumb = wrap.querySelector('.thumb');
-      const msg = wrap.querySelector('.upmsg');
-      const rm = wrap.querySelector('.rm');
-      const syncRm = () => { rm.hidden = !valEl.value; };
-      syncRm();
-      btn.addEventListener('click', () => file.click());
-      rm.addEventListener('click', () => { valEl.value = ''; thumb.src = ''; thumb.hidden = true; syncRm(); saveAndReload(); });
-      file.addEventListener('change', async () => {
-        if (!file.files[0]) return;
-        msg.textContent = 'Resizing…';
-        // upload-image.js shrinks a large photo, sends it, and never throws.
-        const d = await window.shUploadImage(file.files[0]);
+      else {
         // A card picture that was the same as the main one follows it.
-        const card = document.getElementById('f-thumbnail');
-        if (d.ok && valEl.id === 'f-heroImage' && card.value !== '' && card.value === valEl.value) card.closest('[data-img]').querySelector('.rm').click();
-        if (d.ok) { valEl.value = d.img.jpg; thumb.src = d.img.jpg; thumb.hidden = false; msg.textContent = ''; syncRm(); saveAndReload(); }
-        else msg.textContent = d.error;
-        file.value = '';
-      });
-    }
+        if (e.target.id === 'f-heroImage') {
+          const card = document.getElementById('f-thumbnail');
+          if (card.value !== '' && card.value === hero) { card.value = ''; window.shPictures.show(card); }
+          hero = e.target.value;
+        }
+        // The author and the main picture are at the top of the page: save, then show them.
+        editor.changed({ reload: e.target.id === 'f-author' || e.target.id === 'f-heroImage' });
+      }
+    });
   </script>
 </AdminLayout>

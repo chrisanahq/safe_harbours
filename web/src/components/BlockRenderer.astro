@@ -108,7 +108,7 @@ const jobApplication = block.kind === 'jobApplication' ? jobOf([block]) : null;
     </section>
   )}
 
-  {cta && <Cta compact={jobDetail} heading={cta.heading} body={cta.body} label={cta.label} href={cta.href} />}
+  {cta && <Cta compact={jobDetail} heading={cta.heading} body={cta.body} label={cta.label} href={cta.href} img={cta.img} />}
 
   {heading && (
     <div class="grid-container">
@@ -149,7 +149,7 @@ const jobApplication = block.kind === 'jobApplication' ? jobOf([block]) : null;
 
   {largeList && <LargeList heading={largeList.heading} items={largeList.items} label={largeList.label} href={largeList.href} />}
 
-  {safety && <Safety content={safety.content} cards={safety.cards} important={safety.important} />}
+  {safety && <Safety content={safety.content} cards={safety.cards} important={safety.important} img={safety.img} />}
 
   {textBlock && <TextBlock compact={jobDetail} heading={textBlock.heading} body={textBlock.body} />}
 
@@ -165,6 +165,7 @@ const jobApplication = block.kind === 'jobApplication' ? jobOf([block]) : null;
       variant={contactHero.variant}
       description={contactHero.description}
       showImage={contactHero.showImage ?? true}
+      img={contactHero.img}
     />
   )}
 
@@ -174,7 +175,7 @@ const jobApplication = block.kind === 'jobApplication' ? jobOf([block]) : null;
 
   {richSection && <RichSection sectionClass={richSection.sectionClass} body={richSection.body} bg={richSection.bg} innerClass={richSection.innerClass} />}
 
-  {homeHero && <HomeHero heading={homeHero.heading} intro={homeHero.intro} featureHeading={homeHero.featureHeading} featureBody={homeHero.featureBody} />}
+  {homeHero && <HomeHero heading={homeHero.heading} intro={homeHero.intro} featureHeading={homeHero.featureHeading} featureBody={homeHero.featureBody} img={homeHero.img} bg={homeHero.bg} />}
 
   {columnLists && (
     <ColumnLists

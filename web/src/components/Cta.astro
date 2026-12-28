@@ -1,11 +1,12 @@
 ---
 // global-cta band: heading + rich body + a link, beside the decorative
 // "Get Started" illustration. Markup/classes + the decorative circles/image are
-// copied from the mirror so the theme CSS styles it identically. The illustration
-// is fixed design furniture; only the text + link are editable.
+// copied from the mirror so the theme CSS styles it identically.
 import type { CtaData } from '../lib/content';
+import CmsImage from './CmsImage.astro';
+import { pictureImg, STANDARD_PICTURES } from '../lib/picture';
 type Props = CtaData & { compact?: boolean };
-const { heading = '', body = '', label = '', href = '' } = Astro.props;
+const { heading = '', body = '', label = '', href = '', img: picture = pictureImg(STANDARD_PICTURES.cta.src) } = Astro.props;
 ---
 {Astro.props.compact ? (
   <section class="job-copy">
@@ -26,7 +27,7 @@ const { heading = '', body = '', label = '', href = '' } = Astro.props;
           )}
         </div>
       </div>
-      <div class="medium-6 medium-order-1">
+      {picture.jpg && <div class="medium-6 medium-order-1">
         <div class="image">
           <span class="circle-1">
             <svg xmlns="http://www.w3.org/2000/svg" width="261" height="261" viewBox="0 0 261 261" fill="none">
@@ -43,13 +44,9 @@ const { heading = '', body = '', label = '', href = '' } = Astro.props;
               <circle opacity="0.7" cx="83.7881" cy="84.284" r="83.3794" transform="rotate(21.1165 83.7881 84.284)" fill="#ECD455"></circle>
             </svg>
           </span>
-          <picture>
-            <source type="image/avif" srcset="/assets/uploads/2024/10/GetStarted-Global-640.avif 640w, /assets/uploads/2024/10/GetStarted-Global-1024.avif 1024w, /assets/uploads/2024/10/GetStarted-Global-1440.avif 1440w, /assets/uploads/2024/10/GetStarted-Global-1920.avif 1920w" sizes="100vw" />
-            <source type="image/webp" srcset="/assets/uploads/2024/10/GetStarted-Global-640.webp 640w, /assets/uploads/2024/10/GetStarted-Global-1024.webp 1024w, /assets/uploads/2024/10/GetStarted-Global-1440.webp 1440w, /assets/uploads/2024/10/GetStarted-Global-1920.webp 1920w" sizes="100vw" />
-            <img alt="" src="/assets/uploads/2024/10/GetStarted-Global.png" decoding="async" loading="lazy" width="2629" height="2018" />
-          </picture>
+          <CmsImage img={picture} field="img" />
         </div>
-      </div>
+      </div>}
     </div>
   </div>
 </section>

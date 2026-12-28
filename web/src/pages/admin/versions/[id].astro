@@ -9,7 +9,7 @@ import ResourceArticle from '../../../components/ResourceArticle.astro';
 import ThemeLayout from '../../../layouts/ThemeLayout.astro';
 import { isAuthed } from '../../../lib/admin';
 import { notLoaded } from '../../../lib/admin-load-error';
-import { readingMinutes, withContents } from '../../../lib/article-contents';
+import { readingMinutes, withContents, withPictures } from '../../../lib/article-contents';
 import { articleFrom } from '../../../lib/history';
 import { JOB_KIND, jobOf, jobTitle } from '../../../lib/job-pages';
 import type { Page, PageBlock } from '../../../lib/landing-pages';
@@ -45,7 +45,7 @@ const layout = article ? 'resources' : version.kind === 'campaign' ? 'landing' :
       headings={text.headings}
       related={article.related}
     >
-      <Fragment set:html={text.body} />
+      <Fragment set:html={withPictures(text.body)} />
     </ResourceArticle>
   ) : job ? (
     <JobApplication {...job} title={jobTitle(job, version.title)} index={blocks.findIndex((b) => b.kind === JOB_KIND)}>

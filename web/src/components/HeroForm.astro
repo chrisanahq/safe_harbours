@@ -7,13 +7,14 @@
 // (owner, 2026-12-08: "Accept, and pass the answers on").
 import type { HeroFormData } from '../lib/content';
 import { FOSTER_PARENT_ROLE, MAX_MESSAGE, MAX_TEXT, SCREENING_QUESTIONS } from '../lib/enquiry';
+import { background } from '../lib/picture';
 type Props = HeroFormData;
 const { heading = '', intro = '', bg = '' } = Astro.props;
 ---
-<div class="page-hero ">
+<div class="page-hero " data-cms-field={bg ? 'bg' : undefined}>
   <div class="grid-container">
     <div class="overlay"></div>
-    {bg && <div class="background-image" style={`background-image: ${bg};`}></div>}
+    {bg && <div class="background-image" style={`background-image: ${background(bg)};`}></div>}
     <div class="grid-x">
       <div class="cell medium-9 large-7">
         <div class="content">

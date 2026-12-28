@@ -1,31 +1,23 @@
 ---
-// Renders a ZigImage faithfully as a <picture>, handling BOTH shapes:
-//   • uploaded (resized in the Worker)  → webpset / jpgset + a jpg fallback
-//   • committed (build-time variants)   → avif / webp srcsets + a jpg/png fallback
-// Used by every CMS card/image block so the theme CSS styles images identically
-// to the original mirror markup. Images update via reload (no live patch), so no
-// data-cms-field hook is needed here.
+// Draws a section's picture with all its sizes: an uploaded one (webpset / jpgset) or
+// one that came with the site (avif / webp). Used by every section, so the theme's
+// styles meet the same markup. `field` is the picture's field in the section, for the
+// editor: a click on the picture in the preview opens the picture library.
 import type { ZigImage } from '../lib/content';
 interface Props {
   img?: ZigImage;
-  alt?: string;
+  field?: string;
   sizes?: string;
   loading?: 'lazy' | 'eager';
-  class?: string;
+  style?: string;
 }
-const { img = {}, alt = '', sizes = '100vw', loading = 'lazy', class: className } = Astro.props;
-const hasUpload = Boolean(img.webpset);
-const hasCommitted = Boolean(img.avif ?? img.webp ?? img.jpg);
+const { img = {}, field, sizes = '100vw', loading = 'lazy', style } = Astro.props;
+const size = { width: img.w, height: img.h, decoding: 'async', loading, style } as const;
 ---
-{hasUpload ? (
-  <picture>
-    {img.webpset && <source type="image/webp" srcset={img.webpset} sizes={sizes} />}
-    <img src={img.jpg ?? ''} srcset={img.jpgset} sizes={sizes} alt={alt} class={className} width={img.w} height={img.h} decoding="async" loading={loading} />
-  </picture>
-) : hasCommitted ? (
-  <picture>
+{img.jpg && (
+  <picture data-cms-field={field}>
     {img.avif && <source type="image/avif" srcset={img.avif} sizes={sizes} />}
-    {img.webp && <source type="image/webp" srcset={img.webp} sizes={sizes} />}
-    <img src={img.jpg ?? ''} alt={alt} class={className} width={img.w} height={img.h} decoding="async" loading={loading} />
+    {(img.webpset ?? img.webp) && <source type="image/webp" srcset={img.webpset ?? img.webp} sizes={sizes} />}
+    <img alt={img.alt ?? ''} src={img.jpg} srcset={img.jpgset} sizes={img.jpgset && sizes} {...size} />
   </picture>
-) : null}
+)}

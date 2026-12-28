@@ -1,11 +1,13 @@
 ---
-// safety section: an intro (heading + paragraphs), a fixed decorative image, a
+// safety section: an intro (heading + paragraphs), a picture, a
 // row of support cards (repeater), and an "important" callout. Markup/classes +
 // the decorative circles/image are copied from the mirror. The intro + callout
 // are rich HTML (they carry their own headings); the support cards are a repeater.
 import type { SafetyData } from '../lib/content';
+import CmsImage from './CmsImage.astro';
+import { pictureImg, STANDARD_PICTURES } from '../lib/picture';
 type Props = SafetyData;
-const { content = '', cards = [], important = '' } = Astro.props;
+const { content = '', cards = [], important = '', img: picture = pictureImg(STANDARD_PICTURES.safety.src) } = Astro.props;
 ---
 <section class="safety">
   <div class="grid-container">
@@ -13,7 +15,7 @@ const { content = '', cards = [], important = '' } = Astro.props;
       <div class="cell large-6 content-container">
         <div class="content" data-cms-field="content" set:html={content}></div>
       </div>
-      <div class="cell large-6">
+      {picture.jpg && <div class="cell large-6">
         <div class="image">
           <span class="circle-1">
             <svg xmlns="http://www.w3.org/2000/svg" width="261" height="261" viewBox="0 0 261 261" fill="none">
@@ -30,13 +32,9 @@ const { content = '', cards = [], important = '' } = Astro.props;
               <circle opacity="0.7" cx="83.7881" cy="84.284" r="83.3794" transform="rotate(21.1165 83.7881 84.284)" fill="#ECD455"></circle>
             </svg>
           </span>
-          <picture>
-            <source type="image/avif" srcset="/assets/uploads/2024/10/Family2-1-640.avif 640w" sizes="100vw" />
-            <source type="image/webp" srcset="/assets/uploads/2024/10/Family2-1-640.webp 640w" sizes="100vw" />
-            <img alt="" src="/assets/uploads/2024/10/Family2-1.png" decoding="async" loading="lazy" width="735" height="732" />
-          </picture>
+          <CmsImage img={picture} field="img" />
         </div>
-      </div>
+      </div>}
     </div>
   </div>
   <div class="card-items">

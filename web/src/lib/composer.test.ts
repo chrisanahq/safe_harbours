@@ -9,7 +9,7 @@ import { BLOCK_KINDS, cleanBlocks, specsForEditor, storedValues, type KindAndBod
 import { readWeb, seededPages } from './seed-rows';
 
 // The page loads the shared save code first, then the editor.
-const composerSource = ['admin-request', 'editor-save', 'edit-on-page', 'composer'].map((f) => readWeb(`public/assets/${f}.js`)).join('');
+const composerSource = ['admin-request', 'pictures', 'editor-save', 'edit-on-page', 'composer'].map((f) => readWeb(`public/assets/${f}.js`)).join('');
 
 // Things a browser does and jsdom lacks.
 Element.prototype.scrollIntoView = () => undefined;

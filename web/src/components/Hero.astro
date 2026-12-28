@@ -4,6 +4,7 @@
 // only the text + background are now data (props), not frozen HTML. This single
 // component backs the hero on every page that has one (7 of them). The
 // data-cms-field hooks let the admin update the preview in place.
+import { background } from '../lib/picture';
 interface Props {
   lead?: string;
   heading?: string;
@@ -13,10 +14,10 @@ interface Props {
 }
 const { lead = '', heading = '', intro = '', bg = '', variant = '' } = Astro.props;
 ---
-<div class:list={['page-hero', variant]}>
+<div class:list={['page-hero', variant]} data-cms-field={bg ? 'bg' : undefined}>
   <div class="grid-container">
     <div class="overlay"></div>
-    {bg && <div class="background-image" style={`background-image: ${bg};`}></div>}
+    {bg && <div class="background-image" style={`background-image: ${background(bg)};`}></div>}
     <div class="grid-x">
       <div class="cell medium-9 large-7">
         <div class="content">

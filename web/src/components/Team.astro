@@ -3,6 +3,7 @@
 // item. Headshots are CSS background-images (the theme styles a fixed box), so
 // `bg` holds the full CSS background-image value. Markup copied from the mirror.
 import type { TeamData } from '../lib/content';
+import { background } from '../lib/picture';
 type Props = TeamData;
 const { heading = '', members = [], label = '', href = '' } = Astro.props;
 ---
@@ -17,7 +18,7 @@ const { heading = '', members = [], label = '', href = '' } = Astro.props;
       {members.map((m, i) => (
         <div class="cell medium-6 large-4" data-cms-item={i}>
           <div class="team-member">
-            <div class="team-member__headshot" style={`background-image: ${m.bg ?? ''};`}></div>
+            <div class="team-member__headshot" style={`background-image: ${background(m.bg ?? '', 800)};`} data-cms-field="bg"></div>
             <div class="creds">
               <p class="name" data-cms-field="name">{m.name}</p>
               <p class="role" data-cms-field="role">{m.role}</p>

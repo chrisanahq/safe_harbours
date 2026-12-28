@@ -11,6 +11,7 @@
 // blocks.test.ts fails if a kind here has no renderer.
 //
 // This module must stay free of `cloudflare:workers` so it can be unit-tested.
+import { HOME_PHONE_PHOTO, STANDARD_PICTURES } from './picture';
 import { isRecord } from './plain-object';
 import { completeUrl, sanitizeRich, sanitizeUrl, toPlainText } from './sanitize';
 
@@ -45,6 +46,8 @@ export interface FieldSpec {
   path?: string;
   /** rich: also offer a bullet-list button. */
   lists?: boolean;
+  /** image, bgimage: the picture the section shows while none was chosen (lib/picture.ts). */
+  shows?: string;
   /** repeater: the word after "+ Add". */
   addLabel?: string;
   /** repeater: the fields of one item. */
@@ -91,6 +94,7 @@ export const BLOCK_SPECS = {
       { n: 'lead', t: 'plain', l: 'Small line above the title' },
       { n: 'heading', t: 'plain', l: 'Title' },
       { n: 'intro', t: 'rich', l: 'Intro text' },
+      { n: 'bg', t: 'bgimage', l: 'Photo behind the title' },
     ],
     defaults: { lead: '', heading: 'New heading', intro: '<p></p>', bg: '' },
   },
@@ -121,6 +125,7 @@ export const BLOCK_SPECS = {
       { n: 'body', t: 'rich', l: 'Text' },
       { n: 'label', t: 'plain', l: 'Button label' },
       { n: 'href', t: 'url', l: 'Button link' },
+      { n: 'img', t: 'image', l: 'Picture', shows: STANDARD_PICTURES.cta.src },
     ],
     defaults: { heading: 'Ready to get started?', body: '<p></p>', label: 'Get started', href: '/contact-us' },
   },
@@ -211,6 +216,7 @@ export const BLOCK_SPECS = {
     fields: [
       { n: 'heading', t: 'plain', l: 'Title' },
       { n: 'intro', t: 'rich', l: 'Intro text' },
+      { n: 'bg', t: 'bgimage', l: 'Photo behind the title' },
     ],
     defaults: { heading: 'New heading', intro: '<p></p>', bg: '' },
   },
@@ -258,6 +264,7 @@ export const BLOCK_SPECS = {
       { n: 'content', t: 'rich', l: 'Intro' },
       { n: 'cards', t: 'repeater', l: 'Support cards', addLabel: 'card', item: [{ n: 'text', t: 'rich', l: 'Text' }] },
       { n: 'important', t: 'rich', l: 'Callout' },
+      { n: 'img', t: 'image', l: 'Picture', shows: STANDARD_PICTURES.safety.src },
     ],
     defaults: { content: '<p></p>', cards: [{ text: '<p></p>' }], important: '<p></p>' },
   },
@@ -294,6 +301,8 @@ export const BLOCK_SPECS = {
       { n: 'phone', t: 'plain', l: 'Phone' },
       { n: 'email', t: 'plain', l: 'Email' },
       { n: 'address', t: 'rich', l: 'Address' },
+      { n: 'img', t: 'image', l: 'Picture', shows: STANDARD_PICTURES.contact.src },
+      { n: 'bg', t: 'bgimage', l: 'Photo behind the title' },
     ],
     defaults: { heading: 'Contact Us', description: '', phone: '', email: '', address: '<p></p>', bg: '' },
   },
@@ -309,8 +318,9 @@ export const BLOCK_SPECS = {
       { n: 'heading', t: 'plain', l: 'Heading' },
       { n: 'body', t: 'rich', l: 'Text' },
       { n: 'calendlyUrl', t: 'url', l: 'Calendly URL', hosts: ['calendly.com'] },
+      { n: 'bg', t: 'bgimage', l: 'Background photo' },
     ],
-    defaults: { eyebrow: 'Start Here.', heading: 'Book a call', body: '<p></p>', calendlyUrl: '' },
+    defaults: { eyebrow: 'Start Here.', heading: 'Book a call', body: '<p></p>', calendlyUrl: '', bg: '' },
   },
   homeHero: {
     label: 'Home hero',
@@ -319,6 +329,8 @@ export const BLOCK_SPECS = {
       { n: 'intro', t: 'rich', l: 'Intro' },
       { n: 'featureHeading', t: 'plain', l: 'Feature heading' },
       { n: 'featureBody', t: 'rich', l: 'Feature text' },
+      { n: 'img', t: 'image', l: 'Feature picture', shows: STANDARD_PICTURES.home.src },
+      { n: 'bg', t: 'bgimage', l: 'Photo behind the title on phones (a computer plays the video)', shows: HOME_PHONE_PHOTO },
     ],
     defaults: { heading: 'New heading', intro: '<p></p>', featureHeading: '', featureBody: '<p></p>' },
   },
