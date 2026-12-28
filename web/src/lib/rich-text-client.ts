@@ -19,7 +19,7 @@ import { $findMatchingParent, $insertNodeToNearestRoot, mergeRegister } from '@l
 import { TableNode, TableRowNode, TableCellNode, registerTablePlugin, registerTableSelectionObserver } from '@lexical/table';
 import { completeUrl, sanitizeUrl } from './sanitize';
 import { convertWordLists, hasWordList } from './word-paste';
-import { $insertPicture, $isPictureNode, $keepCounting, $liftPictures, $pastePictures, PictureNode } from './rich-text-picture';
+import { $holdsAnything, $insertPicture, $isPictureNode, $keepCounting, $liftPictures, $pastePictures, PictureNode } from './rich-text-picture';
 
 function attach(rt: Element) {
   const el = rt as HTMLElement;
@@ -75,6 +75,7 @@ function attach(rt: Element) {
         convertWordLists(dom);
         event.preventDefault();
         const nodes = $generateNodesFromDOM(editor, dom);
+        if (!$holdsAnything(nodes)) return true;
         $keepCounting(nodes);
         $insertNodes(nodes);
         return true;
@@ -84,7 +85,11 @@ function attach(rt: Element) {
   );
   if (tables) mergeRegister(registerTablePlugin(editor), registerTableSelectionObserver(editor, true));
   // After the tables, which refuse some pastes: then nothing may change.
-  editor.registerCommand(SELECTION_INSERT_CLIPBOARD_NODES_COMMAND, ({ nodes }) => { $keepCounting(nodes); return false; }, COMMAND_PRIORITY_EDITOR);
+  editor.registerCommand(SELECTION_INSERT_CLIPBOARD_NODES_COMMAND, ({ nodes }) => {
+    if (!$holdsAnything(nodes)) return true;
+    $keepCounting(nodes);
+    return false;
+  }, COMMAND_PRIORITY_EDITOR);
 
   // A picture in the text: a click selects it (Backspace then removes it), and the
   // Picture button changes the one selected, or puts a new one where the cursor is.

@@ -189,11 +189,14 @@ describe('the formatted text box', () => {
   });
 
   it('keeps the selected words when nothing of what is pasted can be put in', async () => {
-    const stored = '<p>one two</p><p>three</p>';
-    const box = await open(stored);
-    await box.select('two');
-    await box.paste('<meta charset="utf-8"><img src="https://other.example/a.jpg" alt="x">');
-    expect(box.surface.textContent).toBe('one twothree');
+    const box = await open('<p>one two</p><p>three</p>');
+    const theirs = '<img src="https://other.example/a.jpg" alt="x">';
+    for (const clip of [theirs, `<a href="https://other.example/">${theirs}</a>`, `<p>${theirs}</p>`, `<ul><li>${theirs}</li></ul>`, `<p>${theirs}</p><!-- <p style='mso-list:l0 level1 lfo1'> -->`]) {
+      await box.select('two');
+      await box.paste(clip);
+      expect([...box.surface.children].map((c) => c.textContent), clip).toEqual(['one two', 'three']);
+      expect(box.surface.querySelector('a'), clip).toBeNull();
+    }
     // A table refuses another one inside it, and all that was copied with it.
     const table = await open('<table><tbody><tr><td>one two</td><td>x</td></tr></tbody></table>', 'data-rt-tables');
     await table.select('two', true); // a click in the cell comes first

@@ -99,6 +99,13 @@ function $putInList(node: PictureNode, list: ListNode, item: LexicalNode, above:
 }
 
 /**
+ * Whether what is pasted holds anything: words, a line, a picture of ours. A picture from
+ * another site leaves only the empty link or paragraph it was in, and must not replace
+ * what is selected.
+ */
+export const $holdsAnything = (pasted: LexicalNode[]): boolean => pasted.some((n) => n.getTextContent() !== '' || $picturesIn(n).length > 0);
+
+/**
  * Call this right before a paste. Blocks pasted into a list cut it in two, and Lexical starts
  * the second part at the number of a step it has only just made, which is not counted yet:
  * the numbers repeat. So once the blocks are in, the second part goes on from the first, and
@@ -106,7 +113,7 @@ function $putInList(node: PictureNode, list: ListNode, item: LexicalNode, above:
  */
 export function $keepCounting(pasted: LexicalNode[]): void {
   const sel = $getSelection();
-  if (!$isRangeSelection(sel) || !pasted.length) return; // with nothing to put in, nothing is replaced
+  if (!$isRangeSelection(sel)) return;
   if (!sel.isCollapsed()) sel.removeText(); // what is selected is replaced, as by any paste
   const step = $findMatchingParent(sel.anchor.getNode(), $isListItemNode);
   const list = step?.getParent();
