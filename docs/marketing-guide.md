@@ -12,8 +12,8 @@ Everything happens in the **admin** at **https://www.safeharbours.ca/admin**.
 ## Signing in
 
 1. Go to **https://www.safeharbours.ca/admin**.
-2. You'll be asked to sign in with your work email (a one-time code is sent to
-   your inbox). Enter the code.
+2. Click **Microsoft Entra ID** and pick your work account. Or type your work email
+   and enter the one-time code that is sent to your inbox.
 3. You're in. The bar across the top has four areas: **Pages**, **Resources**,
    **Redirects**, **Settings**.
 
@@ -92,8 +92,10 @@ the links at the bottom.
 
 - **Add an item:** click **+ Add menu item**, type its words, then start typing in
   **Page or link** and pick a page, or paste any address.
-- **Move it:** use ↑ and ↓, or drag ⠿. Items under it don't move along: move them too. The last item of the top menu shows as the yellow
-  button, so keep Contact Us last.
+- **Move it:** use ↑ and ↓, or drag ⠿. Items that sit under it move along. The last item
+  of the top menu shows as the yellow button, so keep Contact Us last.
+- **Remove it:** click **Remove**, then confirm. Items that sat under it stay, as items of
+  their own.
 - **Put it under another:** place it below that item and tick **Sits under the item
   above**. On a computer it opens below that item; on a phone it always shows.
 - **Publish:** visitors see the new menu within about a minute. **Old versions** brings

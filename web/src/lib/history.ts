@@ -6,10 +6,12 @@ import { usesJobFeed } from './careers';
 import { articleCopy, articleStatement, getArticleStrict, type Article } from './articles';
 import { getBlocksStrict, kindAndBody, replaceStatements, type State } from './content';
 import { requireDb } from './db';
+import { jobOf } from './job-pages';
 import { getPageStrict, invalidatePageCache, pageStatement, type Page, type PageBlock } from './landing-pages';
 import { findPage } from './pages';
+import { following } from './redirect-target';
 import { listRedirectsStrict } from './redirects';
-import { dropWaiting, emptyOldTrash, fileVersions, getVersion, keepFirstStatement, keepStatements, removeStatement, storedAt, TABLE, type ItemKind } from './versions';
+import { dropWaiting, emptyOldTrash, fileVersions, getVersion, keepFirstStatement, keepStatements, onlyIfUnchanged, removeStatement, stampsOf, storedAt, TABLE, wasStopped, type ItemKind } from './versions';
 
 /** `item`: the page's key or the address of what was changed or made. */
 export type Outcome = { ok: true; item: string } | { ok: false; error: string };
@@ -58,9 +60,14 @@ export type Movable = Exclude<ItemKind, 'page'>;
 export const addressesOf = (kind: Movable, slug: string): string[] =>
   kind === 'article' ? [`/resources/${slug}`] : usesJobFeed() ? [`/${slug}`] : [`/${slug}`, `/careers/${slug}`];
 
-/** Why visitors could not reach a page at its address, or null: a redirect there comes first. */
-export async function hiddenBy(kind: Movable, slug: string): Promise<string | null> {
-  const over = (await listRedirectsStrict()).find((r) => addressesOf(kind, slug).includes(r.from));
+/**
+ * Why visitors could not reach a page with this content at its address, or null: a
+ * redirect there comes first. Only a job page is at its address under /careers.
+ */
+export async function hiddenBy(kind: ItemKind, slug: string, body: unknown): Promise<string | null> {
+  if (kind === 'page') return null; // no redirect can be put on a main page
+  const at = addressesOf(kind, slug).filter((a) => !a.startsWith('/careers/') || (body && jobOf((body as Page).blocks)));
+  const over = (await listRedirectsStrict()).find((r) => at.includes(r.from));
   return over ? `Its web address, ${over.from}, sends visitors to ${over.to}. Remove that redirect under Redirects first.` : null;
 }
 
@@ -120,9 +127,30 @@ export async function changedElsewhere(kind: ItemKind, item: string, { base, min
   return mark && Array.isArray(mine) && mine.includes(mark) ? null : CHANGED_ELSEWHERE;
 }
 
+/**
+ * Do these writes, all or nothing, if the page is still as it was when `was` was read
+ * (stampsOf). Null when done; otherwise why not, and then nothing was changed.
+ */
+export async function ifUnchanged(kind: ItemKind, item: string, was: string | null, writes: D1PreparedStatement[]): Promise<string | null> {
+  try {
+    await requireDb().batch([onlyIfUnchanged(kind, item, was), ...writes]);
+    return null;
+  } catch (err) {
+    if (wasStopped(err)) return CHANGED_ELSEWHERE;
+    throw err;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Old versions and the trash
 // ---------------------------------------------------------------------------
+
+/** An older copy's "Related articles", which are bare addresses: those that were changed since, as they are now. Never the article itself. */
+async function relatedNow({ related }: Article, self: string): Promise<string[]> {
+  const follow = following(await listRedirectsStrict());
+  const now = (slug: string) => /^\/resources\/([^/]+)$/.exec(follow(`/resources/${slug}`))?.[1] ?? slug;
+  return [...new Set(related.map(now))].filter((slug) => slug !== self);
+}
 
 /** The copy of the draft to keep before it is replaced: none when there is no draft, or it is what is live. */
 const keepDraft = (kind: ItemKind, item: string, { draft, live }: Item, by: string) =>
@@ -135,6 +163,7 @@ export interface Seen { base?: unknown; mine?: unknown }
 export async function restoreVersion(id: number, by: string, seen: Seen = {}): Promise<Outcome> {
   const v = await getVersion(id);
   if (!v || v.reason === 'deleted') return no('That version is no longer kept. Close the list and open it again.');
+  const was = await stampsOf(v.kind, v.item);
   const changed = await changedElsewhere(v.kind, v.item, seen);
   if (changed) return no(changed);
   const now = await readItem(v.kind, v.item);
@@ -144,44 +173,47 @@ export async function restoreVersion(id: number, by: string, seen: Seen = {}): P
   if (v.kind === 'article') {
     // Where an article stands on the Resources page is not part of its text.
     const { indexOrder, featured } = current.body as Article;
-    body = { ...(body as Article), indexOrder, featured };
+    body = { ...(body as Article), indexOrder, featured, related: await relatedNow(body as Article, v.item) };
   } else if (v.kind === 'campaign') {
     // Nor is whether search engines may list a page part of its content.
     const { noindex, inNav } = current.body as Page;
     body = { ...(body as Page), noindex, inNav };
   }
-  await requireDb().batch([...keepDraft(v.kind, v.item, now, by), ...storeStatements('draft', v.kind, v.item, body)]);
-  return { ok: true, item: v.item };
+  const stopped = await ifUnchanged(v.kind, v.item, was, [...keepDraft(v.kind, v.item, now, by), ...storeStatements('draft', v.kind, v.item, body)]);
+  return stopped ? no(stopped) : { ok: true, item: v.item };
 }
 
 /** Throw the draft away, so the editor goes back to what is live. */
 export async function discardDraft(kind: ItemKind, item: string, by: string, seen: Seen = {}): Promise<Outcome> {
+  const was = await stampsOf(kind, item);
   const changed = await changedElsewhere(kind, item, seen);
   if (changed) return no(changed);
   const now = await readItem(kind, item);
   if (!now.live) return no('This isn’t live now, so there is no live version to go back to.');
   const { from, where } = TABLE[kind];
-  await requireDb().batch([...keepDraft(kind, item, now, by), requireDb().prepare(`DELETE FROM ${from} WHERE ${where} AND state = 'draft'`).bind(item)]);
-  return { ok: true, item };
+  const stopped = await ifUnchanged(kind, item, was, [...keepDraft(kind, item, now, by), requireDb().prepare(`DELETE FROM ${from} WHERE ${where} AND state = 'draft'`).bind(item)]);
+  return stopped ? no(stopped) : { ok: true, item };
 }
 
 /** Take a campaign page or an article off the site and into the trash, with its old versions. What was to go live later no longer does. */
-export async function deleteItem(kind: Movable, item: string, by: string): Promise<void> {
+export async function deleteItem(kind: Movable, item: string, by: string): Promise<Outcome> {
+  const was = await stampsOf(kind, item);
   const { draft, live } = await readItem(kind, item);
   const { from, where } = TABLE[kind];
-  const d = requireDb();
   const last = draft ?? live;
   const at = new Date().toISOString();
-  await d.batch([
+  const stopped = await ifUnchanged(kind, item, was, [
     // What visitors were reading is kept as a version of its own, so bringing the
     // draft back never loses it (a publish keeps one, but not before that existed).
     ...(live ? [await keepFirstStatement({ kind, item, ...live })] : []),
     ...dropWaiting(kind, item, last?.body, by),
     ...(last ? [fileVersions(kind, item, at, 'trash'), ...keepStatements({ kind, item, reason: 'deleted', title: last.title, body: last.body, by, at })] : []),
-    d.prepare(`DELETE FROM ${from} WHERE ${where}`).bind(item),
+    requireDb().prepare(`DELETE FROM ${from} WHERE ${where}`).bind(item),
     ...emptyOldTrash(),
   ]);
+  if (stopped) return no('Someone changed this at the same moment, so it wasn’t deleted. Reload the page to see the latest.');
   if (kind === 'campaign') invalidatePageCache(item);
+  return { ok: true, item };
 }
 
 /** Bring a deleted page or article back, as a draft: nothing is live until it is published. */
@@ -190,10 +222,10 @@ export async function bringBack(id: number): Promise<Outcome> {
   if (v?.reason !== 'deleted' || v.kind === 'page') return no('That is no longer in the trash. Reload the page to see what is.');
   const now = await readItem(v.kind, v.item);
   if (now.draft ?? now.live) return no('Its web address is in use by a newer page. Delete that one first, or copy the text you need.');
-  const hidden = await hiddenBy(v.kind, v.item);
+  const hidden = await hiddenBy(v.kind, v.item, v.body);
   if (hidden) return no(hidden);
   // Another article may have been given the Featured place since.
-  const body = v.kind === 'article' ? { ...(v.body as Article), featured: false } : v.body;
+  const body = v.kind === 'article' ? { ...(v.body as Article), featured: false, related: await relatedNow(v.body as Article, v.item) } : v.body;
   await requireDb().batch([...storeStatements('draft', v.kind, v.item, body), fileVersions(v.kind, v.item, v.at, 'item'), removeStatement(id)]);
   return { ok: true, item: v.item };
 }

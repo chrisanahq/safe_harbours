@@ -81,7 +81,7 @@ const composerConfig = {
       <EditorHead back="/admin" backText="All pages" heading={page.name} kind="page" item={page.key} noun={noun} live={true} unpublished={unpublished} waiting={waiting} />
       <p class="muted hint">
         {isMenu
-          ? 'Everything saves by itself. Once you publish, the menu changes on every page within about a minute. An item whose page is offline hides by itself. Items under another don’t move along with it: move them too.'
+          ? 'Everything saves by itself. Once you publish, the menu changes on every page within about a minute. An item whose page is offline hides by itself. Items that sit under another move along with it.'
           : 'In the preview, click a heading, a name or a button to type right there, a paragraph to open its box, or a picture to change it. Everything saves by itself.'}{!single && <Fragment> Drag <span class="grip-inline">⠿</span> to reorder.</Fragment>}
       </p>
 

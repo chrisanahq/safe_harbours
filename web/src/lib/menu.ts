@@ -2,9 +2,11 @@
 // "menu" (lib/pages.ts), so they are saved, published and kept in old versions
 // like any other page. What they start from is in data/nav.ts.
 import { normalizePath, type MenuData, type MenuEntry, type NavItem } from '../data/nav';
+import { usesJobFeed } from './careers';
 import { getBlocksForView } from './content';
 import { requireDb } from './db';
 import { onThisSite } from './redirect-target';
+import { followingNow } from './redirects';
 import { isValidCampaignSlug } from './reserved-slugs';
 import { startingBlocks } from './starting-blocks';
 import { isWaiting, RESTAMP } from './versions';
@@ -48,22 +50,30 @@ export function navItems(entries: MenuEntry[], offline: ReadonlySet<string>): Na
 
 /**
  * Which of these addresses lead to a campaign page or article that visitors can't
- * see. The fixed pages are always there, and other sites are not looked at.
+ * see, an older address of it included. The fixed pages are always there, other sites
+ * are not looked at, and nor are jobs that come from FileDrop.
  * None when that can't be read: a link too many is better than a menu missing one.
  */
 export async function offlineAmong(hrefs: string[]): Promise<Set<string>> {
-  const paths = [...new Set(hrefs.flatMap((h) => onThisSite(h)?.path ?? []))].filter((p) => isValidCampaignSlug(p) || /^\/resources\/[^/]+$/.test(p));
-  if (!paths.length) return new Set();
+  const canBeOffline = (p: string) => isValidCampaignSlug(p) || /^\/resources\/[^/]+$/.test(p) || (!usesJobFeed() && /^\/careers\/[^/]+$/.test(p));
+  const leads = new Map<string, string>();
+  const follow = await followingNow();
+  for (const path of new Set(hrefs.flatMap((h) => onThisSite(h)?.path ?? []))) {
+    const end = follow(path);
+    if (canBeOffline(end)) leads.set(path, end);
+  }
+  if (!leads.size) return new Set();
   try {
     const { results } = await requireDb()
       .prepare(
         `SELECT value AS path FROM json_each(?1) WHERE value IN (SELECT '/' || slug FROM pages WHERE state = 'published')
-           OR value IN (SELECT '/resources/' || slug FROM articles WHERE state = 'published') OR value IN (SELECT lower(from_path) FROM redirects)`,
+           OR value IN (SELECT '/careers/' || slug FROM pages WHERE state = 'published') OR value IN (SELECT '/resources/' || slug FROM articles WHERE state = 'published')`,
       )
-      .bind(JSON.stringify(paths))
+      .bind(JSON.stringify([...leads].flat()))
       .all<{ path: string }>();
     const live = new Set(results.map((r) => r.path));
-    return new Set(paths.filter((p) => !live.has(p)));
+    // A page that is there itself counts, too: it may have moved back since the redirects were read.
+    return new Set([...leads].filter(([path, end]) => !live.has(end) && !live.has(path)).map(([path]) => path));
   } catch (err) {
     console.error('menu: could not check which pages are live', err);
     return new Set();

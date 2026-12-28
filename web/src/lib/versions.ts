@@ -130,6 +130,32 @@ export async function getVersion(id: number): Promise<(VersionInfo & { body: unk
 }
 
 // ---------------------------------------------------------------------------
+// Only if nothing changed meanwhile
+// ---------------------------------------------------------------------------
+
+/**
+ * For the front of a batch: a write that fails, and the whole batch with it, unless this
+ * condition (SQL) holds. What a change was decided on is read before the batch; this is
+ * how it is still true when the batch runs.
+ */
+const onlyIf = (condition: string, ...values: (string | number | null)[]): D1PreparedStatement =>
+  requireDb().prepare(`INSERT INTO versions (kind, item, reason, body, made_at) SELECT NULL, '', '', '', '' WHERE NOT (${condition})`).bind(...values);
+
+/** Was a batch stopped by one of these? Then nothing in it was done. */
+export const wasStopped = (err: unknown) => /NOT NULL constraint failed: versions\.kind/i.test(String(err));
+
+// Every row of a page or article, draft and live, with its stamp. NULL when there is none.
+const stamps = (kind: ItemKind) =>
+  `(SELECT group_concat(state || ' ' || updated_at, '|') FROM (SELECT state, updated_at FROM ${TABLE[kind].from} WHERE ${TABLE[kind].where} ORDER BY state, updated_at))`;
+
+/** How a page or article is stored now, for `onlyIfUnchanged`: null when it isn't there. Read this before anything else about it. */
+export const stampsOf = async (kind: ItemKind, item: string): Promise<string | null> =>
+  (await requireDb().prepare(`SELECT ${stamps(kind)} AS stamps`).bind(item).first<{ stamps: string | null }>())?.stamps ?? null;
+
+/** Only if it was not saved, published, moved or deleted since `stampsOf`. */
+export const onlyIfUnchanged = (kind: ItemKind, item: string, was: string | null): D1PreparedStatement => onlyIf(`${stamps(kind)} IS ?`, item, was);
+
+// ---------------------------------------------------------------------------
 // A copy that waits for its time ("Publish later", lib/later.ts)
 // ---------------------------------------------------------------------------
 
@@ -216,19 +242,9 @@ export const readWaiting = (w: Waiting): Promise<{ title: string; body: string; 
     .bind(w.id, nameOf(w.kind, w.item), w.due)
     .first();
 
-/**
- * For the front of a batch: a write that fails, and the whole batch with it, unless this
- * copy still waits just as it was read. So it goes live once, however many visits find it
- * due together, and never after it was cancelled, moved, or given another time.
- */
+/** Only if this copy still waits just as it was read: so it goes live once, however many visits find it due together, and never after it was cancelled, moved, or given another time. */
 export const onlyIfWaiting = (w: Waiting, body: string): D1PreparedStatement =>
-  requireDb()
-    .prepare(
-      `INSERT INTO versions (kind, item, reason, body, made_at) SELECT NULL, '', '', '', '' WHERE NOT EXISTS
-         (SELECT 1 FROM versions WHERE id = ? AND kind = '${WAITING}' AND item = ? AND reason = ? AND body = ?)`,
-    )
-    .bind(w.id, nameOf(w.kind, w.item), w.due, body);
-export const isNoLongerWaiting = (err: unknown) => /NOT NULL constraint failed: versions\.kind/i.test(String(err));
+  onlyIf(`EXISTS (SELECT 1 FROM versions WHERE id = ? AND kind = '${WAITING}' AND item = ? AND reason = ? AND body = ?)`, w.id, nameOf(w.kind, w.item), w.due, body);
 
 const trashCutoff = () => new Date(Date.now() - TRASH_DAYS * 24 * 60 * 60_000).toISOString();
 

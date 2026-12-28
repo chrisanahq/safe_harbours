@@ -168,6 +168,16 @@ export function readRedirectInput(rawFrom: unknown, rawTo: unknown): RedirectInp
   return { ok: true, from, to: toPath + toRest };
 }
 
+/** Follows these redirects: gives the path a path of this site ends up at, in lower case, as pages are looked up. */
+export function following(redirects: { from: string; to: string }[]): (path: string) => string {
+  const next = new Map(redirects.map((r) => [r.from.toLowerCase(), onThisSite(r.to)?.path]));
+  return (path) => {
+    let at = path.toLowerCase();
+    for (let i = 0; i < 10; i++) at = next.get(at) ?? at;
+    return at;
+  };
+}
+
 /**
  * Would adding `from → to` to these redirects create a loop? Follows the chain
  * from `to` through the existing redirects plus the proposed one; a hop back to

@@ -44,21 +44,26 @@ if (!page) return Astro.redirect('/admin/pages');
 
 const unpublished = await hasUnpublishedChanges(slug);
 // A job page lives under /careers (lib/job-pages.ts).
-const path = jobOf(page.blocks) ? `/careers/${slug}` : `/${slug}`;
+const isJob = jobOf(page.blocks) !== null;
+const path = isJob ? `/careers/${slug}` : `/${slug}`;
 const previewSrc = `${path}?preview=1`;
 
 // While jobs come from FileDrop, a job made here is never shown to visitors
 // (lib/careers.ts), so the job section is not offered and a page that has one says so.
 const jobsElsewhere = usesJobFeed();
-const hiddenJob = jobsElsewhere && jobOf(page.blocks) !== null;
+const hiddenJob = jobsElsewhere && isJob;
 
 // Campaign pages get the full general-purpose palette plus a lead-capture hero,
 // the columns of lists a job page uses, and the job section that makes the page
 // a job page.
 const palette = [...ALL_KINDS, 'columnLists', 'heroForm', ...(jobsElsewhere ? [] : ['jobApplication'])];
+// A job page draws no picture beside a call to action (components/Cta.astro), so its form
+// has no box for one. A picture that is stored stays: the form sends back what it doesn't show.
+const specs = specsForEditor();
+if (isJob) specs.cta.fields = specs.cta.fields.filter((f) => f.n !== 'img');
 const composerConfig = {
   config: { palette, single: null, numbered: false, addLabel: null },
-  specs: specsForEditor(),
+  specs,
   blocks: page.blocks,
   save: { url: '/api/admin/pages', body: { slug } },
   base,
@@ -112,6 +117,7 @@ const composerConfig = {
 
       <div class="danger-row">
         <button type="button" class="btn btn--quiet danger-btn" id="delete-page">Delete this page</button>
+        <p id="delete-error" role="alert"></p>
       </div>
     </section>
 
@@ -153,7 +159,7 @@ const composerConfig = {
     .palette-btns .btn { flex: 0 0 auto; }
 
     .danger-row { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--line); }
-    .danger-btn { color: var(--danger); }
+    .danger-btn, #delete-error { color: var(--danger); }
   </style>
 
   <script src="/assets/sortable.min.js" is:inline></script>
@@ -181,15 +187,11 @@ const composerConfig = {
       }
       btn.disabled = true;
       const resumeSaving = await window.shStopSaving();
-      try {
-        const res = await fetch('/api/admin/pages', {
-          method: 'DELETE', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ slug }),
-        });
-        if ((await res.json()).ok) { window.location.href = '/admin/pages'; return; }
-      } catch {}
+      const r = await window.shRequest('/api/admin/pages', { method: 'DELETE', json: { slug } });
+      if (r.ok) { window.location.href = '/admin/pages'; return; }
       resumeSaving();
-      btn.disabled = false; btn.textContent = 'Delete failed — try again';
+      btn.disabled = false; btn.dataset.confirm = ''; btn.textContent = 'Delete this page';
+      document.getElementById('delete-error').textContent = r.error;
     });
   </script>
 </AdminLayout>

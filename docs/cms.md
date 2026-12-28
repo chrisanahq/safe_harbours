@@ -27,10 +27,13 @@ already in the repo.
 Pages, campaign pages and articles are **draft → publish**: edits autosave to a private `draft`; the public
 site reads `published`; **Publish** copies draft→published and flushes the edge
 cache. The editor previews the draft via `?preview=1` (authed-only).
-Redirects and settings have no draft: a change there is live once saved, but
-visitors can see the old value for up to a minute (a settings save does not
-flush cached pages, and each running copy of the Worker keeps its list of
-redirects for 60 seconds).
+Redirects and settings have no draft: a change there is live once saved. Visitors
+can see an old setting for up to a minute, because saving one does not flush cached
+pages. A redirect works, or stops, within 5 seconds (within a minute for a closed job or a
+file's address, which don't show the "page not found" page): each running copy of the Worker
+keeps its list for 60 seconds, but before it follows a redirect or answers "page not
+found" it reads a list older than 5 seconds again (`lib/redirects.ts`). A page that
+just moved can still show at its old address for up to a minute, from the cache.
 
 ## Storage (one D1 database, binding `DB` = `safeharbours-jobs`, + R2 `MEDIA`)
 
@@ -110,6 +113,10 @@ if it predates the check.
   answer got lost is not told that someone else was there. A write that changes a row
   without saving it anew (a move, a link that follows one) gives it a new mark and
   leaves its time (`RESTAMP`).
+- **At the same moment:** what a change is decided on is read before it is written. So
+  putting back, throwing a draft away, deleting, taking offline and changing the address
+  start their batch with a write that fails if the page was changed in between
+  (`ifUnchanged`). Then nothing is changed, and the person is told.
 
 ### Publish later
 
@@ -147,14 +154,16 @@ Campaign pages and articles have all three; a main page can only be copied (owne
 
 - **Copy** makes a draft of what the editor sees. A main page becomes a campaign page,
   hidden from search. Sections a campaign page can't add come along and can be edited.
-  The theme styles some of them on their own page only, so the copy is drawn with that
-  page's settings (`look` in `lib/blocks.ts`).
+  The theme styles some pages in ways of their own, so each section of the copy
+  notes which page it was (`look`, a layout setting), and the copy is drawn with that page's
+  settings (`campaignLook` in `lib/blocks.ts`).
 - **Take offline** removes the published row and leaves a draft, and keeps what was live
   as an old version. Refused for a form's thank-you page.
 - **Change the address** renames the rows and the old versions, and takes along what
   leads to the page: older redirects (so there is never a chain), the menu, thank-you
   pages and other articles' "related" lists. The old address gets a permanent redirect
   if the page was ever live. Links inside texts are left alone: the redirect carries them.
+  A menu or thank-you address that an editor's own redirect leads elsewhere stays too.
 - **A redirect always wins over a page.** So a page is not made, brought back, moved to
   or published at an address that has one, now or later (`hiddenBy` in `lib/history.ts`).
 - **A visitor's query** (`?gclid=…`) goes along with a redirect that has none of its own.
@@ -204,11 +213,13 @@ form's cards, list items and boxes (`matchPage` in `composer.js`):
   (`lib/menu.ts`, `lib/pages.ts`), so they have a draft, Publish and old versions like
   any page. Publishing does not flush every page: each shows the new menu within the
   60 seconds it may be kept.
-- An item is words and a link, and may sit under the item above it (one level). The
-  theme draws the last top item as the yellow button. The social links are in
+- An item is words and a link, and may sit under the item above it (one level). It
+  moves along with that item, and becomes an item of its own when that one is removed.
+  The theme draws the last top item as the yellow button. The social links are in
   `data/nav.ts`.
 - An item that leads to a campaign page or article that isn't live is left out, with
-  what sits under it (`offlineAmong`).
+  what sits under it (`offlineAmong`). A link to an older address of the page counts too:
+  redirects are followed first, from a list at most 5 seconds old.
 - `/admin/menu-preview` is what the editor's preview shows, drawn 1200 px wide and
   shrunk to fit, because the menu folds away on anything narrower.
 
@@ -300,8 +311,9 @@ db/seed-remote.sh --local               # seed the page content (deletes local d
 npm run dev                             # auth + D1 (use astro preview for the edge Cache API)
 ```
 
-Sign in at `/admin` with your `ADMIN_TOKEN` (locally). Production is meant to use
-Cloudflare Access (single sign-on). Once both Access settings
+Sign in at `/admin` with your `ADMIN_TOKEN` (locally). Production uses Cloudflare
+Access, with a Microsoft work account or an emailed code (owner, 2026-12-28: keep both);
+who may come in is the Access rule "Website editors", by email address. Once both Access settings
 (`CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`) are present the password is refused,
 at sign-in and on every request, even if an `ADMIN_TOKEN` secret is still set.
 With neither Access nor a password configured, nobody can sign in. The password

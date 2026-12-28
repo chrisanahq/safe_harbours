@@ -21,8 +21,9 @@ export const POST: APIRoute = async ({ request }) => {
   if (!payload.page || !payload.slot) return json({ ok: false, error: 'page and slot required' }, 400);
   if (!isEditableArea(payload.page, payload.slot)) return json({ ok: false, error: 'Unknown page' }, 400);
 
+  let outcome: Awaited<ReturnType<typeof publishDraft>>;
   try {
-    const outcome = await publishDraft('page', payload.page, await editorOf(request));
+    outcome = await publishDraft('page', payload.page, await editorOf(request));
     if (!outcome.ok) return json(outcome, 400);
 
     // Flush the now-stale public page from the edge cache so visitors see the
@@ -33,5 +34,5 @@ export const POST: APIRoute = async ({ request }) => {
     return json({ ok: false, error: 'Could not publish. Please try again.' }, 500);
   }
 
-  return json({ ok: true });
+  return json({ ok: true, cancelled: outcome.cancelled });
 };

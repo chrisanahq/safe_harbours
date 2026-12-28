@@ -20,7 +20,7 @@
 
   // ---- The window -----------------------------------------------------------------
   let dialog, grid, side, status, picked = null, finish = null, describe = true;
-  let pictures = [], loaded = false; // `loaded`: the list came; before that there are only new uploads
+  let pictures = []; // the list as it last came, and new uploads
   let steps = 0; // counts what the person picks and writes, to tell whether they went on during an upload
 
   function build() {
@@ -145,20 +145,39 @@
     side.replaceChildren();
     const answer = new Promise((resolve) => { finish = resolve; });
     dialog.showModal();
-    if (!loaded) {
-      status.textContent = 'Loading your pictures…';
-      draw();
-      const r = await window.shRequest(API);
-      if (!r.ok) { status.textContent = r.error; return answer; }
-      const all = r.data.pictures;
-      pictures = [...pictures.filter((p) => !all.some((x) => x.src === p.src)), ...all];
-      loaded = true;
-    }
-    status.textContent = `${pictures.length} pictures, newest first.`;
-    draw();
-    const now = pictures.find((p) => p.src === current);
-    if (now) { pick(now, alt ?? now.alt); buttonOf(now).scrollIntoView({ block: 'nearest' }); }
+    void list(current, alt);
     return answer;
+  }
+
+  /** The list, asked for each time: someone else may have added or deleted some. Until it comes, the last one can be used. */
+  async function list(current, alt) {
+    const opening = finish;
+    const showCurrent = () => {
+      const now = pictures.find((p) => p.src === current);
+      if (now) { pick(now, alt ?? now.alt); buttonOf(now).scrollIntoView({ block: 'nearest' }); }
+    };
+    status.textContent = 'Loading your pictures…';
+    draw();
+    showCurrent();
+    const before = steps;
+    const known = new Set(pictures);
+    const r = await window.shRequest(API);
+    if (finish !== opening) return; // closed, or opened for another box, meanwhile
+    if (!r.ok) { status.textContent = r.error; return; }
+    const all = r.data.pictures;
+    const held = pictures[[...grid.children].indexOf(document.activeElement)]; // the one a keyboard is on
+    const uploaded = pictures.filter((p) => !known.has(p) && !all.some((x) => x.src === p.src)); // while it was on its way
+    // One that is picked keeps what was written about it.
+    pictures = [...uploaded, ...all.map((x) => (picked && x.src === picked.src ? Object.assign(picked, x) : x))];
+    status.textContent = `${pictures.length} pictures, newest first.`;
+    if (picked && !pictures.includes(picked)) {
+      picked = null;
+      side.replaceChildren();
+      status.textContent = 'That picture was deleted. Choose another one.';
+    }
+    draw();
+    if (held) grid.children[pictures.findIndex((p) => p.src === held.src)]?.focus({ preventScroll: true });
+    if (!picked && steps === before) showCurrent();
   }
 
   // ---- The boxes ------------------------------------------------------------------

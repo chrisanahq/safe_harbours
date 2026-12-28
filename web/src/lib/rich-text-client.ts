@@ -6,7 +6,7 @@
 // Bridges via the hidden input so the two scripts stay decoupled.
 import {
   createEditor, $getRoot, $getSelection, $isNodeSelection, $isRangeSelection, $insertNodes, $createNodeSelection, $createParagraphNode, $getNearestNodeFromDOMNode,
-  $setSelection, CLICK_COMMAND, FORMAT_TEXT_COMMAND, COMMAND_PRIORITY_LOW, HISTORY_PUSH_TAG, PASTE_COMMAND, REDO_COMMAND, SELECTION_INSERT_CLIPBOARD_NODES_COMMAND, UNDO_COMMAND,
+  $setSelection, CLICK_COMMAND, FORMAT_TEXT_COMMAND, COMMAND_PRIORITY_EDITOR, COMMAND_PRIORITY_LOW, HISTORY_PUSH_TAG, PASTE_COMMAND, REDO_COMMAND, SELECTION_INSERT_CLIPBOARD_NODES_COMMAND, UNDO_COMMAND,
 } from 'lexical';
 import { registerRichText, HeadingNode, QuoteNode, $createHeadingNode } from '@lexical/rich-text';
 import { ListNode, ListItemNode, registerList, INSERT_UNORDERED_LIST_COMMAND, INSERT_ORDERED_LIST_COMMAND } from '@lexical/list';
@@ -19,7 +19,7 @@ import { $findMatchingParent, $insertNodeToNearestRoot, mergeRegister } from '@l
 import { TableNode, TableRowNode, TableCellNode, registerTablePlugin, registerTableSelectionObserver } from '@lexical/table';
 import { completeUrl, sanitizeUrl } from './sanitize';
 import { convertWordLists, hasWordList } from './word-paste';
-import { $insertPicture, $isPictureNode, $liftPictures, $pastePictures, PictureNode } from './rich-text-picture';
+import { $holdsAnything, $insertPicture, $isPictureNode, $keepCounting, $liftPictures, $pastePictures, PictureNode } from './rich-text-picture';
 
 function attach(rt: Element) {
   const el = rt as HTMLElement;
@@ -74,13 +74,22 @@ function attach(rt: Element) {
         const dom = new DOMParser().parseFromString(html, 'text/html');
         convertWordLists(dom);
         event.preventDefault();
-        $insertNodes($generateNodesFromDOM(editor, dom));
+        const nodes = $generateNodesFromDOM(editor, dom);
+        if (!$holdsAnything(nodes)) return true;
+        $keepCounting(nodes);
+        $insertNodes(nodes);
         return true;
       },
       COMMAND_PRIORITY_LOW,
     ),
   );
   if (tables) mergeRegister(registerTablePlugin(editor), registerTableSelectionObserver(editor, true));
+  // After the tables, which refuse some pastes: then nothing may change.
+  editor.registerCommand(SELECTION_INSERT_CLIPBOARD_NODES_COMMAND, ({ nodes }) => {
+    if (!$holdsAnything(nodes)) return true;
+    $keepCounting(nodes);
+    return false;
+  }, COMMAND_PRIORITY_EDITOR);
 
   // A picture in the text: a click selects it (Backspace then removes it), and the
   // Picture button changes the one selected, or puts a new one where the cursor is.

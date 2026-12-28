@@ -11,9 +11,11 @@ import { saveArticleDraft } from './articles';
 import { BLOCK_SPECS, cleanBlocks, storedValues } from './blocks';
 import { getBlocksForEditing, hasUnpublishedChanges, kindAndBody, replaceBlocks, type CareersData, type ResourcesData } from './content';
 import { discardDraft } from './history';
-import { savePageDraft } from './landing-pages';
+import { getPageStrict, savePageDraft } from './landing-pages';
+import { copyItem } from './page-actions';
 import { ALL_KINDS, EDITABLE_PAGES } from './pages';
 import { publishDraft } from './publish';
+import { seededPages } from './seed-rows';
 import { startingBlocks } from './starting-blocks';
 import { getVersion, listVersions } from './versions';
 
@@ -22,6 +24,7 @@ type Key = 'careers' | 'resources';
 const read = (html: string): Document => new (JSDOM as new (html: string) => { window: { document: Document } })(html).window.document;
 type Component = Parameters<AstroContainer['renderToResponse']>[0];
 const pages = import.meta.glob<Component>('../pages/{careers,resources}.astro', { import: 'default' });
+const anyPage = import.meta.glob<Component>('../pages/[[]...slug[]].astro', { import: 'default' });
 const start: { careers: CareersData; resources: ResourcesData } = { careers: BLOCK_SPECS.careers.defaults, resources: BLOCK_SPECS.resources.defaults };
 
 let db: ReturnType<typeof testDb>;
@@ -42,6 +45,23 @@ async function open(page: Key, { preview = false } = {}) {
 }
 const save = (page: Key, body: object) => replaceBlocks(page, 'main', [{ kind: page, body: JSON.stringify(body) }]);
 const goLive = async (page: Key, body: object) => { await save(page, body); await publishDraft('page', page, ''); };
+
+it('describes a copy of a main page in its own words, or in general, never in those of the original', async () => {
+  await replaceBlocks('terms-conditions', 'main', seededPages()['terms-conditions']);
+  const copy = await copyItem('page', 'terms-conditions');
+  if (!copy.ok) throw new Error(copy.error);
+  const described = async (description: string) => {
+    const page = await getPageStrict(copy.item, 'draft');
+    if (page) await savePageDraft({ ...page, description });
+    await publishDraft('campaign', copy.item, '');
+    const [load] = Object.values(anyPage);
+    const res = await (await AstroContainer.create()).renderToResponse(await load(), { request: new Request(`https://x.example/${copy.item}`), params: { slug: copy.item } });
+    const document = read(await res.text());
+    return ['meta[name="description"]', 'meta[property="og:description"]'].map((sel) => document.querySelector(sel)?.getAttribute('content'));
+  };
+  for (const words of await described('')) expect(words).toMatch(/^Safe Harbours is an Ontario treatment foster care agency/);
+  expect(await described('Our spring event')).toEqual(['Our spring event', 'Our spring event']);
+});
 
 const saveJob = async () => {
   const blocks = [{ kind: 'jobApplication', body: JSON.stringify({ title: 'Night cook', city: 'Hamilton' }) }];

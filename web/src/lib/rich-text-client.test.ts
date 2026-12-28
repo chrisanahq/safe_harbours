@@ -158,6 +158,52 @@ describe('the formatted text box', () => {
     await box.paste(`${step(1, 'Call')}<p>We answer.</p>${step(2, 'Meet')}`);
     expect(sanitizeRich(box.value.value)).toMatch(/<ol>.*Call.*<\/ol><p>We answer\.<\/p><ol start="2">.*Meet/);
   });
+
+  it.each([
+    ['between two steps', 'aa', '<ol><li>aaq</li></ol><p>r</p><ol start="2"><li>bb<ol><li>xx</li><li>yy</li></ol></li><li>cc</li></ol>'],
+    ['at a step with steps under it, which stay with it', 'bb', '<ol><li>aa</li><li>bbq<ol><li>xx</li><li>yy</li></ol></li></ol><p>r</p><ol start="3"><li>cc</li></ol>'],
+    ['between the steps under it', 'xx', '<ol><li>aa</li><li>bb<ol><li>xxq</li></ol><p>r</p><ol start="2"><li>yy</li></ol></li><li>cc</li></ol>'],
+  ])('repeats no number when text is pasted into a numbered list: %s', async (_, text, expected) => {
+    const stored = '<ol><li>aa</li><li>bb<ol><li>xx</li><li>yy</li></ol></li><li>cc</li></ol>';
+    const box = await open(stored);
+    for (const clip of ['<p>q</p><p>r</p>', "<p>q</p><p>r</p><!-- <p style='mso-list:l0 level1 lfo1'> -->"]) { // the second one as from Word
+      await box.select(text);
+      getSelection()?.collapseToEnd();
+      document.dispatchEvent(new Event('selectionchange'));
+      await settle();
+      await box.paste(clip);
+      expect(sanitizeRich(box.value.value)).toBe(expected);
+      await box.press('undo');
+      expect(box.value.value).toBe(stored);
+    }
+  });
+
+  it.each([
+    ['before its words', true, '<ol><li>aa</li><li>q</li><li>m</li><li>nbdb<ol><li>xx</li><li>yy</li></ol></li><li>cc</li></ol>'],
+    ['in the middle of them', false, '<ol><li>aa</li><li>bq</li><li>m</li><li>ndb<ol><li>xx</li><li>yy</li></ol></li><li>cc</li></ol>'],
+  ])('leaves the steps under a step with the end of its words when a list is pasted %s', async (_, start, expected) => {
+    const box = await open('<ol><li>aa</li><li>bdb<ol><li>xx</li><li>yy</li></ol></li><li>cc</li></ol>');
+    await box.select(start ? 'bdb' : 'db', true);
+    await box.paste('<p>q</p><ol><li>m</li><li>n</li></ol>');
+    expect(sanitizeRich(box.value.value)).toBe(expected);
+  });
+
+  it('keeps the selected words when nothing of what is pasted can be put in', async () => {
+    const box = await open('<p>one two</p><p>three</p>');
+    const theirs = '<img src="https://other.example/a.jpg" alt="x">';
+    for (const clip of [theirs, `<a href="https://other.example/">${theirs}</a>`, `<p>${theirs}</p>`, `<ul><li>${theirs}</li></ul>`, `<p>${theirs}</p><!-- <p style='mso-list:l0 level1 lfo1'> -->`]) {
+      await box.select('two');
+      await box.paste(clip);
+      expect([...box.surface.children].map((c) => c.textContent), clip).toEqual(['one two', 'three']);
+      expect(box.surface.querySelector('a'), clip).toBeNull();
+    }
+    // A table refuses another one inside it, and all that was copied with it.
+    const table = await open('<table><tbody><tr><td>one two</td><td>x</td></tr></tbody></table>', 'data-rt-tables');
+    await table.select('two', true); // a click in the cell comes first
+    await table.select('two');
+    await table.paste('<p>q</p><table><tbody><tr><td>t</td></tr></tbody></table>');
+    expect(table.surface.textContent).toBe('one twox');
+  });
 });
 
 describe('pictures in an article', () => {
@@ -270,6 +316,47 @@ describe('pictures in an article', () => {
     expect(box.value.value).toBe(html);
   });
 
+  const STEPS = '<ol><li>aa</li><li>bb</li><li>cc</li></ol>';
+  it.each([
+    ['at the end of a step', STEPS, 'aa', 2, 2, `<p>q</p>${IMG}<p>r</p>`, 'ol:aaq figure p:r ol2:bb,cc'],
+    ['with the picture last', STEPS, 'bb', 2, 2, `<p>q</p>${IMG}`, 'ol:aa,bbq figure ol3:cc'],
+    ['with the picture first', STEPS, 'aa', 2, 2, `${IMG}<p>r</p>`, 'ol:aa figure p:r ol2:bb,cc'],
+    ['with the picture in the words', STEPS, 'aa', 2, 2, `<p>q${IMG}</p><p>r</p>`, 'ol:aaq figure p:r ol2:bb,cc'],
+    ['in the middle of a step', STEPS, 'bb', 1, 1, `<p>q</p>${IMG}`, 'ol:aa,bq figure ol3:b,cc'],
+    ['in a list that starts at 4', '<ol start="4"><li>aa</li><li>bb</li></ol>', 'aa', 2, 2, `<p>q</p>${IMG}<p>r</p>`, 'ol4:aaq figure p:r ol5:bb'],
+    ['at a step with steps under it', '<ol><li>aa<ol><li>xx</li><li>yy</li></ol></li><li>bb</li></ol>', 'aa', 2, 2, `<p>q</p>${IMG}<p>r</p>`, 'ol:aaqxxyy figure p:r ol2:bb'],
+    ['at the last step, with steps under it', '<ol><li>aa<ol><li>xx</li></ol></li></ol><p>zz</p>', 'aa', 2, 2, `<p>q</p>${IMG}<p>r</p>`, 'ol:aaqxx figure p:r p:zz'],
+    ['steps with a picture between them, which join the list', STEPS, 'aa', 2, 2, `<ol><li>m</li></ol>${IMG}<ol start="2"><li>n</li></ol>`, 'ol:aa,m figure ol3:n,bb,cc'],
+    ['a list of its own between two paragraphs', STEPS, 'aa', 2, 2, `${IMG}<ol><li>m</li><li>n</li></ol><p>r</p>`, 'ol:aa figure ol:m,n p:r ol2:bb,cc'],
+    ['a list of its own after the last step', STEPS, 'cc', 2, 2, `${IMG}<ol><li>m</li><li>n</li></ol>`, 'ol:aa,bb,cc figure ol:m,n'],
+    ['at the start of the first step, whose words leave the list', '<ol><li>aa<ol><li>xx</li></ol></li><li>bb</li></ol>', 'aa', 0, 0, `${IMG}<p>r</p>`, 'figure p:raa ol:xx,bb'],
+    ['in a list with bullets', '<ul><li>aa<ul><li>xx</li></ul></li><li>bb</li></ul>', 'aa', 2, 2, `<p>q</p>${IMG}<p>r</p>`, 'ul:aaqxx figure p:r ul:bb'],
+  ])('pasted together with text leave the numbers of a list as they were: %s', async (_, html, text, from, to, clip, expected) => {
+    const box = await article(html);
+    await box.select(text);
+    const node = getSelection()?.anchorNode;
+    if (!node) throw new Error('nothing is selected');
+    getSelection()?.setBaseAndExtent(node, from, node, to);
+    document.dispatchEvent(new Event('selectionchange'));
+    await settle();
+    await box.paste(clip);
+    expect(blocks(box.value.value)).toBe(expected);
+    await box.press('undo');
+    expect(box.value.value).toBe(html);
+  });
+
+  it('pasted with text over the end of a list and the words below it go on counting too', async () => {
+    const box = await article('<ol><li>aa</li><li>bb</li></ol><p>zz</p><p>yy</p>');
+    const [first, last] = ['aa', 'zz'].map((t) => [...box.surface.querySelectorAll('span')].find((s) => s.textContent === t)?.firstChild);
+    if (!first || !last) throw new Error('text not found');
+    await box.select('aa');
+    getSelection()?.setBaseAndExtent(first, 1, last, 1);
+    document.dispatchEvent(new Event('selectionchange'));
+    await settle();
+    await box.paste(`<p>q</p>${IMG}`);
+    expect(blocks(box.value.value)).toBe('ol:aq figure ol2:z p:yy');
+  });
+
   it('go at the end when the cursor was never in the text', async () => {
     choose();
     const box = await article('<p>One</p>');
@@ -297,6 +384,25 @@ describe('pictures in an article', () => {
     await again.select('x');
     await again.press('bold');
     expect(blocks(again.value.value)).toMatch(expected);
+  });
+
+  it.each([
+    ['a line break before a picture', `A<br>${FIGURE}`],
+    ['a blank line before a picture', `A<br><br>${FIGURE}`],
+    ['a line break before a paragraph', 'A<br><p>B</p>'],
+    ['a blank line at the start', '<br><p>B</p>'],
+    ['a blank line at the end', 'A<br><br>'],
+    ['nothing', '<br>'],
+  ])('and line breaks in a table cell stay as they are however often it is saved: %s', async (_, cell) => {
+    let stored = `<p>One</p><table><tbody><tr><td>${cell}</td><td>x</td></tr></tbody></table>`;
+    for (let day = 0; day < 3; day++) {
+      const box = await article(stored);
+      await box.select('One', true);
+      await box.paste('<p>More</p>');
+      expect(box.value.value).not.toBe(stored);
+      stored = sanitizeArticle(box.value.value);
+      expect(stored).toContain(`<td>${cell}</td>`);
+    }
   });
 
   it('come along when copied from this site, and only then', async () => {

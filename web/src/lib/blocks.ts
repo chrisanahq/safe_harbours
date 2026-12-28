@@ -11,6 +11,7 @@
 // blocks.test.ts fails if a kind here has no renderer.
 //
 // This module must stay free of `cloudflare:workers` so it can be unit-tested.
+import { findPage, themeOf } from './pages';
 import { pictureImg, STANDARD_PICTURES } from './picture';
 import { isRecord } from './plain-object';
 import { completeUrl, sanitizeRich, sanitizeUrl, toPlainText } from './sanitize';
@@ -568,12 +569,36 @@ export function isBlockKind(kind: string): kind is BlockKind {
   return Object.hasOwn(BLOCK_SPECS, kind);
 }
 
+/** A section's stored data, or null when it can't be read. */
+function dataIn(body: string): Record<string, unknown> | null {
+  try {
+    const data: unknown = JSON.parse(body);
+    return isRecord(data) ? data : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Which page's theme settings to draw a campaign page with (ThemeLayout's `name`):
- * a copy of Home or Contact Us has sections the theme styles on that page only.
+ * The sections of a main page, for a copy of it: each notes which page it was (`look`),
+ * because the theme styles some pages in ways of their own. A layout setting like any
+ * other: the form doesn't show it, and a save keeps it.
  */
-export const campaignLook = (blocks: { kind: string }[]): string =>
-  blocks.map((b) => (isBlockKind(b.kind) ? SPECS[b.kind].look : undefined)).find(Boolean) ?? 'landing';
+export function withLook(blocks: KindAndBody[], page: string): KindAndBody[] {
+  return blocks.map((b) => {
+    const data = dataIn(b.body);
+    return data ? { ...b, body: JSON.stringify({ ...data, look: page }) } : b;
+  });
+}
+
+/**
+ * Which page's theme settings to draw a campaign page with (ThemeLayout's `name`): the
+ * page it is a copy of (withLook), or else the one some of its sections belong to.
+ */
+export function campaignLook(blocks: KindAndBody[]): string {
+  const copied = blocks.map((b) => dataIn(b.body)?.look).find((l) => typeof l === 'string' && findPage(l)) as string | undefined;
+  return copied ? themeOf(copied) : (blocks.map((b) => (isBlockKind(b.kind) ? SPECS[b.kind].look : undefined)).find(Boolean) ?? 'landing');
+}
 
 // ---------------------------------------------------------------------------
 // Cleaning what the editor sends

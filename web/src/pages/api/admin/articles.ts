@@ -104,7 +104,8 @@ export const POST: APIRoute = async ({ request }) => {
     const slug = str(payload.slug);
     if (!slug) return json({ ok: false, error: 'Missing slug' }, 400);
     try {
-      await deleteItem('article', slug, await editorOf(request));
+      const outcome = await deleteItem('article', slug, await editorOf(request));
+      if (!outcome.ok) return json(outcome, 409);
       await flushItem(new URL(request.url).origin, 'article', slug);
     } catch (err) {
       console.error('admin/articles: delete failed', err);

@@ -72,17 +72,23 @@ const articleFilter = filterFor({ ...TAGS, figure: [], img: ['src', 'alt', 'widt
 // the sanitiser's own output, where a tag can no longer contain a stray ">".
 // The paragraph must be complete inside its cell: the match may not run past
 // another paragraph, cell, row or table tag, so an unclosed <p> is left alone.
-const CELL_FIRST_PARAGRAPH = /(<t[dh]\b[^>]*>)<p>((?:(?!<\/?(?:table|thead|tbody|tr|t[dh]|p)\b)[\s\S])*?)<\/p>/g;
+// A paragraph that ends in a blank line has a line break more than it shows. Without the
+// paragraph, and with something after it in the cell, the editor would read that one as
+// another blank line, one more at every save, so it goes too. At the end of the cell the
+// editor skips it itself, and a line break alone is the blank line.
+const CELL_FIRST_PARAGRAPH = /(<t[dh]\b[^>]*>)<p>((?:(?!<\/?(?:table|thead|tbody|tr|t[dh]|p)\b)[\s\S])*?)<\/p>(\s*<\/t[dh]>)?/g;
+const cellsAsStored = (html: string) =>
+  html.replace(CELL_FIRST_PARAGRAPH, (_all, cell: string, line: string, end?: string) => cell + (end ? line + end : line.replace(/([\s\S])<br\s*\/?>$/, '$1')));
 
 /** Sanitize rich HTML to the allowlist (safe to render via set:html). */
 export function sanitizeRich(html = ''): string {
-  return html ? filter.process(html).replace(CELL_FIRST_PARAGRAPH, '$1$2') : '';
+  return html ? cellsAsStored(filter.process(html)) : '';
 }
 
 /** The same for an article's text, which may hold pictures. One without an address the site can show is dropped. */
 export function sanitizeArticle(html = ''): string {
   return html
-    ? articleFilter.process(html).replace(CELL_FIRST_PARAGRAPH, '$1$2')
+    ? cellsAsStored(articleFilter.process(html))
         .replace(/<img\b(?![^>]*\ssrc=")[^>]*>/g, '')
         .replace(/<figure>\s*<\/figure>/g, '')
     : '';

@@ -10,7 +10,7 @@ import { orgMoment, orgWords } from './dates';
 import { db, requireDb } from './db';
 import { changedElsewhere, hiddenBy, no, readItem, same, type Outcome, type Seen } from './history';
 import { publishCopy } from './publish';
-import { changeDue, dropWaiting, isNoLongerWaiting, listWaiting, onlyIfWaiting, readWaiting, waitStatements, type ItemKind, type Waiting } from './versions';
+import { changeDue, dropWaiting, listWaiting, onlyIfWaiting, readWaiting, waitStatements, wasStopped, type ItemKind, type Waiting } from './versions';
 
 /** How far ahead a time may be, in days. Its weekday and day are shown without the year. */
 export const MAX_DAYS_AHEAD = 360;
@@ -34,9 +34,9 @@ function dueAt(day: string, time: string): { due: string } | { error: string } {
 async function keepUntil(due: string, kind: ItemKind, item: string, by: string, seen: Seen): Promise<Outcome> {
   const changed = await changedElsewhere(kind, item, seen);
   if (changed) return no(changed);
-  const hidden = kind === 'page' ? null : await hiddenBy(kind, item);
-  if (hidden) return no(hidden);
   const { draft, live } = await readItem(kind, item);
+  const hidden = await hiddenBy(kind, item, draft?.body);
+  if (hidden) return no(hidden);
   if (!draft || same(draft, live)) return no('There is nothing new to publish.');
   await requireDb().batch(waitStatements({ kind, item, ...draft, by }, due));
   return { ok: true, item };
@@ -89,7 +89,7 @@ async function publishWaiting(w: Waiting, origin: string): Promise<Outcome> {
     if (outcome.ok) await flushItem(origin, w.kind, w.item);
     return outcome;
   } catch (err) {
-    if (isNoLongerWaiting(err)) return { ok: true, item: w.item };
+    if (wasStopped(err)) return { ok: true, item: w.item };
     throw err;
   }
 }

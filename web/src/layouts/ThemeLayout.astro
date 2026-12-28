@@ -78,7 +78,9 @@ const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || (import.meta.e
 const SITE_DESC =
   'Safe Harbours is an Ontario treatment foster care agency — training, on-call support, and a dedicated case management team help foster families give children stability.';
 const pageTitle = title ?? meta.title ?? site.name;
-const pageDesc = description || meta.description || SITE_DESC;
+// A campaign page or article without a description gets the general one, never the words of
+// the page whose look it has (`name`).
+const pageDesc = (description ?? meta.description) || SITE_DESC;
 const cleanPath = Astro.url.pathname.replace(/\/index\.html$/, '/').replace(/\.html$/, '');
 const canonical = new URL(cleanPath || '/', site.url).href;
 

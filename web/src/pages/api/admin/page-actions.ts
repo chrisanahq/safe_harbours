@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { isAuthed } from '../../../lib/admin';
+import { editorOf, isAuthed } from '../../../lib/admin';
 import { flushItem } from '../../../lib/cache';
 import type { Outcome } from '../../../lib/history';
 import { json, readJsonObject, str } from '../../../lib/json-response';
@@ -35,7 +35,7 @@ export const POST: APIRoute = async ({ request }) => {
   try {
     let outcome: Outcome;
     if (action === 'copy' && item && (kind === 'page' || isMovable(kind))) outcome = await copyItem(kind, item, payload);
-    else if (action === 'offline' && item && isMovable(kind)) outcome = await takeOffline(kind, item, payload);
+    else if (action === 'offline' && item && isMovable(kind)) outcome = await takeOffline(kind, item, await editorOf(request), payload);
     else if (action === 'move' && item && isMovable(kind)) outcome = await changeAddress(kind, item, str(payload.to), payload);
     else return json({ ok: false, error: 'Unknown action' }, 400);
     if (!outcome.ok) return json(outcome, 409);

@@ -34,6 +34,24 @@ const PUBLIC_PAGE = `public, max-age=0, s-maxage=${EDGE_TTL}`;
 // public path like /apiary isn't accidentally forced private.
 const isPrivate = (pathname: string | undefined): boolean => /^\/(admin|api)(\/|$)/.test(pathname ?? '');
 
+const isRead = (request: Request) => request.method === 'GET' || request.method === 'HEAD';
+
+/**
+ * The answer for an address with a redirect, or null. `missing`: nothing was found there.
+ * Never for the "page not found" page itself: the page routes rewrite to /404, and a
+ * redirect saved for it would send every missing address somewhere else.
+ */
+async function redirected(request: Request, url: URL, missing = false): Promise<Response | null> {
+  if (!isRead(request) || normalizePath(url.pathname) === '/404') return null;
+  const hit = await lookupRedirect(url.pathname, { missing });
+  // A target that could not be followed safely (it would leave the site) is
+  // skipped, and the request is handled as if there were no redirect. So is an
+  // editor's own preview: the redirect must not show another page in the editor.
+  const location = hit ? locationFor(hit.to, url.origin, url.search) : null;
+  if (!hit || !location || (url.searchParams.get('preview') === '1' && (await isAuthed(request)))) return null;
+  return new Response(null, { status: hit.status, headers: { Location: location, 'Cache-Control': 'no-store' } });
+}
+
 async function handle(context: APIContext, next: MiddlewareNext): Promise<Response> {
   const { request, locals } = context;
   // `context.url` holds the path as the router reads it: fully decoded. The raw
@@ -69,22 +87,8 @@ async function handle(context: APIContext, next: MiddlewareNext): Promise<Respon
   // lookup, not a D1 read per request. `no-store` keeps a mistaken redirect from
   // being pinned in browsers (a 301 is otherwise cached hard) so an edit to a
   // redirect takes effect within the cache window, not "never" for prior visitors.
-  // Never for the "page not found" page itself: the page routes rewrite to /404,
-  // and a redirect saved for it would send every missing address somewhere else.
-  if ((request.method === 'GET' || request.method === 'HEAD') && normalizePath(url.pathname) !== '/404') {
-    const hit = await lookupRedirect(url.pathname);
-    // A target that could not be followed safely (it would leave the site) is
-    // skipped, and the request is handled as if there were no redirect. So is an
-    // editor's own preview: the redirect must not show another page in the editor.
-    const location = hit ? locationFor(hit.to, url.origin, url.search) : null;
-    const previewing = location !== null && url.searchParams.get('preview') === '1' && (await isAuthed(request));
-    if (hit && location && !previewing) {
-      return new Response(null, {
-        status: hit.status,
-        headers: { Location: location, 'Cache-Control': 'no-store' },
-      });
-    }
-  }
+  const moved = await redirected(request, url);
+  if (moved) return moved;
 
   // A signed-in editor is never served a cached copy and never fills the cache:
   // the editor's preview loads the public page with `?preview=1` and shows the
@@ -184,11 +188,19 @@ function withSecurityHeaders(res: Response): Response {
   return out;
 }
 
-// Addresses here are all lower case. One typed with capitals ("/Careers", from a
-// sign or a business card) that found nothing is sent to the lower-case address.
-function orLowercase({ request, url }: APIContext, res: Response): Response {
-  const path = res.status === 404 && (request.method === 'GET' || request.method === 'HEAD') ? lowercasePath(url.pathname) : null;
+// A page that wasn't found: it may have moved a moment ago (lib/redirects.ts). And
+// addresses here are all lower case: one typed with capitals ("/Careers", from a sign or
+// a business card) that found nothing is sent to the lower-case address. A bot's probe,
+// which gets a plain answer (lib/not-found.ts), looks nothing up.
+async function orElsewhere(request: Request, url: URL, res: Response): Promise<Response> {
+  if (res.status !== 404 || !isRead(request) || isPrivate(url.pathname)) return res;
+  const moved = (res.headers.get('content-type') ?? '').includes('text/html') ? await redirected(request, url, true) : null;
+  if (moved) return moved;
+  const path = lowercasePath(url.pathname);
   return path ? new Response(null, { status: 302, headers: { Location: path + url.search, 'Cache-Control': 'no-store' } }) : res;
 }
 
-export const onRequest = defineMiddleware(async (context, next) => withSecurityHeaders(orLowercase(context, await handle(context, next))));
+export const onRequest = defineMiddleware(async (context, next) => {
+  const url = new URL(context.url); // as it was asked for: a "page not found" is drawn as /404
+  return withSecurityHeaders(await orElsewhere(context.request, url, await handle(context, next)));
+});

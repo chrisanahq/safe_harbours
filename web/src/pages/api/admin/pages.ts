@@ -100,7 +100,8 @@ export const DELETE: APIRoute = async ({ request }) => {
   if (!slug) return json({ ok: false, error: 'slug required' }, 400);
 
   try {
-    await deleteItem('campaign', slug, await editorOf(request));
+    const outcome = await deleteItem('campaign', slug, await editorOf(request));
+    if (!outcome.ok) return json(outcome, 409);
     await flushItem(new URL(request.url).origin, 'campaign', slug);
   } catch (err) {
     console.error('admin/pages: delete failed', err);

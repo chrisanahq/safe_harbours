@@ -70,14 +70,14 @@
 
   // Inline "Remove → are you sure?" so a misclick can't delete content. Works
   // for both a block card (.section__head) and a repeater item (.rep-head).
-  function confirmRemove(li, onYes) {
+  function confirmRemove(li, onYes, question = 'Delete this?') {
     const head = li.querySelector('.section__head') ?? li.querySelector('.rep-head');
     const btn = head.querySelector('[data-remove]') ?? head.querySelector('[data-rep-remove]');
     btn.style.display = 'none';
     li.classList.add('confirming');
     const wrap = document.createElement('span');
     wrap.className = 'confirm';
-    wrap.innerHTML = 'Delete this? <button type="button" class="yes">Delete</button><button type="button" class="no">Keep</button>';
+    wrap.innerHTML = question + ' <button type="button" class="yes">Delete</button><button type="button" class="no">Keep</button>';
     head.appendChild(wrap);
     wrap.querySelector('.no').addEventListener('click', () => { wrap.remove(); btn.style.display = ''; li.classList.remove('confirming'); });
     wrap.querySelector('.yes').addEventListener('click', () => { onYes(); });
@@ -292,6 +292,7 @@
   list.addEventListener('input', (e) => {
     const box = e.target.closest('[data-field], [data-subfield]');
     if (!box) return;
+    if (box.matches(UNDER)) syncMoveButtons(); // what moves along with the one above changes
     // A text that isn't on the page yet is put there by the redraw that is coming, if
     // one is. Otherwise ask for one, as for a switch or a choice, which change the layout.
     if (paint(box)) save();
@@ -299,12 +300,44 @@
     else saveAndReload();
   });
 
+  // ---- Items that sit under another (the menu) -------------------------------------
+  // An item with its "under" switch on belongs to the first one above it without. It is
+  // moved with that one, and nothing is dropped between an item and what sits under it.
+  // The first of all has nothing to sit under: its switch is off (syncMoveButtons).
+  const UNDER = '[data-subfield="under"]';
+  const isItem = (el) => Boolean(el && el.matches('[data-rep-item]'));
+  const isUnder = (el) => isItem(el) && el.querySelector(UNDER)?.checked === true;
+  /** What sits under an item, in order. */
+  function underIt(item) {
+    const out = [];
+    if (!isUnder(item)) for (let el = item.nextElementSibling; isUnder(el); el = el.nextElementSibling) out.push(el);
+    return out;
+  }
+  /** After an item was dropped somewhere: what sits under it (`own`) comes along, and what sat under the one above it stays there. */
+  function settle(item, own) {
+    if (isUnder(item)) return;
+    item.after(...own);
+    const others = [];
+    for (let el = (own.at(-1) || item).nextElementSibling; isUnder(el); el = el.nextElementSibling) others.push(el);
+    if (isItem(item.previousElementSibling)) item.before(...others);
+  }
+  /** Take an item away. What sat under it would otherwise go under the item above. */
+  function removeItem(item) {
+    for (const el of underIt(item)) el.querySelector(UNDER).checked = false;
+    item.remove();
+  }
+
   // Repeater item drag-reorder — one Sortable per repeater container, set up lazily.
   const repSortables = new WeakSet();
   function ensureRepSortable(wrap) {
     if (!window.Sortable || repSortables.has(wrap)) return;
     repSortables.add(wrap);
-    new window.Sortable(wrap, { handle: '.rep-grip', animation: 150, ghostClass: 'dragging', onEnd: () => { saveAndReload(); syncMoveButtons(); } });
+    let own = [];
+    new window.Sortable(wrap, {
+      handle: '.rep-grip', animation: 150, ghostClass: 'dragging',
+      onStart: (e) => { own = underIt(e.item); },
+      onEnd: (e) => { settle(e.item, own); saveAndReload(); syncMoveButtons(); },
+    });
   }
   const initRepSortables = (scope) => scope.querySelectorAll('[data-rep]').forEach(ensureRepSortable);
 
@@ -316,8 +349,25 @@
     if (dir === 'up') el.parentNode.insertBefore(el, sib); else el.parentNode.insertBefore(sib, el);
     return true;
   }
+  /** The same for a list item: past the whole item beside it, with what sits under each. */
+  function moveItem(item, dir) {
+    const own = underIt(item);
+    if (isUnder(item)) return moveEl(item, dir, '[data-rep-item]');
+    if (dir === 'down') {
+      const next = (own.at(-1) || item).nextElementSibling;
+      if (!isItem(next)) return false;
+      (underIt(next).at(-1) || next).after(item, ...own);
+      return true;
+    }
+    let above = item.previousElementSibling;
+    if (!isItem(above)) return false;
+    while (isUnder(above) && isItem(above.previousElementSibling)) above = above.previousElementSibling;
+    above.before(item, ...own);
+    return true;
+  }
   // Disable the ↑ of the first / ↓ of the last item so the edge buttons aren't
-  // focusable no-ops. Runs after every add/remove/reorder.
+  // focusable no-ops, and the "under" switch of the first. Runs after every
+  // add/remove/reorder.
   function syncMoveButtons() {
     const blocks = cards();
     blocks.forEach((li, i) => {
@@ -332,7 +382,10 @@
         const up = item.querySelector('.rep-head [data-rep-move="up"]');
         const down = item.querySelector('.rep-head [data-rep-move="down"]');
         if (up) up.disabled = i === 0;
-        if (down) down.disabled = i === items.length - 1;
+        const under = item.querySelector(UNDER);
+        if (under) under.disabled = i === 0;
+        if (under && i === 0) under.checked = false;
+        if (down) down.disabled = i + underIt(item).length === items.length - 1;
       });
     }
   }
@@ -350,7 +403,7 @@
     }
     if (e.target.matches('[data-rep-move]')) {
       const item = e.target.closest('[data-rep-item]');
-      if (moveEl(item, e.target.getAttribute('data-rep-move'), '[data-rep-item]')) { syncMoveButtons(); saveAndReload(); refocusMove(item, e.target); }
+      if (moveItem(item, e.target.getAttribute('data-rep-move'))) { syncMoveButtons(); saveAndReload(); refocusMove(item, e.target); }
       return;
     }
     if (e.target.matches('[data-add-here]')) { addAbove(e.target.closest('[data-block]')); return; }
@@ -360,7 +413,7 @@
       return;
     }
     if (e.target.matches('[data-remove]')) { const li = e.target.closest('[data-block]'); confirmRemove(li, () => { li.remove(); renumber(); syncMoveButtons(); saveAndReload(); }); return; }
-    if (e.target.matches('[data-rep-remove]')) { const item = e.target.closest('[data-rep-item]'); confirmRemove(item, () => { item.remove(); syncMoveButtons(); saveAndReload(); }); return; }
+    if (e.target.matches('[data-rep-remove]')) { const item = e.target.closest('[data-rep-item]'); confirmRemove(item, () => { removeItem(item); syncMoveButtons(); saveAndReload(); }, underIt(item).length ? 'Delete only this one?' : undefined); return; }
     if (e.target.matches('[data-rep-add]')) {
       const li = e.target.closest('[data-block]');
       const f = specOf(li.dataset.kind).fields.find((x) => x.n === e.target.getAttribute('data-rep-add'));

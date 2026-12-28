@@ -2,20 +2,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { env, settled } from '../test/cloudflare-workers';
 import { testDb } from '../test/d1';
-import { getPageStrict, savePageDraft } from './lib/landing-pages';
+import { getPageStrict, getPublishedPageCached, savePageDraft } from './lib/landing-pages';
 import { publishLater } from './lib/later';
-import { saveRedirect } from './lib/redirects';
+import { publishDraft } from './lib/publish';
+import { invalidateRedirectCache, saveRedirect } from './lib/redirects';
 import { onRequest } from './middleware';
 
-beforeEach(() => { Object.assign(env, { DB: testDb().d1, ADMIN_TOKEN: 'pw' }); });
-afterEach(() => { for (const k of ['DB', 'ADMIN_TOKEN']) Reflect.deleteProperty(env, k); });
+let db: ReturnType<typeof testDb>;
+beforeEach(() => {
+  db = testDb();
+  Object.assign(env, { DB: db.d1, ADMIN_TOKEN: 'pw' });
+  // What is remembered between visits goes by the clock, so it only moves forward in this file.
+  vi.useFakeTimers({ now: new Date('2027-01-01T15:00:00Z') });
+});
+afterEach(() => { for (const k of ['DB', 'ADMIN_TOKEN']) Reflect.deleteProperty(env, k); vi.useRealTimers(); });
 
 /** Where a visit ends up: the redirect's target, or 'the page'. */
-async function visit(path: string, signedIn = false) {
+async function visit(path: string, signedIn = false, answer = () => Promise.resolve(new Response('the page'))) {
   const url = new URL(path, 'https://x.example');
   const request = new Request(url, { headers: signedIn ? { cookie: 'sh_admin=pw' } : {} });
   const context = { request, url, locals: {}, routePattern: '/[...slug]' } as unknown as Parameters<typeof onRequest>[0];
-  const res = await onRequest(context, () => Promise.resolve(new Response('the page')));
+  const res = await onRequest(context, answer);
   return res && (res.headers.get('Location') ?? (await res.text()));
 }
 
@@ -38,11 +45,74 @@ describe('a redirected address', () => {
   });
 });
 
-describe('a page that was to go live by now', () => {
-  afterEach(() => { vi.useRealTimers(); });
+describe('an address that changed a moment ago, in a copy of the Worker that remembers otherwise', () => {
+  /** What an editor does in another copy: this one is not told. */
+  let elsewhere: typeof import('./lib/page-actions');
+  /** A visit answered as the catch-all route does: the page live at the address, or "page not found". */
+  const ask = (path: string) => visit(path, false, async () => {
+    const page = await getPublishedPageCached(path.slice(1));
+    return page ? new Response(page.title) : new Response('Not found', { status: 404, headers: { 'content-type': /\.\w+$/.test(path) ? 'text/plain' : 'text/html' } });
+  });
+  /** Every address a visitor goes through, and what they end up with. */
+  const follow = async (path: string) => {
+    const way = [path];
+    while (way.length < 9 && way.at(-1)?.startsWith('/')) way.push((await ask(way.at(-1) ?? '')) ?? '');
+    return way.join(' ');
+  };
+  const later = (seconds: number) => vi.advanceTimersByTime(seconds * 1000);
 
+  beforeEach(async () => {
+    vi.resetModules();
+    Object.assign((await import('../test/cloudflare-workers')).env, env);
+    elsewhere = await import('./lib/page-actions');
+    invalidateRedirectCache();
+    await savePageDraft({ slug: 'spring', title: 'Spring', description: '', blocks: [], noindex: false, inNav: false });
+    await publishDraft('campaign', 'spring', '');
+  });
+
+  it('leads on within 5 seconds, there and back, and never in a circle', async () => {
+    expect(await ask('/no-such-page')).toBe('Not found');
+    later(1);
+    await elsewhere.changeAddress('campaign', 'spring', 'summer');
+    later(4);
+    expect(await follow('/spring')).toBe('/spring /summer Spring');
+    expect(await follow('/Spring')).toBe('/Spring /spring /summer Spring');
+    later(1);
+    await elsewhere.changeAddress('campaign', 'summer', 'spring');
+    for (let i = 0; i < 4; i++) { expect(await follow('/spring')).toMatch(/Spring$|Not found$/); later(1); }
+    expect(await follow('/spring')).toBe('/spring Spring');
+    expect(await follow('/summer')).toBe('/summer /spring Spring');
+  });
+
+  it('still leads on when the redirects can’t be read', async () => {
+    await saveRedirect('/old', '/spring', 301);
+    expect(await ask('/old')).toBe('/spring');
+    db.sqlite.exec('DROP TABLE redirects');
+    later(600);
+    expect(await ask('/old')).toBe('/spring');
+    expect(await ask('/no-such-page')).toBe('Not found');
+  });
+
+  it('is looked up at most once in 5 seconds, however many unknown addresses are asked for, and not for a file', async () => {
+    await ask('/no-such-page');
+    const asked = vi.spyOn(db.d1, 'prepare');
+    const reads = () => asked.mock.calls.filter(([sql]) => sql.includes('FROM redirects')).length;
+    later(6);
+    await ask('/wp-login.php');
+    expect(reads()).toBe(0);
+    await Promise.all(Array.from({ length: 20 }, (_, i) => ask(`/unknown-${i}`)));
+    later(4);
+    for (let i = 20; i < 30; i++) await ask(`/unknown-${i}`);
+    expect(reads()).toBe(1);
+    later(1);
+    await ask('/unknown-30');
+    expect(reads()).toBe(2);
+  });
+});
+
+describe('a page that was to go live by now', () => {
   it('does because someone visits, whatever page they ask for', async () => {
-    vi.useFakeTimers({ now: new Date('2027-03-01T15:00:00Z') });
+    vi.setSystemTime(new Date('2027-03-01T15:00:00Z'));
     await savePageDraft({ slug: 'spring', title: 'Spring', description: '', blocks: [], noindex: false, inNav: false });
     await publishLater('campaign', 'spring', '2027-03-02', '09:00', '');
     await visit('/our-story');

@@ -12,7 +12,9 @@ const picture = (n: number, more: object = {}) => ({ src: `/p${n}.jpg`, img: { j
 let sent: { url: string; method: string; json?: { src?: string; alt?: string } }[];
 let uses: { on: string[]; old: number };
 let listed: boolean; // whether the list of pictures can be read
+let library: ReturnType<typeof picture>[]; // what the site has, newest first
 let uploading: Promise<unknown> | null; // held back until the test lets it end
+let listing: Promise<unknown> | null; // the same, for the list of pictures
 let shown: { box: (o: object) => string; show: (i: Element, untouched?: boolean) => void };
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -37,17 +39,19 @@ beforeEach(() => {
   sent = [];
   uses = { on: [], old: 0 };
   listed = true;
+  library = [picture(1), picture(2, { alt: 'Two boats' }), picture(3, { uploaded: false })];
   uploading = null;
+  listing = null;
   const w = window as unknown as Record<string, unknown>;
   // eslint-disable-next-line @typescript-eslint/no-implied-eval -- runs the shipped scripts under test
   (new Function(readWeb('public/assets/admin-request.js')) as () => void)();
   w.shRequest = (url: string, { json, method }: { json?: { src?: string }; method?: string } = {}) => {
     sent.push({ url, method: method ?? (json ? 'POST' : 'GET'), json });
     if (url === '/api/admin/pictures' && !json && !listed) return Promise.resolve({ ok: false, error: 'No connection' });
-    const data = url.includes('uses=') ? uses : json ? {} : { pictures: [picture(1), picture(2, { alt: 'Two boats' }), picture(3, { uploaded: false })] };
-    return Promise.resolve({ ok: true, data });
+    const data = url.includes('uses=') ? uses : json ? {} : { pictures: library.map((p) => ({ ...p })) };
+    return Promise.resolve('pictures' in data ? listing : null).then(() => ({ ok: true, data }));
   };
-  w.shUploadImage = async () => { await uploading; return { ok: true, picture: picture(9) }; };
+  w.shUploadImage = async () => { await uploading; library.unshift(picture(9)); return { ok: true, picture: picture(9) }; };
   // Each test's own copy: the listeners of earlier ones find no box of theirs.
   document.body.replaceWith(document.createElement('body'));
   const add = vi.spyOn(document, 'addEventListener').mockImplementation((_n: string, f: EventListenerOrEventListenerObject) => { document.body.addEventListener('click', f); });
@@ -152,6 +156,63 @@ describe('the library in the window', () => {
     listed = true;
     await press('Choose a picture…');
     expect([...document.querySelectorAll('.pictures__one')].map((b) => b.getAttribute('title'))).toEqual(['Picture 9', 'Picture 1', 'Picture 2', 'Picture 3']);
+  });
+
+  const names = () => [...document.querySelectorAll('.pictures__one')].map((b) => b.getAttribute('title'));
+  /** Hold the list back from now on. Returns what lets it come. */
+  const holdList = () => {
+    let come: (v?: unknown) => void = () => undefined;
+    listing = new Promise((r) => { come = r; });
+    return async () => { come(); await settle(); };
+  };
+
+  it('offers a picture no longer once someone else has deleted it, and shows the ones they added', async () => {
+    page({ kind: 'image', value: JSON.stringify({ jpg: '/p1.jpg', alt: 'Its own words here' }) });
+    await press('Choose a picture…');
+    await press('Cancel');
+    library = [picture(4), ...library.slice(1)];
+    const come = holdList();
+    await press('Choose a picture…');
+    expect(names()).toEqual(['Picture 1', 'Picture 2', 'Picture 3']); // the last list, until the new one is there
+    expect(words().value).toBe('Its own words here');
+    await come();
+    expect(names()).toEqual(['Picture 4', 'Picture 2', 'Picture 3']);
+    expect(q('.pictures__status').textContent).toBe('That picture was deleted. Choose another one.');
+    expect(() => button('Use this picture')).toThrow();
+  });
+
+  it('leaves the person where they are when the list comes', async () => {
+    const { input } = page({ kind: 'image', value: JSON.stringify({ jpg: '/p1.jpg' }) });
+    await press('Choose a picture…');
+    await press('Cancel');
+    library = [picture(4), ...library];
+    let come = holdList();
+    await press('Choose a picture…');
+    document.querySelectorAll<HTMLButtonElement>('.pictures__one')[1].focus();
+    await come();
+    expect(document.activeElement).toBe(document.querySelector('.pictures__one[title="Picture 2"]'));
+    await press('Cancel');
+    come = holdList();
+    await press('Choose a picture…');
+    document.querySelector<HTMLButtonElement>('.pictures__one[title="Picture 2"]')?.click();
+    describeAs('My careful words');
+    await come();
+    expect([q('.pictures__name').textContent, words().value]).toEqual(['Picture 2', 'My careful words']);
+    expect(q('[aria-pressed="true"]').title).toBe('Picture 2');
+    await press('Use this picture');
+    expect(JSON.parse(input.value)).toEqual({ ...picture(2).img, alt: 'My careful words' });
+  });
+
+  it('goes by the newest list, also when an older one comes after it', async () => {
+    page({ kind: 'image', value: '{}' });
+    const come = holdList();
+    await press('Choose a picture…');
+    await press('Cancel');
+    listing = null;
+    library = library.slice(1);
+    await press('Choose a picture…');
+    await come();
+    expect(names()).toEqual(['Picture 2', 'Picture 3']);
   });
 
   it('moves a keyboard on to the picture that was picked', async () => {
