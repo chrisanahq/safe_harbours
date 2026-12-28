@@ -1,16 +1,17 @@
 ---
 // Site-wide Search & AI overview in /admin: evaluates every main page, campaign
 // page, and resource article using the same shared engine as the editor panel
-// (lib/seo-check.ts), highlighting missing descriptions, missing alt text,
-// duplicate titles/focus phrases, and AI citation readiness at a glance.
+// (lib/seo-check.ts). On the left, how the site is doing and what to fix first; each
+// line there narrows the list of pages on the right, which is grouped by type.
 export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../../lib/admin';
 import { notLoaded } from '../../../lib/admin-load-error';
-import { runSiteSeoAuditStrict, type AuditRow, type SiteAuditSummary } from '../../../lib/seo-audit';
-import type { CheckStatus } from '../../../lib/seo-check';
+import { pageIssues, runSiteSeoAuditStrict, type SiteAuditSummary } from '../../../lib/seo-audit';
+import { scoreWords, type CheckStatus } from '../../../lib/seo-check';
 import { workerSetting } from '../../../lib/worker-env';
+import '../../../styles/seo-status.css';
 
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
 
@@ -23,401 +24,354 @@ try {
 }
 
 const aiConfigured = workerSetting('ANTHROPIC_API_KEY') !== '';
+const pagesWord = (n: number) => (n === 1 ? '1 page' : `${n} pages`);
 
-const STATUS_WORDS: Record<CheckStatus, string> = {
-  good: 'Good',
-  ok: 'OK',
-  bad: 'Needs work',
-};
+const STATES: { status: CheckStatus; name: string; count: number }[] = [
+  { status: 'bad' as const, name: 'Need work', count: audit.bad },
+  { status: 'ok' as const, name: 'Could be better', count: audit.ok },
+  { status: 'good' as const, name: 'Look good', count: audit.good },
+].filter((s) => s.count > 0);
 
-const KIND_WORDS = {
-  page: 'Main page',
-  campaign: 'Campaign page',
-  article: 'Article',
-} as const;
-
-function topIssues(row: AuditRow): string[] {
-  const all = [...row.report.search.items, ...row.report.ai.items].filter((i) => i.status !== 'good');
-  all.sort((a, b) => (a.status === 'bad' ? 0 : 1) - (b.status === 'bad' ? 0 : 1));
-  const notes = all.slice(0, 2).map((i) => i.label);
-  if (row.duplicateTitlePeers.length > 0) {
-    notes.unshift(`Same search title as ${row.duplicateTitlePeers[0]}`);
-  }
-  return notes.slice(0, 2);
-}
-
-// Sort worst-first so staff immediately see pages that need attention.
+// Worst first within each type, so staff see the pages that need attention.
 const ORDER: Record<CheckStatus, number> = { bad: 0, ok: 1, good: 2 };
-const rows = [...audit.rows].sort(
-  (a, b) => ORDER[a.worst] - ORDER[b.worst] || a.name.localeCompare(b.name),
-);
+const GROUPS = [
+  { kind: 'page', name: 'Main pages' },
+  { kind: 'campaign', name: 'Campaign pages' },
+  { kind: 'article', name: 'Articles' },
+]
+  .map((g) => ({
+    ...g,
+    rows: audit.rows
+      .filter((r) => r.kind === g.kind)
+      .sort((a, b) => ORDER[a.worst] - ORDER[b.worst] || a.name.localeCompare(b.name, 'en-CA', { numeric: true }))
+      .map((r) => ({ ...r, issues: pageIssues(r) })),
+  }))
+  .filter((g) => g.rows.length > 0);
+
+const FIRST_FIXES = 6; // the rest open with "Show more"
+const ISSUES_SHOWN = 2;
 ---
 <AdminLayout title="Search & AI" active="seo">
   <main class="wrap">
     <header class="head">
-      <div>
-        <h1>Search &amp; AI readiness</h1>
-        <p class="muted intro">
-          How each page and article looks to Google and to AI assistants (ChatGPT, Perplexity, Claude, and Google AI Overviews).
-          Open any item to see its live checklist and fix issues.
-        </p>
-      </div>
+      <h1>Search &amp; AI readiness</h1>
+      <p class="muted">
+        How your pages look to Google and to AI assistants such as ChatGPT, Perplexity and Claude.
+        Pick something to fix, then open a page to see its checklist.
+      </p>
     </header>
 
-    <section class="summary" aria-label="Site summary">
-      <div class="stat">
-        <span class="stat__num">{audit.total}</span>
-        <span class="stat__label">Pages checked</span>
-      </div>
-      <div class="stat stat--bad">
-        <span class="stat__num">{audit.bad}</span>
-        <span class="stat__label">Need work</span>
-      </div>
-      <div class="stat stat--ok">
-        <span class="stat__num">{audit.ok}</span>
-        <span class="stat__label">To polish</span>
-      </div>
-      <div class="stat stat--good">
-        <span class="stat__num">{audit.good}</span>
-        <span class="stat__label">Looking good</span>
-      </div>
-    </section>
+    <div class="cols">
+      <aside class="rail" aria-label="Narrow the list of pages">
+        <section class="card">
+          <h2>{audit.good} of {pagesWord(audit.total)} {audit.good === 1 ? 'looks' : 'look'} good</h2>
+          <div class="bar" aria-hidden="true">
+            {STATES.map((s) => <span data-status={s.status} style={`flex-grow: ${s.count}`}></span>)}
+          </div>
+          <ul class="picks" role="list">
+            {STATES.map((s) => (
+              <li>
+                <button type="button" class="pick" data-show={`status:${s.status}`} data-title={s.name} data-status={s.status} aria-pressed="false">
+                  <span class="seo-mark" aria-hidden="true"></span>
+                  <span class="pick__name">{s.name}</span>
+                  <span class="pick__count">{s.count}<span class="vh"> {s.count === 1 ? 'page' : 'pages'}</span></span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
 
-    <section class="health" aria-label="Site-wide signals">
-      <h2 class="grouphead">Site-wide search &amp; AI signals</h2>
-      <div class="signals">
-        <div class="signal">
-          <span class="signal__dot signal__dot--good" aria-hidden="true"></span>
-          <span><strong>AI crawlers welcomed</strong> — <code>/robots.txt</code> allows ChatGPT, Perplexity, Claude, and Google</span>
+        <section class="card">
+          <h2>What to fix first</h2>
+          {audit.fixes.length === 0 && <p class="muted none">Nothing to fix right now.</p>}
+          <ul class="picks" role="list" id="fixes">
+            {audit.fixes.map((f, i) => (
+              <li hidden={i >= FIRST_FIXES}>
+                <button type="button" class="pick" data-show={`fix:${f.id}`} data-title={f.label} data-status={f.worst} aria-pressed="false">
+                  <span class="seo-mark" aria-hidden="true"></span>
+                  <span class="pick__name">{f.label}</span>
+                  <span class="pick__count">{f.pages}<span class="vh"> {f.pages === 1 ? 'page' : 'pages'}</span></span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {audit.fixes.length > FIRST_FIXES && (
+            <button type="button" class="btn btn--quiet more" id="more-fixes" aria-controls="fixes">Show {audit.fixes.length - FIRST_FIXES} more</button>
+          )}
+        </section>
+      </aside>
+
+      <div class="list">
+        <div class="list__head" id="list-head">
+          <div class="list__title" role="status">
+            <h2 id="list-title">All pages</h2>
+            <span class="muted" id="list-count">{pagesWord(audit.total)}</span>
+          </div>
+          <button type="button" class="btn btn--ghost list__reset" id="show-all" hidden>Show all pages</button>
+          {GROUPS.length > 1 && (
+            <div class="kinds" role="group" aria-label="Type of page">
+              <button type="button" data-kind="all" aria-pressed="true">All</button>
+              {GROUPS.map((g) => <button type="button" data-kind={g.kind} aria-pressed="false">{g.name.replace(' pages', '')}</button>)}
+            </div>
+          )}
         </div>
-        <div class="signal">
-          <span class="signal__dot signal__dot--good" aria-hidden="true"></span>
-          <span><strong>Live AI &amp; search indexes</strong> — <a href="/llms.txt" target="_blank" rel="noopener">/llms.txt</a>, <a href="/sitemap.xml" target="_blank" rel="noopener">/sitemap.xml</a>, and <a href="/feed" target="_blank" rel="noopener">/feed</a> update automatically</span>
-        </div>
-        <div class="signal">
-          <span class="signal__dot signal__dot--good" aria-hidden="true"></span>
-          <span><strong>Structured data active</strong> — Organization, Article, FAQPage, JobPosting, and Breadcrumbs added automatically</span>
-        </div>
-        <div class="signal">
-          <span class={`signal__dot ${aiConfigured ? 'signal__dot--good' : 'signal__dot--ok'}`} aria-hidden="true"></span>
-          <span>
-            <strong>AI review button:</strong>
-            {aiConfigured
-              ? ' ready inside every page and article editor.'
-              : ' off until ANTHROPIC_API_KEY is added in Cloudflare Worker secrets (instant local checks still work).'}
-          </span>
-        </div>
+
+        <p class="card none" id="none" hidden>No pages here match. Pick another type, or show all pages.</p>
+
+        {GROUPS.map((g) => (
+          <section class="card group" data-group={g.kind} aria-labelledby={`group-${g.kind}`}>
+            <div class="group__head">
+              <h3 id={`group-${g.kind}`}>{g.name} <span class="muted" data-group-count>{g.rows.length}</span></h3>
+              <span class="group__col" aria-hidden="true">Search</span>
+              <span class="group__col" aria-hidden="true">AI</span>
+            </div>
+            <ul role="list">
+              {g.rows.map((row) => (
+                <li class="row" data-worst={row.worst} data-fixes={row.issues.map((i) => i.id).join(' ')}>
+                  <div class="row__main">
+                    <p class="row__top">
+                      <a class="row__name" href={row.editHref} title={row.path}>{row.name}</a>
+                      {row.job && <span class="tag">Job</span>}
+                      {!row.published && <span class="tag tag--draft">Draft</span>}
+                      {row.noindex && <span class="tag">Hidden from search</span>}
+                    </p>
+                    {row.issues.length > 0 && (
+                      <ul class="row__issues" role="list">
+                        {row.issues.map((issue, i) => <li data-fix={issue.id} hidden={i >= ISSUES_SHOWN}>{issue.label}</li>)}
+                        {row.issues.length > ISSUES_SHOWN && <li data-rest>+{row.issues.length - ISSUES_SHOWN} more</li>}
+                      </ul>
+                    )}
+                    {row.focusPhrase && (
+                      <p class="row__focus">
+                        Focus phrase: <strong>{row.focusPhrase}</strong>{row.duplicateFocusPeers.length > 0 && ` (also on ${row.duplicateFocusPeers[0]})`}
+                      </p>
+                    )}
+                  </div>
+                  {([['Search', row.report.search], ['AI', row.report.ai]] as const).map(([name, score]) => (
+                    <span class="seo-score row__score" data-status={score.status}>
+                      <span class="seo-mark" aria-hidden="true"></span>
+                      <span><span class="row__which">{name}: </span>{scoreWords(score)}</span>
+                    </span>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+
+        <section class="auto" aria-labelledby="auto-title">
+          <h2 id="auto-title">Looked after for you</h2>
+          <dl>
+            <div data-status="good">
+              <dt><span class="seo-mark" aria-hidden="true"></span>AI assistants may read the site</dt>
+              <dd>ChatGPT, Perplexity, Claude and Google are welcomed in <a href="/robots.txt" target="_blank" rel="noopener">robots.txt</a>.</dd>
+            </div>
+            <div data-status="good">
+              <dt><span class="seo-mark" aria-hidden="true"></span>Lists of your pages stay up to date</dt>
+              <dd><a href="/sitemap.xml" target="_blank" rel="noopener">sitemap.xml</a>, <a href="/llms.txt" target="_blank" rel="noopener">llms.txt</a> and <a href="/feed" target="_blank" rel="noopener">the feed</a> update by themselves.</dd>
+            </div>
+            <div data-status="good">
+              <dt><span class="seo-mark" aria-hidden="true"></span>Pages are labelled for search engines</dt>
+              <dd>Structured data for the organization, articles, FAQs, jobs and breadcrumbs is added automatically.</dd>
+            </div>
+            <div data-status={aiConfigured ? 'good' : 'ok'}>
+              <dt><span class="seo-mark" aria-hidden="true"></span>{aiConfigured ? '“Ask AI to review” is on' : '“Ask AI to review” is off'}</dt>
+              <dd>
+                {aiConfigured
+                  ? 'You’ll find it in the Search & AI check of every page and article.'
+                  : <Fragment>To turn it on, add <code>ANTHROPIC_API_KEY</code> to the Cloudflare Worker’s secrets. All the other checks work without it.</Fragment>}
+              </dd>
+            </div>
+          </dl>
+        </section>
       </div>
-
-      {(audit.missingDescriptions > 0 || audit.missingAltPages > 0 || audit.duplicateFocusCount > 0 || audit.duplicateTitleCount > 0) && (
-        <div class="callouts">
-          {audit.missingDescriptions > 0 && (
-            <span class="callout">{audit.missingDescriptions} missing or cut-off search {audit.missingDescriptions === 1 ? 'description' : 'descriptions'}</span>
-          )}
-          {audit.missingAltPages > 0 && (
-            <span class="callout">{audit.missingAltPages} {audit.missingAltPages === 1 ? 'page has' : 'pages have'} pictures without descriptions</span>
-          )}
-          {audit.duplicateTitleCount > 0 && (
-            <span class="callout">{audit.duplicateTitleCount} duplicate search titles</span>
-          )}
-          {audit.duplicateFocusCount > 0 && (
-            <span class="callout">{audit.duplicateFocusCount} shared focus phrases</span>
-          )}
-        </div>
-      )}
-    </section>
-
-    <div class="filters" role="group" aria-label="Filter pages">
-      <button type="button" class="filter" data-filter="all" aria-pressed="true">All ({audit.total})</button>
-      <button type="button" class="filter" data-filter="bad" aria-pressed="false">Needs work ({audit.bad})</button>
-      <button type="button" class="filter" data-filter="page" aria-pressed="false">Main pages</button>
-      <button type="button" class="filter" data-filter="campaign" aria-pressed="false">Campaign pages</button>
-      <button type="button" class="filter" data-filter="article" aria-pressed="false">Articles</button>
     </div>
-
-    <ul class="rows" id="audit-rows" role="list">
-      {rows.map((row) => {
-        const issues = topIssues(row);
-        return (
-          <li class="row" data-kind={row.kind} data-worst={row.worst}>
-            <div class="row__main">
-              <div class="row__top">
-                <a class="row__name" href={row.editHref}>{row.name}</a>
-                <span class="row__kind">{row.job ? 'Job page' : KIND_WORDS[row.kind]}</span>
-                {!row.published && <span class="row__tag">Draft</span>}
-                {row.noindex && <span class="row__tag">Hidden</span>}
-              </div>
-              <span class="row__path muted">{row.path}</span>
-              {row.focusPhrase && (
-                <span class="row__focus">
-                  Focus phrase: <strong>{row.focusPhrase}</strong>
-                  {row.duplicateFocusPeers.length > 0 && (
-                    <span class="row__dup"> (also on {row.duplicateFocusPeers[0]})</span>
-                  )}
-                </span>
-              )}
-              {issues.length > 0 && (
-                <ul class="row__issues" role="list">
-                  {issues.map((note) => <li>{note}</li>)}
-                </ul>
-              )}
-            </div>
-
-            <div class="row__scores">
-              <span class="pill" data-status={row.report.search.status}>
-                Search: {STATUS_WORDS[row.report.search.status]} ({row.report.search.passed}/{row.report.search.total})
-              </span>
-              <span class="pill" data-status={row.report.ai.status}>
-                AI: {STATUS_WORDS[row.report.ai.status]} ({row.report.ai.passed}/{row.report.ai.total})
-              </span>
-              <a class="row__edit" href={row.editHref}>Edit →</a>
-            </div>
-          </li>
-        );
-      })}
-    </ul>
   </main>
 
   <style>
-    .wrap { max-width: 960px; margin: 0 auto; padding: 2.25rem 1.5rem 4rem; }
+    .wrap { max-width: 1200px; margin: 0 auto; padding: 2.25rem 1.5rem 4rem; }
+    .head { margin-bottom: 1.75rem; }
+    .head p { margin: 0; max-width: 66ch; }
     h1 { font-size: 1.6rem; margin: 0 0 0.4rem; }
-    .intro { margin: 0 0 1.5rem; max-width: 66ch; }
+    h2 { font-size: 1.05rem; line-height: 1.35; margin: 0; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    [hidden] { display: none !important; }
+    .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-    .summary {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 0.75rem;
-      margin-bottom: 1.5rem;
+    .cols { display: grid; grid-template-columns: 19rem minmax(0, 1fr); gap: 2rem; align-items: start; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+    .none { margin: 0; color: var(--muted); }
+    .card.none { padding: 1.25rem; }
+
+    /* The left side: how the site is doing, and what to fix. */
+    .rail { display: grid; gap: 1rem; }
+    .rail .card { padding: 1.1rem 0.6rem 0.6rem; }
+    .rail h2, .rail .none { padding-inline: 0.6rem; }
+    .rail .none { padding-block: 0.4rem 0.6rem; }
+    .bar { display: flex; gap: 3px; height: 0.7rem; margin: 0.85rem 0.6rem 0.6rem; }
+    .bar span { min-width: 0.5rem; background: var(--mark); }
+    .bar span:first-child { border-radius: 999px 0 0 999px; }
+    .bar span:last-child { border-radius: 0 999px 999px 0; }
+    .bar span:only-child { border-radius: 999px; }
+    .picks { display: grid; gap: 1px; }
+    .rail h2 + .picks { margin-top: 0.5rem; }
+
+    .pick {
+      display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 0.6rem;
+      width: 100%; padding: 0.5rem 0.6rem; border: 0; border-radius: 7px; background: none;
+      font: inherit; font-size: 0.93rem; line-height: 1.35; color: var(--ink); text-align: left; cursor: pointer;
+    }
+    .pick .seo-mark { margin-top: 0.08rem; }
+    .pick__count { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); }
+    .pick:hover { background: var(--bg); }
+    .pick[aria-pressed='true'] { background: var(--control-active); font-weight: 600; }
+    .pick[aria-pressed='true'] .pick__count { color: var(--ink); }
+    .more { margin: 0.15rem 0 0; padding: 0.4rem 0.6rem; font-size: 0.88rem; }
+
+    /* The right side: the pages. */
+    .list { display: grid; gap: 1rem; min-width: 0; }
+    .list__head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 0.9rem; min-height: 2.25rem; scroll-margin-top: 1rem; }
+    .list__title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6rem; }
+    .list__reset { padding: 0.25rem 0.7rem; font-size: 0.86rem; }
+    .kinds { display: inline-flex; margin-left: auto; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+    .kinds button { font: inherit; font-size: 0.86rem; font-weight: 600; padding: 0.35rem 0.8rem; border: 0; border-left: 1px solid var(--line); background: #fff; color: var(--muted); cursor: pointer; }
+    .kinds button:first-child { border-left: 0; }
+    .kinds button:hover { background: var(--bg); }
+    .kinds button[aria-pressed='true'] { background: var(--control-active); color: var(--brand-deep); }
+    .kinds button:focus-visible { outline-offset: -2px; }
+
+    .group { overflow: clip; }
+    .group__head, .row { display: grid; grid-template-columns: minmax(0, 1fr) 6.75rem 6.75rem; column-gap: 0.9rem; padding-inline: 1.15rem; }
+    .group__head { align-items: baseline; padding-block: 0.7rem; border-bottom: 1px solid var(--line); }
+    .group__head h3 { font-size: 0.95rem; margin: 0; }
+    .group__head h3 .muted { font-weight: 600; margin-left: 0.2rem; }
+    .group__col { font-size: 0.84rem; font-weight: 600; color: var(--muted); }
+
+    .row { position: relative; align-items: center; padding-block: 0.7rem; }
+    .row + .row { border-top: 1px solid var(--line); }
+    .row:hover { background: #fff; }
+    .row:hover .row__name { text-decoration: underline; }
+    .row p { margin: 0; }
+    .row__main { display: grid; gap: 0.1rem; min-width: 0; }
+    .row__top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.5rem; }
+    .row__name { font-weight: 600; font-size: 1rem; line-height: 1.35; color: var(--ink); text-decoration: none; }
+    .row__name::after { content: ''; position: absolute; inset: 0; } /* the whole line opens the page */
+    .row__name:focus-visible { outline: none; }
+    .row:has(.row__name:focus-visible) { outline: 2px solid var(--brand); outline-offset: -2px; }
+    .row__issues { font-size: 0.88rem; line-height: 1.45; color: var(--muted); }
+    .row__issues li { display: inline; }
+    .row__issues li:has(~ li:not([hidden]))::after { content: ' · ' / ''; } /* stays with the words before it when the line wraps */
+    .row__focus { font-size: 0.88rem; color: var(--muted); }
+    .row__which { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .tag { font-size: 0.74rem; font-weight: 600; padding: 0.05rem 0.5rem; border-radius: 999px; color: var(--muted); background: var(--saving-bg); }
+    .tag--draft { color: var(--warn); background: var(--warn-bg); }
+
+    .auto { margin-top: 1rem; }
+    .auto dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 2rem; margin: 0.8rem 0 0; font-size: 0.9rem; }
+    .auto dt { display: flex; gap: 0.5rem; font-weight: 600; line-height: 1.35; }
+    .auto dd { margin: 0.15rem 0 0 1.6rem; color: var(--muted); }
+    .auto code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.86em; overflow-wrap: anywhere; }
+
+    /* Stays in sight beside a long list, as long as all of it fits. */
+    @media (width > 960px) and (height >= 42rem) {
+      .rail:not(.is-long) { position: sticky; top: 1rem; }
     }
 
-    .stat {
-      background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: var(--radius);
-      padding: 0.9rem 1rem;
-      box-shadow: var(--shadow);
-      display: grid;
-      gap: 0.1rem;
+    @media (width <= 960px) {
+      .cols { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
     }
 
-    .stat__num {
-      font-family: Montserrat, system-ui, sans-serif;
-      font-size: 1.55rem;
-      font-weight: 700;
-      line-height: 1.1;
-      color: var(--brand-deep);
-    }
+    @media (width <= 620px) {
+      .wrap { padding: 1.5rem 1rem 3rem; }
+      .kinds { margin-left: 0; width: 100%; }
+      .kinds button { flex: 1; padding-inline: 0.3rem; }
+      .group__col { display: none; }
+      .group__head { grid-template-columns: minmax(0, 1fr); }
 
-    .stat--bad .stat__num { color: var(--danger); }
-    .stat--ok .stat__num { color: var(--warn); }
-    .stat--good .stat__num { color: var(--ok); }
-    .stat__label { font-size: 0.84rem; color: var(--muted); }
-
-    .health {
-      background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: var(--radius);
-      padding: 1rem 1.15rem;
-      margin-bottom: 1.5rem;
-      box-shadow: var(--shadow);
-    }
-
-    .grouphead {
-      font-size: 0.76rem;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--muted);
-      margin: 0 0 0.65rem;
-    }
-
-    .signals { display: grid; gap: 0.45rem; font-size: 0.9rem; }
-    .signal { display: flex; align-items: flex-start; gap: 0.55rem; }
-    .signal code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.84em; }
-
-    .signal__dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 999px;
-      margin-top: 0.42rem;
-      flex-shrink: 0;
-    }
-
-    .signal__dot--good { background: var(--ok); }
-    .signal__dot--ok { background: var(--warn); }
-
-    .callouts {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.45rem;
-      margin-top: 0.85rem;
-      padding-top: 0.8rem;
-      border-top: 1px solid var(--line);
-    }
-
-    .callout {
-      font-size: 0.8rem;
-      font-weight: 600;
-      padding: 0.2rem 0.6rem;
-      border-radius: 999px;
-      background: var(--warn-bg);
-      color: var(--warn);
-    }
-
-    .filters {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.45rem;
-      margin-bottom: 1rem;
-    }
-
-    .filter {
-      font: inherit;
-      font-size: 0.85rem;
-      font-weight: 600;
-      padding: 0.35rem 0.8rem;
-      border-radius: 999px;
-      border: 1px solid var(--line);
-      background: var(--panel);
-      color: var(--muted);
-      cursor: pointer;
-    }
-
-    .filter:hover { border-color: var(--brand); color: var(--brand-deep); }
-    .filter[aria-pressed='true'] { background: var(--brand); border-color: var(--brand); color: #fff; }
-
-    .rows {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: grid;
-      gap: 0.65rem;
-    }
-
-    .row {
-      background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: var(--radius);
-      padding: 0.95rem 1.15rem;
-      box-shadow: var(--shadow);
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 0.65rem 1.25rem;
-      align-items: center;
-    }
-
-    .row[hidden] { display: none; }
-
-    .row__main { display: grid; gap: 0.2rem; min-width: 0; }
-    .row__top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.45rem; }
-
-    .row__name {
-      font-family: Montserrat, system-ui, sans-serif;
-      font-weight: 600;
-      font-size: 1rem;
-      text-decoration: none;
-      color: var(--ink);
-    }
-
-    .row__name:hover { text-decoration: underline; }
-
-    .row__kind {
-      font-size: 0.74rem;
-      font-weight: 600;
-      color: var(--muted);
-      background: var(--saving-bg);
-      padding: 0.1rem 0.45rem;
-      border-radius: 999px;
-    }
-
-    .row__tag {
-      font-size: 0.74rem;
-      font-weight: 600;
-      color: var(--warn);
-      background: var(--warn-bg);
-      padding: 0.1rem 0.45rem;
-      border-radius: 999px;
-    }
-
-    .row__path {
-      font-family: ui-monospace, 'SF Mono', Menlo, monospace;
-      font-size: 0.78rem;
-      overflow-wrap: anywhere;
-    }
-
-    .row__focus { font-size: 0.84rem; color: var(--muted); }
-    .row__dup { color: var(--warn); font-weight: 600; }
-
-    .row__issues {
-      list-style: none;
-      margin: 0.2rem 0 0;
-      padding: 0;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.3rem 0.85rem;
-      font-size: 0.84rem;
-      color: var(--muted);
-    }
-
-    .row__issues li::before {
-      content: '• ';
-      color: var(--accent);
-      font-weight: 700;
-    }
-
-    .row__scores {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 0.45rem;
-    }
-
-    .pill {
-      font-size: 0.78rem;
-      font-weight: 600;
-      padding: 0.2rem 0.6rem;
-      border-radius: 999px;
-      white-space: nowrap;
-    }
-
-    .pill[data-status='good'] { background: var(--ok-bg); color: var(--ok); }
-    .pill[data-status='ok'] { background: var(--warn-bg); color: var(--warn); }
-    .pill[data-status='bad'] { background: var(--danger-bg); color: var(--danger); }
-
-    .row__edit {
-      font-weight: 600;
-      font-size: 0.9rem;
-      color: var(--accent);
-      text-decoration: none;
-      margin-left: 0.35rem;
-      white-space: nowrap;
-    }
-
-    .row__edit:hover { text-decoration: underline; }
-
-    @media (width <= 680px) {
-      .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .row { grid-template-columns: 1fr; }
-      .row__scores { justify-content: flex-start; }
+      /* Each page: its name and what to fix, then the two scores side by side, saying which is which. */
+      .row { grid-template-columns: auto minmax(0, 1fr); gap: 0.45rem 1.25rem; }
+      .row__main { grid-column: 1 / -1; }
+      .row__which { position: static; width: auto; height: auto; clip-path: none; }
+      .auto dl { grid-template-columns: minmax(0, 1fr); }
     }
   </style>
 
-  <script is:inline>
-    (function () {
-      const buttons = [...document.querySelectorAll('.filter')];
-      const rows = [...document.querySelectorAll('#audit-rows .row')];
-      function apply(mode) {
-        for (const btn of buttons) btn.setAttribute('aria-pressed', String(btn.dataset.filter === mode));
-        for (const row of rows) {
-          const show =
-            mode === 'all' ||
-            (mode === 'bad' ? row.dataset.worst === 'bad' : row.dataset.kind === mode);
-          row.hidden = !show;
+  <script is:inline define:vars={{ ISSUES_SHOWN }}>
+    {
+      const all = (sel, from = document) => [...from.querySelectorAll(sel)];
+      const byId = (id) => document.getElementById(id);
+      const picks = all('[data-show]');
+      const kinds = all('[data-kind]');
+      const groups = all('[data-group]');
+      let show = ''; // '' for everything, or 'status:bad', 'fix:images'
+      let kind = 'all';
+
+      const moreFixes = byId('more-fixes');
+      const openFixes = () => {
+        for (const li of all('#fixes > li')) li.hidden = false;
+        document.querySelector('.rail').classList.add('is-long');
+        moreFixes?.remove();
+      };
+      moreFixes?.addEventListener('click', () => {
+        const next = byId('fixes').querySelector('li[hidden] button');
+        openFixes();
+        next?.focus();
+      });
+
+      function draw() {
+        const picked = picks.find((b) => b.dataset.show === show);
+        const [by, value] = show.split(':');
+        if (picked?.closest('li').hidden) openFixes();
+        for (const b of picks) b.setAttribute('aria-pressed', String(b === picked));
+        for (const b of kinds) b.setAttribute('aria-pressed', String(b.dataset.kind === kind));
+        let total = 0;
+        for (const group of groups) {
+          let here = 0;
+          for (const row of all('.row', group)) {
+            const fits = !picked || (by === 'status' ? row.dataset.worst === value : row.dataset.fixes.split(' ').includes(value));
+            row.hidden = !fits;
+            here += Number(fits);
+            // Looking at one problem: each page says how it has that one.
+            all('[data-fix]', row).forEach((li, i) => { li.hidden = by === 'fix' ? li.dataset.fix !== value : i >= ISSUES_SHOWN; });
+            all('[data-rest]', row).forEach((li) => { li.hidden = by === 'fix'; });
+          }
+          group.querySelector('[data-group-count]').textContent = here;
+          group.hidden = here === 0 || (kind !== 'all' && group.dataset.group !== kind);
+          if (!group.hidden) total += here;
         }
+        byId('list-title').textContent = picked ? picked.dataset.title : 'All pages';
+        byId('list-count').textContent = total === 1 ? '1 page' : `${total} pages`;
+        byId('show-all').hidden = !picked;
+        byId('none').hidden = total > 0;
+        return total;
       }
-      for (const btn of buttons) {
-        btn.addEventListener('click', () => apply(btn.dataset.filter || 'all'));
+
+      // Kept in the address, so that Back from a page returns to the same list.
+      function set(nextShow, nextKind) {
+        show = nextShow;
+        kind = nextKind;
+        const at = new URLSearchParams({ ...(show && { show }), ...(kind !== 'all' && { kind }) }).toString();
+        history.replaceState(null, '', at ? `#${at}` : location.pathname);
+        return draw();
       }
-    })();
+
+      for (const b of picks) {
+        b.addEventListener('click', () => {
+          // No page of the chosen type has this one: show those of every type.
+          if (set(show === b.dataset.show ? '' : b.dataset.show, kind) === 0) set(show, 'all');
+          // On a phone the list is further down.
+          if (show && matchMedia('(width <= 960px)').matches) {
+            byId('list-head').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+          }
+        });
+      }
+      for (const b of kinds) b.addEventListener('click', () => set(show, b.dataset.kind));
+      byId('show-all').addEventListener('click', () => { set('', 'all'); byId('list-head').querySelector('[data-kind]')?.focus(); });
+
+      const at = new URLSearchParams(location.hash.slice(1));
+      if (picks.some((b) => b.dataset.show === at.get('show'))) show = at.get('show');
+      if (kinds.some((b) => b.dataset.kind === at.get('kind'))) kind = at.get('kind');
+      if (show || kind !== 'all') draw();
+    }
   </script>
 </AdminLayout>

@@ -76,6 +76,12 @@ const { title, active } = Astro.props;
       .admin-bar__out button { font: inherit; font-weight: 600; font-size: 0.85rem; color: #c9ccd6; background: none; border: 0; padding: 0; cursor: pointer; }
       .admin-bar__out button:hover { color: #fff; }
 
+      /* A phone: the name and "Log out" on one line, the sections on the next. */
+      @media (width <= 520px) {
+        .admin-bar { padding-inline: 1rem; }
+        .admin-bar nav { order: 1; width: 100%; justify-content: space-between; column-gap: 0.5rem; }
+      }
+
       .btn {
         font: inherit; font-weight: 600; cursor: pointer; border-radius: 8px;
         padding: 0.5rem 0.9rem; border: 1px solid transparent; background: transparent; color: var(--brand-deep);

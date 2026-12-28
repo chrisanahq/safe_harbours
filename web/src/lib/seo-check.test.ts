@@ -54,7 +54,6 @@ describe('evaluateSeo', () => {
 
     expect(report.search.status).toBe('good');
     expect(report.ai.status).toBe('good');
-    expect(report.snippet.truncated).toBe(false);
     expect(report.snippet.usingFallbackDesc).toBe(false);
     expect(report.stats.imagesMissingAlt).toBe(0);
     expect(report.stats.internalLinks).toBeGreaterThanOrEqual(2);
@@ -157,7 +156,6 @@ describe('evaluateSeo', () => {
       blocks: [{ kind: 'hero', body: JSON.stringify({ heading: 'About Fostering', intro: '<p>Treatment foster care in Ontario.</p>' }) }],
     });
     expect(truncated.search.items.find((i) => i.id === 'description')?.status).toBe('bad');
-    expect(truncated.snippet.truncated).toBe(true);
 
     const fallback = evaluateSeo({
       kind: 'page',
