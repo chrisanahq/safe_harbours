@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { isAuthed } from '../../../lib/admin';
+import { AI_MODEL_KEY, isModelName } from '../../../lib/ai-models';
 import { setSettings } from '../../../lib/content';
 import { validatePixels } from '../../../lib/pixel-ids';
 import { isGa4Id, isGtmId } from '../../../lib/tag-ids';
@@ -15,7 +16,7 @@ export const prerender = false;
 export const POST: APIRoute = async ({ request }) => {
   if (!(await isAuthed(request))) return json({ ok: false, error: 'Unauthorized' }, 401);
 
-  let payload: { ga4_id?: string; gtm_id?: string; marketing_pixels?: unknown; form_conversions?: unknown };
+  let payload: { ga4_id?: string; gtm_id?: string; marketing_pixels?: unknown; form_conversions?: unknown; ai_review_model?: unknown };
   try {
     payload = await request.json();
   } catch {
@@ -53,6 +54,14 @@ export const POST: APIRoute = async ({ request }) => {
       return json({ ok: false, error: `Some conversion settings aren’t valid: ${invalid.join(', ')}. Event names use letters/numbers/underscores; thank-you links must be a path on this site (e.g. /thank-you).`, invalid }, 400);
     }
     updates.form_conversions = JSON.stringify(clean);
+  }
+
+  // Sent only when a model was picked on the screen that saves.
+  if (payload.ai_review_model !== undefined) {
+    if (!isModelName(payload.ai_review_model)) {
+      return json({ ok: false, error: 'Choose a model from the list.', invalid: [AI_MODEL_KEY] }, 400);
+    }
+    updates[AI_MODEL_KEY] = payload.ai_review_model;
   }
 
   try {

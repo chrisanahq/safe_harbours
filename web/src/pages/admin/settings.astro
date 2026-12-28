@@ -1,15 +1,18 @@
 ---
-// Settings: Google tag ids, marketing pixels, and per-form conversions. Rare setup
+// Settings: Google tag ids, marketing pixels, per-form conversions, and the Claude model
+// for "Ask AI to review" (its menu is Anthropic's own list, lib/ai-models.ts). Rare setup
 // task, kept off the main editing flow. Autosaves on change, in plain language.
 // Pixel ids + event names + thank-you links are validated server-side before storage.
 export const prerender = false;
 
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../lib/admin';
+import { AI_MODEL_KEY, resolveAiModel } from '../../lib/ai-models';
 import { getSettingsStrict } from '../../lib/content';
 import { notLoaded } from '../../lib/admin-load-error';
 import { safeMarketingPixels, PIXEL_DEFS } from '../../lib/pixel-ids';
 import { FORMS, safeFormConversions } from '../../lib/form-conversions';
+import { workerSetting } from '../../lib/worker-env';
 import '../../styles/admin-lists.css';
 
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
@@ -25,6 +28,8 @@ try {
 }
 const pixels = safeMarketingPixels(settings.marketing_pixels);
 const formConv = safeFormConversions(settings.form_conversions);
+const aiConfigured = workerSetting('ANTHROPIC_API_KEY') !== '';
+const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_MODEL'));
 ---
 <AdminLayout title="Settings" active="settings">
   <main class="wrap">
@@ -34,14 +39,14 @@ const formConv = safeFormConversions(settings.form_conversions);
     </div>
 
     <header class="head">
-      <h1>Tracking &amp; analytics</h1>
-      <p>Paste the IDs from each tool. They’re added to every page automatically. Leave a box empty to turn that one off.</p>
+      <h1>Settings</h1>
+      <p>Everything here saves by itself and is live within about a minute.</p>
     </header>
 
     <section class="cols part" aria-labelledby="part-google">
       <div class="about">
         <h2 id="part-google">Google</h2>
-        <p>Google Analytics and Tag Manager.</p>
+        <p>Paste the IDs from each tool. They’re added to every page automatically. Leave a box empty to turn that one off.</p>
       </div>
       <div class="card boxes">
         <label class="labelled">
@@ -105,6 +110,31 @@ const formConv = safeFormConversions(settings.form_conversions);
         ))}
       </div>
     </section>
+
+    <section class="cols part" aria-labelledby="part-ai">
+      <div class="about">
+        <h2 id="part-ai">Ask AI to review</h2>
+        <p>Which Claude model reads a page when someone clicks “Review this page” in an editor.</p>
+        <p>
+          Haiku costs the least and is the quickest. Sonnet is a good balance. Opus and Fable are the most careful and
+          cost the most. <a href="https://claude.com/pricing#api" target="_blank" rel="noopener">See the prices</a>
+        </p>
+      </div>
+      <div class="card boxes">
+        {aiConfigured ? (
+          <label class="labelled">
+            <span>Claude model</span>
+            <select class="field" id="ai-model" data-now={aiModel} disabled>
+              <option value={aiModel}>Loading the list from Anthropic…</option>
+            </select>
+            <span class="hint" id="ai-note" role="status"></span>
+          </label>
+        ) : (
+          <p class="off">The AI review is off. <a href="/admin/seo#auto-title">How to turn it on</a></p>
+        )}
+        <button type="button" class="btn btn--ghost again" id="ai-again" hidden>Try again</button>
+      </div>
+    </section>
   </main>
 
   <style>
@@ -124,6 +154,8 @@ const formConv = safeFormConversions(settings.form_conversions);
     .boxes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 1.1rem 1.25rem; padding: 1.2rem; }
     fieldset.boxes { min-width: 0; margin: 0; border: 0; padding-top: 0.35rem; }
     fieldset.boxes + fieldset.boxes { border-top: 1px solid var(--line); }
+    .off { grid-column: 1 / -1; margin: 0; }
+    .again { place-self: center start; }
     legend { float: left; grid-column: 1 / -1; padding: 0.75rem 0 0; font-size: 0.95rem; font-weight: 600; }
 
     @media (width <= 960px) {
@@ -139,6 +171,8 @@ const formConv = safeFormConversions(settings.form_conversions);
   <script is:inline>
     const saveEl = document.getElementById('save');
     const errEl = document.getElementById('err');
+    const ai = document.getElementById('ai-model'); // not there while the AI review is off
+    let aiPicked = ''; // sent only when picked here, so another tab's pick is not put back
     let timer;
     function setState(s) {
       saveEl.dataset.state = s;
@@ -157,6 +191,7 @@ const formConv = safeFormConversions(settings.form_conversions);
       document.querySelectorAll('input[data-form-thanks]').forEach((el) => {
         el.setAttribute('aria-invalid', inv.indexOf(el.dataset.formThanks + ':thankYou') !== -1 ? 'true' : 'false');
       });
+      ai?.setAttribute('aria-invalid', inv.indexOf('ai_review_model') !== -1 ? 'true' : 'false');
     }
     async function save() {
       setState('saving');
@@ -169,17 +204,54 @@ const formConv = safeFormConversions(settings.form_conversions);
       document.querySelectorAll('input[data-form-thanks]').forEach((el) => {
         const k = el.dataset.formThanks; (payload.form_conversions[k] = payload.form_conversions[k] || {}).thankYou = el.value;
       });
+      const picked = aiPicked;
+      if (picked) payload.ai_review_model = picked;
       try {
         const res = await fetch('/api/admin/settings', {
           method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload),
         });
         const data = await res.json().catch(() => ({}));
-        if (res.ok && data.ok) { setState('saved'); showErr(''); }
+        if (res.ok && data.ok) {
+          if (aiPicked === picked) aiPicked = '';
+          setState('saved'); showErr('');
+        }
         else { setState('dirty'); showErr(data.error || 'Could not save.', data.invalid); }
       } catch { setState('dirty'); showErr('Could not reach the server.'); }
     }
     document.querySelectorAll('input[data-key], input[data-pixel], input[data-form-event], input[data-form-thanks]').forEach((el) => {
       el.addEventListener('input', () => { setState('dirty'); clearTimeout(timer); timer = setTimeout(save, 700); });
     });
+
+    // The models to choose from, as Anthropic lists them now.
+    async function loadModels() {
+      const now = ai.dataset.now;
+      const note = document.getElementById('ai-note');
+      const again = document.getElementById('ai-again');
+      const option = (text, id) => window.shEl('option', { value: id, textContent: text });
+      again.hidden = true;
+      note.textContent = '';
+      ai.replaceChildren(option('Loading the list from Anthropic…', now));
+      const r = await window.shRequest('/api/admin/seo/ai-models');
+      if (!r.ok) {
+        ai.replaceChildren(option(now, now));
+        note.textContent = `${r.error} The model stays as it is.`;
+        again.hidden = false;
+        return;
+      }
+      const { models } = r.data;
+      const group = (label, list) => (list.length ? [window.shEl('optgroup', { label }, ...list.map((m) => option(m.name, m.id)))] : []);
+      ai.replaceChildren(
+        ...(models.some((m) => m.id === now) ? [] : [option(`${now} (in use now)`, now)]),
+        ...group('Newest of each kind', models.filter((m) => m.newest)),
+        ...group(models.some((m) => m.newest) ? 'Earlier versions' : 'Models', models.filter((m) => !m.newest)),
+      );
+      ai.value = now;
+      ai.disabled = false;
+    }
+    if (ai) {
+      ai.addEventListener('change', () => { aiPicked = ai.value; clearTimeout(timer); void save(); });
+      document.getElementById('ai-again').addEventListener('click', loadModels);
+      void loadModels();
+    }
   </script>
 </AdminLayout>

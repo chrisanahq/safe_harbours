@@ -44,4 +44,5 @@ ADMIN_TOKEN=change-me-to-a-long-random-string
 # Off while ANTHROPIC_API_KEY is unset; the instant local Search & AI checks still work.
 # Production: set ANTHROPIC_API_KEY via `wrangler secret put ANTHROPIC_API_KEY`.
 # ANTHROPIC_API_KEY=
+# The model until one is picked in /admin/settings:
 # AI_REVIEW_MODEL=claude-sonnet-5-6

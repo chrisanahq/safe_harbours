@@ -180,7 +180,7 @@ const ISSUES_SHOWN = 2;
               <dt><span class="seo-mark" aria-hidden="true"></span>{aiConfigured ? '“Ask AI to review” is on' : '“Ask AI to review” is off'}</dt>
               <dd>
                 {aiConfigured
-                  ? 'You’ll find it in the Search & AI check of every page and article.'
+                  ? <Fragment>You’ll find it in the Search &amp; AI check of every page and article. <a href="/admin/settings#part-ai">Choose the Claude model</a> in Settings.</Fragment>
                   : <Fragment>To turn it on, add <code>ANTHROPIC_API_KEY</code> to the Cloudflare Worker’s secrets. All the other checks work without it.</Fragment>}
               </dd>
             </div>

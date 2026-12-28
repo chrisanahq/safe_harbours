@@ -26,7 +26,6 @@ interface SeoPanelConfig {
   publishedArticleSlugs?: string[];
   otherPhrases: OtherPhraseEntry[];
   aiConfigured: boolean;
-  aiModel: string;
   initialBlocks?: KindAndBody[];
 }
 

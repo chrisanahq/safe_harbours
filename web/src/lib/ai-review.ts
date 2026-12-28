@@ -4,23 +4,21 @@
 // submissions, visitor details, or secrets. Nothing is stored in D1.
 //
 // Pure fetch module (no cloudflare:workers imports) so it can be unit-tested cleanly.
+import { anthropicHeaders, KEY_REJECTED, NO_KEY, resolveAiModel } from './ai-models';
 import { isItemKind, type ItemKind } from './pages';
 import { isRecord } from './plain-object';
 import { cleanPlainText } from './seo-meta';
 
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
-const ANTHROPIC_VERSION = '2023-06-01';
-
-/** Default Claude model when AI_REVIEW_MODEL is unset (owner choice, 2026-12-28). */
-export const DEFAULT_AI_REVIEW_MODEL = 'claude-sonnet-5-6';
-
-const MODEL_RE = /^[a-z0-9][a-z0-9._:-]{2,79}$/i;
 const MAX_TEXT_CHARS = 12_000;
 const MAX_HEADINGS = 40;
 // Claude Sonnet 5.6 runs adaptive thinking counted inside max_tokens and forbids
 // non-default temperature/top_p/top_k (400 Bad Request if sent).
 const MAX_TOKENS = 8192;
 const EFFORT = 'low';
+// The two that take no `output_config.effort`. The menu in Settings offers neither
+// (lib/ai-models.ts), but AI_REVIEW_MODEL can still name one.
+const NO_EFFORT = /claude-(?:haiku|sonnet)-4-5/i;
 const TIMEOUT_MS = 45_000;
 
 // Soft per-isolate guard against accidental rapid double-clicks or runaway loops.
@@ -97,12 +95,6 @@ export function parseAiReviewInput(raw: unknown): { ok: true; input: AiReviewInp
     return { ok: false, error: 'Add a title or some page text before asking AI to review.' };
   }
   return { ok: true, input: { kind: raw.kind, path, title, description, focusPhrase, plainText, headings, faqCount, noindex } };
-}
-
-/** Pick the model name, falling back to DEFAULT_AI_REVIEW_MODEL if blank or invalid. */
-export function resolveAiModel(configured?: string): string {
-  const m = (configured ?? '').trim();
-  return MODEL_RE.test(m) ? m : DEFAULT_AI_REVIEW_MODEL;
 }
 
 const SYSTEM_PROMPT = `You are a plain-language SEO and AI-search (GEO/AEO) editor advising staff at Safe Harbours, an Ontario treatment foster care agency based in Hamilton, Ontario (www.safeharbours.ca).
@@ -200,7 +192,7 @@ export async function requestAiReview(opts: {
       ok: false,
       status: 503,
       configured: false,
-      error: 'AI review isn’t set up yet. Add ANTHROPIC_API_KEY in Cloudflare Worker secrets to turn it on.',
+      error: NO_KEY,
     };
   }
   if (!allowAiReviewCall()) {
@@ -219,17 +211,12 @@ export async function requestAiReview(opts: {
   try {
     res = await fetchFn(ANTHROPIC_URL, {
       method: 'POST',
-      headers: {
-        'x-api-key': apiKey,
-        'anthropic-version': ANTHROPIC_VERSION,
-        'content-type': 'application/json',
-      },
+      headers: { ...anthropicHeaders(apiKey), 'content-type': 'application/json' },
       // Omit `temperature` (modern Claude 5.6 rejects non-default sampling params with 400).
-      // Only send `output_config.effort` on Sonnet/Opus 4/5 models that support it.
       body: JSON.stringify({
         model,
         max_tokens: MAX_TOKENS,
-        ...(/claude-(?:sonnet|opus)-[45]/i.test(model) ? { output_config: { effort: EFFORT } } : {}),
+        ...(NO_EFFORT.test(model) ? {} : { output_config: { effort: EFFORT } }),
         system: SYSTEM_PROMPT,
         messages: [{ role: 'user', content: buildUserPrompt(opts.input) }],
       }),
@@ -252,7 +239,15 @@ export async function requestAiReview(opts: {
         ok: false,
         status: 502,
         configured: true,
-        error: 'The AI review API key was rejected. Check ANTHROPIC_API_KEY in Cloudflare Worker secrets.',
+        error: KEY_REJECTED,
+      };
+    }
+    if (res.status === 404) {
+      return {
+        ok: false,
+        status: 502,
+        configured: true,
+        error: 'Claude no longer offers the chosen model. Pick another one under Settings, then try again.',
       };
     }
     if (res.status === 429) {

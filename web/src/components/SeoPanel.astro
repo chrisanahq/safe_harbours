@@ -7,7 +7,6 @@
 import type { KindAndBody } from '../lib/blocks';
 import { todayInOrg } from '../lib/dates';
 import type { OtherPhraseEntry } from '../lib/seo-audit';
-import { DEFAULT_AI_REVIEW_MODEL, resolveAiModel } from '../lib/ai-review';
 import { MAX_FOCUS_PHRASE, MAX_SEO_DESCRIPTION, MAX_SEO_TITLE, type PageSeoMeta, type SeoKind } from '../lib/seo-meta';
 import { jsonForScript } from '../lib/script-json';
 import { workerSetting } from '../lib/worker-env';
@@ -53,7 +52,6 @@ const {
 } = Astro.props;
 
 const aiConfigured = workerSetting('ANTHROPIC_API_KEY') !== '';
-const aiModel = resolveAiModel(workerSetting('AI_REVIEW_MODEL')) || DEFAULT_AI_REVIEW_MODEL;
 
 const savedEntry: PageSeoMeta = {
   ...(editableMeta && customTitle ? { title: customTitle } : {}),
@@ -77,7 +75,6 @@ const config = {
   ...(publishedArticleSlugs ? { publishedArticleSlugs } : {}),
   otherPhrases,
   aiConfigured,
-  aiModel,
   ...(initialBlocks ? { initialBlocks } : {}),
 };
 
