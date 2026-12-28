@@ -12,12 +12,16 @@ export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import EditorHead from '../../../components/EditorHead.astro';
+import SeoPanel from '../../../components/SeoPanel.astro';
 import SiteAddresses from '../../../components/SiteAddresses.astro';
 import { currentStamp } from '../../../lib/history';
 import { waitingFor, type ForEditor } from '../../../lib/later';
 import { isAuthed } from '../../../lib/admin';
 import { getBlocksForEditing, hasUnpublishedChanges, type Block } from '../../../lib/content';
+import { resolvedMainPageMeta } from '../../../lib/main-page-meta';
 import { findPage } from '../../../lib/pages';
+import { loadSeoContextStrict, type OtherPhraseEntry } from '../../../lib/seo-audit';
+import { seoKey, type SeoMetaMap } from '../../../lib/seo-meta';
 import { siteAddresses } from '../../../lib/site-addresses';
 import { specsForEditor } from '../../../lib/blocks';
 import { jsonForScript } from '../../../lib/script-json';
@@ -29,16 +33,26 @@ if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
 const key = Astro.params.page;
 const page = key ? findPage(key) : undefined;
 if (!page) return Astro.redirect('/admin');
+const isMenu = page.key === 'menu';
 
 // A failed read must not open an empty form: the first keystroke would save that
 // emptiness as the whole draft. Refuse to open the editor instead.
 let stored: Block[];
 let waiting: ForEditor | null; // what is to go live later
 let base: string; // what this editor is looking at: a save is refused if that has changed (lib/history.ts)
+let seoMeta: SeoMetaMap = {};
+let otherPhrases: OtherPhraseEntry[] = [];
+let publishedArticleSlugs: string[] = [];
 try {
   waiting = await waitingFor('page', page.key, Astro.url.origin); // first: it goes live now if it is due
   base = await currentStamp('page', page.key);
   stored = await getBlocksForEditing(page.key, page.slot);
+  if (!isMenu) {
+    const seoCtx = await loadSeoContextStrict(seoKey('page', page.key));
+    seoMeta = seoCtx.seoMeta;
+    otherPhrases = seoCtx.otherPhrases;
+    publishedArticleSlugs = seoCtx.publishedArticleSlugs;
+  }
 } catch (err) {
   console.error('admin/edit: load failed', err);
   return notLoaded('The content for this page');
@@ -48,8 +62,8 @@ const unpublished = await hasUnpublishedChanges(page.key, page.slot);
 const previewSrc = `${page.preview ?? page.path}?preview=1`;
 
 const single = page.single ?? null;
-const isMenu = page.key === 'menu';
 const noun = isMenu ? 'menu' : 'page';
+const mainMeta = !isMenu ? resolvedMainPageMeta(page.key, seoMeta) : null;
 const addresses = await siteAddresses();
 const showPalette = page.palette.length > 0;
 const config = {
@@ -84,6 +98,24 @@ const composerConfig = {
           ? 'Everything saves by itself. Once you publish, the menu changes on every page within about a minute. An item whose page is offline hides by itself. Items that sit under another move along with it.'
           : 'In the preview, click a heading, a name or a button to type right there, a paragraph to open its box, or a picture to change it. Everything saves by itself.'}{!single && <Fragment> Drag <span class="grip-inline">⠿</span> to reorder.</Fragment>}
       </p>
+
+      {mainMeta && (
+        <SeoPanel
+          kind="page"
+          item={page.key}
+          path={page.path}
+          editableMeta={true}
+          defaultTitle={mainMeta.defaultTitle}
+          defaultDescription={mainMeta.defaultDescription}
+          customTitle={mainMeta.customTitle}
+          customDescription={mainMeta.customDescription}
+          focusPhrase={mainMeta.focusPhrase}
+          noindex={mainMeta.noindex}
+          publishedArticleSlugs={page.key === 'resources' ? publishedArticleSlugs : undefined}
+          otherPhrases={otherPhrases}
+          initialBlocks={blocks}
+        />
+      )}
 
       <ol class="sections" id="composer" role="list"></ol>
       <SiteAddresses list={addresses} />

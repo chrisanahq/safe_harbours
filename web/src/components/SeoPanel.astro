@@ -1,0 +1,597 @@
+---
+// Collapsible "Search & AI check" panel mounted inside the three /admin editors.
+// Shows live Search (Yoast-style) and AI Citation traffic lights right on its
+// summary bar even while collapsed. Expands to reveal the live snippet preview,
+// focus phrase input, editable main-page search title/description (when
+// editableMeta=true), sorted plain-English checks, and the optional "Ask AI to
+// review" button powered by Anthropic Claude.
+import type { KindAndBody } from '../lib/blocks';
+import { todayInOrg } from '../lib/dates';
+import type { OtherPhraseEntry } from '../lib/seo-audit';
+import { DEFAULT_AI_REVIEW_MODEL, resolveAiModel } from '../lib/ai-review';
+import { MAX_FOCUS_PHRASE, MAX_SEO_DESCRIPTION, MAX_SEO_TITLE, type PageSeoMeta, type SeoKind } from '../lib/seo-meta';
+import { jsonForScript } from '../lib/script-json';
+import { workerSetting } from '../lib/worker-env';
+
+interface Props {
+  kind: SeoKind;
+  item: string;
+  path: string;
+  /** True on fixed main pages so editors can edit Search title & description here. */
+  editableMeta?: boolean;
+  defaultTitle?: string;
+  defaultDescription?: string;
+  customTitle?: string;
+  customDescription?: string;
+  focusPhrase?: string;
+  noindex?: boolean;
+  liveNoindex?: boolean;
+  published?: boolean;
+  jobsFromFeed?: boolean;
+  publishedArticleSlugs?: string[];
+  otherPhrases: OtherPhraseEntry[];
+  initialBlocks?: KindAndBody[];
+}
+
+const {
+  kind,
+  item,
+  path,
+  editableMeta = false,
+  defaultTitle = '',
+  defaultDescription = '',
+  customTitle = '',
+  customDescription = '',
+  focusPhrase = '',
+  noindex = false,
+  liveNoindex,
+  published = true,
+  jobsFromFeed = false,
+  publishedArticleSlugs,
+  otherPhrases,
+  initialBlocks,
+} = Astro.props;
+
+const aiConfigured = workerSetting('ANTHROPIC_API_KEY') !== '';
+const aiModel = resolveAiModel(workerSetting('AI_REVIEW_MODEL')) || DEFAULT_AI_REVIEW_MODEL;
+
+const savedEntry: PageSeoMeta = {
+  ...(editableMeta && customTitle ? { title: customTitle } : {}),
+  ...(editableMeta && customDescription ? { description: customDescription } : {}),
+  ...(focusPhrase ? { focusPhrase } : {}),
+};
+
+const config = {
+  kind,
+  item,
+  path,
+  editableMeta,
+  defaultTitle,
+  defaultDescription,
+  savedEntry,
+  noindex,
+  ...(liveNoindex !== undefined ? { liveNoindex } : {}),
+  published,
+  jobsFromFeed,
+  today: todayInOrg(),
+  ...(publishedArticleSlugs ? { publishedArticleSlugs } : {}),
+  otherPhrases,
+  aiConfigured,
+  aiModel,
+  ...(initialBlocks ? { initialBlocks } : {}),
+};
+---
+<details class="seo-panel" id="sh-seo-panel">
+  <summary class="seo-panel__summary">
+    <span class="seo-panel__title">Search &amp; AI check</span>
+    <span class="seo-panel__pills">
+      <span class="seo-pill" id="seo-pill-search" data-status="ok">Search…</span>
+      <span class="seo-pill" id="seo-pill-ai" data-status="ok">AI…</span>
+    </span>
+  </summary>
+
+  <div class="seo-panel__body">
+    <div class="seo-snippet" aria-label="Search result preview">
+      <span class="seo-snippet__eyebrow">How this appears in Google &amp; AI links</span>
+      <span class="seo-snippet__url" id="seo-snippet-url"></span>
+      <span class="seo-snippet__title" id="seo-snippet-title"></span>
+      <span class="seo-snippet__desc" id="seo-snippet-desc"></span>
+      <span class="seo-snippet__note" id="seo-snippet-note" hidden></span>
+    </div>
+
+    <div class="seo-fields">
+      <div class="seo-fields__head">
+        <span class="seo-fields__label">{editableMeta ? 'Search settings for this page' : 'Focus phrase'}</span>
+        <span class="seo-save" id="seo-save-status" data-state="saved" role="status" aria-live="polite">Saved</span>
+      </div>
+      <p class="seo-error" id="seo-save-error" role="alert" hidden></p>
+
+      {editableMeta && (
+        <Fragment>
+          <label class="seo-field" for="seo-title">
+            <span class="seo-field__row">
+              <span>Search title <span class="muted">(browser tab &amp; search results)</span></span>
+              <span class="seo-count" id="seo-title-count"></span>
+            </span>
+            <input
+              id="seo-title"
+              class="seo-input"
+              type="text"
+              maxlength={MAX_SEO_TITLE}
+              value={customTitle}
+              placeholder={defaultTitle}
+            />
+          </label>
+
+          <label class="seo-field" for="seo-description">
+            <span class="seo-field__row">
+              <span>Search description <span class="muted">(1–2 sentences shown under the title)</span></span>
+              <span class="seo-count" id="seo-desc-count"></span>
+            </span>
+            <textarea
+              id="seo-description"
+              class="seo-input"
+              rows="3"
+              maxlength={MAX_SEO_DESCRIPTION}
+              placeholder={defaultDescription || 'Write 1–2 plain sentences describing this page (120–155 characters).'}
+            >{customDescription}</textarea>
+          </label>
+        </Fragment>
+      )}
+
+      <label class="seo-field" for="seo-focus">
+        <span>Focus phrase <span class="muted">(optional — what someone would search or ask AI)</span></span>
+        <input
+          id="seo-focus"
+          class="seo-input"
+          type="text"
+          maxlength={MAX_FOCUS_PHRASE}
+          value={focusPhrase}
+          placeholder="e.g. become a foster parent in Ontario"
+        />
+      </label>
+      <p class="seo-dup" id="seo-dup-note" role="status" hidden></p>
+    </div>
+
+    <p class="seo-stats muted" id="seo-stats"></p>
+
+    <div class="seo-groups">
+      <section class="seo-group">
+        <h3 class="seo-group__title">Search check <span class="muted">Google &amp; readability</span></h3>
+        <ul class="seo-checks" id="seo-list-search" role="list"></ul>
+      </section>
+
+      <section class="seo-group">
+        <h3 class="seo-group__title">AI citation check <span class="muted">ChatGPT, Perplexity, Claude &amp; Google AI</span></h3>
+        <ul class="seo-checks" id="seo-list-ai" role="list"></ul>
+      </section>
+    </div>
+
+    <div class="seo-ai-box">
+      <div class="seo-ai-box__row">
+        <div>
+          <strong class="seo-ai-box__title">Ask AI to review</strong>
+          <p class="seo-ai-box__note muted">
+            {aiConfigured
+              ? 'Sends only this page’s text to Claude when you click, for deeper tips and draft wording you can copy or apply.'
+              : 'Not turned on yet. Add ANTHROPIC_API_KEY in Cloudflare Worker secrets to enable Claude review.'}
+          </p>
+        </div>
+        <button type="button" class="btn btn--ghost" id="seo-ai-btn" disabled={!aiConfigured}>
+          Ask AI to review
+        </button>
+      </div>
+      <p class="seo-error" id="seo-ai-error" role="alert" hidden></p>
+      <div class="seo-ai-output" id="seo-ai-output" hidden></div>
+    </div>
+  </div>
+</details>
+
+<script type="application/json" id="sh-seo-config" is:inline set:html={jsonForScript(config)}></script>
+<script>
+  import { initSeoPanel } from '../lib/seo-panel-client';
+  initSeoPanel();
+</script>
+
+<style>
+  .seo-panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    margin: 0 0 1.25rem;
+  }
+
+  .seo-panel__summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 0.75rem;
+    padding: 0.85rem 1.05rem;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+  }
+
+  .seo-panel__summary::-webkit-details-marker { display: none; }
+
+  .seo-panel__title {
+    font-family: Montserrat, system-ui, sans-serif;
+    font-weight: 700;
+    font-size: 0.92rem;
+    color: var(--brand-deep);
+  }
+
+  .seo-panel__title::before {
+    content: '▸';
+    display: inline-block;
+    margin-right: 0.45rem;
+    color: var(--muted);
+    transition: transform 0.15s ease;
+  }
+
+  .seo-panel[open] > .seo-panel__summary .seo-panel__title::before {
+    transform: rotate(90deg);
+  }
+
+  .seo-panel__pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .seo-pill {
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 0.18rem 0.58rem;
+    border-radius: 999px;
+    background: var(--saving-bg);
+    color: var(--muted);
+  }
+
+  .seo-pill[data-status='good'] { background: var(--ok-bg); color: var(--ok); }
+  .seo-pill[data-status='ok'] { background: var(--warn-bg); color: var(--warn); }
+  .seo-pill[data-status='bad'] { background: var(--danger-bg); color: var(--danger); }
+
+  .seo-panel__body {
+    border-top: 1px solid var(--line);
+    padding: 1rem 1.05rem 1.15rem;
+    display: grid;
+    gap: 1rem;
+  }
+
+  .seo-snippet {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 0.8rem 0.9rem;
+    display: grid;
+    gap: 0.2rem;
+  }
+
+  .seo-snippet__eyebrow {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    margin-bottom: 0.15rem;
+  }
+
+  .seo-snippet__url {
+    font-size: 0.78rem;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+
+  .seo-snippet__title {
+    font-size: 0.98rem;
+    font-weight: 600;
+    color: #1a4b8c;
+    line-height: 1.3;
+  }
+
+  .seo-snippet__desc {
+    font-size: 0.86rem;
+    color: var(--ink);
+    line-height: 1.4;
+  }
+
+  .seo-snippet__note {
+    margin-top: 0.25rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--warn);
+  }
+
+  .seo-fields {
+    display: grid;
+    gap: 0.7rem;
+  }
+
+  .seo-fields__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem 0.5rem;
+  }
+
+  .seo-fields__label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+
+  .seo-save {
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.12rem 0.5rem;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .seo-save[data-state='saved'] { background: var(--ok-bg); color: var(--ok); }
+  .seo-save[data-state='saving'] { background: var(--saving-bg); color: var(--muted); }
+  .seo-save[data-state='error'] { background: var(--danger-bg); color: var(--danger); }
+
+  .seo-field {
+    display: grid;
+    gap: 0.25rem;
+    font-size: 0.84rem;
+    font-weight: 600;
+  }
+
+  .seo-field .muted { font-weight: 400; }
+
+  .seo-field__row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+
+  .seo-count {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .seo-input {
+    width: 100%;
+    font: inherit;
+    font-weight: 400;
+    font-size: 0.9rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 0.5rem 0.65rem;
+    background: #fff;
+    color: var(--ink);
+  }
+
+  .seo-input:focus {
+    outline: 2px solid var(--brand);
+    border-color: var(--brand);
+  }
+
+  .seo-dup {
+    margin: 0;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--warn);
+    background: var(--warn-bg);
+    padding: 0.45rem 0.65rem;
+    border-radius: 7px;
+  }
+
+  .seo-error {
+    margin: 0;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--danger);
+    background: var(--danger-bg);
+    padding: 0.45rem 0.65rem;
+    border-radius: 7px;
+  }
+
+  .seo-stats {
+    margin: 0;
+    font-size: 0.8rem;
+  }
+
+  .seo-groups {
+    display: grid;
+    gap: 0.9rem;
+  }
+
+  .seo-group__title {
+    margin: 0 0 0.45rem;
+    font-size: 0.84rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.4rem;
+  }
+
+  .seo-group__title .muted {
+    font-family: 'Source Sans 3', system-ui, sans-serif;
+    font-weight: 400;
+    font-size: 0.78rem;
+  }
+
+  .seo-checks {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.45rem;
+  }
+
+  .seo-panel :global(.seo-check) {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    font-size: 0.85rem;
+    line-height: 1.4;
+  }
+
+  .seo-panel :global(.seo-check__dot) {
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    margin-top: 0.36rem;
+    flex-shrink: 0;
+    background: var(--muted);
+  }
+
+  .seo-panel :global(.seo-check[data-status='good'] .seo-check__dot) { background: var(--ok); }
+  .seo-panel :global(.seo-check[data-status='ok'] .seo-check__dot) { background: var(--warn); }
+  .seo-panel :global(.seo-check[data-status='bad'] .seo-check__dot) { background: var(--danger); }
+
+  .seo-panel :global(.seo-check__body) {
+    display: grid;
+    gap: 0.05rem;
+  }
+
+  .seo-panel :global(.seo-check__label) {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .seo-panel :global(.seo-check__detail) {
+    color: var(--muted);
+    font-size: 0.82rem;
+  }
+
+  .seo-ai-box {
+    border-top: 1px solid var(--line);
+    padding-top: 0.9rem;
+    display: grid;
+    gap: 0.65rem;
+  }
+
+  .seo-ai-box__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+  }
+
+  .seo-ai-box__title {
+    display: block;
+    font-size: 0.88rem;
+    color: var(--brand-deep);
+  }
+
+  .seo-ai-box__note {
+    margin: 0.15rem 0 0;
+    font-size: 0.8rem;
+    max-width: 34ch;
+  }
+
+  .seo-ai-output {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 0.85rem 0.95rem;
+    display: grid;
+    gap: 0.65rem;
+    font-size: 0.86rem;
+  }
+
+  .seo-panel :global(.seo-ai-summary) {
+    margin: 0;
+    font-weight: 600;
+    color: var(--brand-deep);
+  }
+
+  .seo-panel :global(.seo-subhead) {
+    margin: 0.25rem 0 0;
+    font-family: Montserrat, system-ui, sans-serif;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+
+  .seo-panel :global(.seo-ai-tips) {
+    margin: 0;
+    padding-left: 1.15rem;
+    display: grid;
+    gap: 0.3rem;
+  }
+
+  .seo-panel :global(.seo-ai-cards) {
+    display: grid;
+    gap: 0.55rem;
+  }
+
+  .seo-panel :global(.seo-ai-card) {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 0.65rem 0.75rem;
+    display: grid;
+    gap: 0.35rem;
+  }
+
+  .seo-panel :global(.seo-ai-card__head) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+  }
+
+  .seo-panel :global(.seo-ai-card__title) {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--brand-deep);
+  }
+
+  .seo-panel :global(.seo-ai-card__actions) {
+    display: flex;
+    gap: 0.3rem;
+  }
+
+  .seo-panel :global(.seo-ai-card__btn) {
+    font-size: 0.76rem;
+    padding: 0.2rem 0.55rem;
+  }
+
+  .seo-panel :global(.seo-ai-card__text) {
+    margin: 0;
+    font-size: 0.86rem;
+    color: var(--ink);
+  }
+
+  .seo-panel :global(.seo-ai-questions) {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.35rem;
+  }
+
+  .seo-panel :global(.seo-ai-question) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 0.4rem 0.6rem;
+    font-size: 0.84rem;
+  }
+
+  .seo-panel :global(.seo-ai-foot) {
+    margin: 0;
+    font-size: 0.76rem;
+  }
+</style>

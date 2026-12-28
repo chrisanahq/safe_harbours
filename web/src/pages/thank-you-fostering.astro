@@ -12,6 +12,6 @@ import { isAuthed } from '../lib/admin';
 const preview = Astro.url.searchParams.get('preview') === '1' && await isAuthed(Astro.request);
 const blocks = await getBlocksForView('thank-you-fostering', 'main', preview);
 ---
-<ThemeLayout name="thank-you-fostering" title="Thank You | Safe Harbours" noindex>
+<ThemeLayout name="thank-you-fostering" pageKey="thank-you-fostering" title="Thank You | Safe Harbours" noindex blocks={blocks}>
   {blocks.map((b, i) => <BlockRenderer block={b} index={i} />)}
 </ThemeLayout>

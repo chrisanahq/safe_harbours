@@ -4,7 +4,7 @@
 // Auth is checked per-page (a layout can't redirect), not here.
 interface Props {
   title: string;
-  active?: 'pages' | 'articles' | 'redirects' | 'settings';
+  active?: 'pages' | 'articles' | 'seo' | 'redirects' | 'settings';
 }
 const { title, active } = Astro.props;
 ---
@@ -64,7 +64,7 @@ const { title, active } = Astro.props;
         padding: 0.85rem 1.5rem;
       }
       .admin-bar__brand { font-family: Montserrat, sans-serif; font-weight: 700; font-size: 1rem; }
-      .admin-bar nav { display: flex; gap: 1.25rem; }
+      .admin-bar nav { display: flex; flex-wrap: wrap; gap: 0.35rem 1.25rem; }
 
       .admin-bar nav a {
         color: #c9ccd6; text-decoration: none; font-weight: 600; font-size: 0.9rem;
@@ -97,6 +97,7 @@ const { title, active } = Astro.props;
       <nav>
         <a href="/admin" aria-current={active === 'pages' ? 'true' : undefined}>Pages</a>
         <a href="/admin/articles" aria-current={active === 'articles' ? 'true' : undefined}>Resources</a>
+        <a href="/admin/seo" aria-current={active === 'seo' ? 'true' : undefined}>Search &amp; AI</a>
         <a href="/admin/redirects" aria-current={active === 'redirects' ? 'true' : undefined}>Redirects</a>
         <a href="/admin/settings" aria-current={active === 'settings' ? 'true' : undefined}>Settings</a>
       </nav>

@@ -163,6 +163,33 @@ export async function listAdminArticlesStrict(): Promise<AdminArticle[]> {
   return [...map.values()].sort((a, b) => b.date.getTime() - a.date.getTime());
 }
 
+export interface AuditArticle extends Article {
+  published: boolean;
+  hasDraft: boolean;
+}
+
+/**
+ * Every article for the /admin/seo audit (draft when one exists, else published).
+ * Strict: throws on a failed read so the audit screen shows notLoaded instead of opening empty.
+ */
+export async function listArticlesForAuditStrict(): Promise<AuditArticle[]> {
+  const d = requireDb();
+  const { results } = await d
+    .prepare(`SELECT ${COLS}, state FROM articles ORDER BY state DESC`)
+    .all<Row & { state: string }>();
+  const map = new Map<string, AuditArticle>();
+  for (const r of results) {
+    const prev = map.get(r.slug);
+    const article = toArticle(r);
+    map.set(r.slug, {
+      ...article,
+      published: (prev?.published ?? false) || r.state === 'published',
+      hasDraft: (prev?.hasDraft ?? false) || r.state === 'draft',
+    });
+  }
+  return [...map.values()].sort((a, b) => b.date.getTime() - a.date.getTime());
+}
+
 /** The write that stores an article in one state. */
 export function articleStatement(state: State, a: Article, now = new Date().toISOString()): D1PreparedStatement {
   return requireDb()

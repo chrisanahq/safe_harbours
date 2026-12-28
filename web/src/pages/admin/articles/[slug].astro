@@ -6,10 +6,13 @@ export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import EditorHead from '../../../components/EditorHead.astro';
+import SeoPanel from '../../../components/SeoPanel.astro';
 import { currentStamp } from '../../../lib/history';
 import { waitingFor, type ForEditor } from '../../../lib/later';
 import { isAuthed } from '../../../lib/admin';
 import { listAdminArticlesStrict, hasUnpublishedChanges, getArticleForEditing, type AdminArticle, type Article } from '../../../lib/articles';
+import { loadSeoContextStrict, type OtherPhraseEntry } from '../../../lib/seo-audit';
+import { getSeoEntry, seoKey, type SeoMetaMap } from '../../../lib/seo-meta';
 import { notLoaded } from '../../../lib/admin-load-error';
 import { isoDate } from '../../../lib/dates';
 import '../../../styles/admin-editor.css';
@@ -25,15 +28,26 @@ let article: Article | null;
 let all: AdminArticle[];
 let waiting: ForEditor | null; // what is to go live later
 let base: string; // what this editor is looking at: a save is refused if that has changed (lib/history.ts)
+let seoMeta: SeoMetaMap;
+let otherPhrases: OtherPhraseEntry[];
 try {
   waiting = await waitingFor('article', slug, Astro.url.origin); // first: it goes live now if it is due
   base = await currentStamp('article', slug);
-  [article, all] = await Promise.all([getArticleForEditing(slug), listAdminArticlesStrict()]);
+  const [loadedArticle, loadedAll, seoCtx] = await Promise.all([
+    getArticleForEditing(slug),
+    listAdminArticlesStrict(),
+    loadSeoContextStrict(seoKey('article', slug)),
+  ]);
+  article = loadedArticle;
+  all = loadedAll;
+  seoMeta = seoCtx.seoMeta;
+  otherPhrases = seoCtx.otherPhrases;
 } catch (err) {
   console.error('admin/articles: load failed', err);
   return notLoaded('The article');
 }
 if (!article) return Astro.redirect('/admin/articles');
+const seoEntry = getSeoEntry(seoMeta, 'article', slug);
 
 const others = all.filter((a) => a.slug !== slug);
 const categories = [...new Set(all.map((a) => a.category).filter(Boolean))].sort();
@@ -54,6 +68,16 @@ const live = all.some((a) => a.slug === slug && a.published);
         live={live} unpublished={unpublished} waiting={waiting} address={`/resources/${slug}`}
       />
       <p class="muted hint">In the preview, click the title to type right there, any word of the article to open its box at that word, or the main photo to change it.</p>
+
+      <SeoPanel
+        kind="article"
+        item={slug}
+        path={`/resources/${slug}`}
+        focusPhrase={seoEntry.focusPhrase ?? ''}
+        published={live}
+        publishedArticleSlugs={all.filter((a) => a.published).map((a) => a.slug)}
+        otherPhrases={otherPhrases}
+      />
 
       <form id="form" autocomplete="off">
         <section class="group">
@@ -228,6 +252,7 @@ const live = all.some((a) => a.slug === slug && a.published);
         body: val('f-body'),
       };
     }
+    window.shCollectArticle = collect;
 
     // Saving, publishing, leaving and the preview frame are shared with the page
     // editor: /assets/editor-save.js.

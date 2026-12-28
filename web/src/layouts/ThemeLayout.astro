@@ -18,6 +18,11 @@ import { safeGa4Id, safeGtmId } from '../lib/tag-ids';
 import { safeFormConversions } from '../lib/form-conversions';
 import { TEST_SITE_KEY } from '../lib/turnstile';
 import { ver } from '../lib/asset-version';
+import { jsonForScript } from '../lib/script-json';
+import type { KindAndBody } from '../lib/blocks';
+import { safeSeoMeta, SEO_META_KEY, SITE_DESC } from '../lib/seo-meta';
+import { mirrorMeta, resolvedMainPageMeta } from '../lib/main-page-meta';
+import { breadcrumbSchema, faqPageSchema, organizationSchema, resolveAbsoluteImage, type BreadcrumbItem } from '../lib/structured-data';
 
 // Site-wide settings (Google tag ids) from D1, read on each render, so a change
 // in /admin shows on the next uncached request. Graceful: empty on any error.
@@ -43,28 +48,25 @@ const pixels = counted ? safeMarketingPixels(settings.marketing_pixels) : {};
 // by the API handlers, not needed client-side.
 const formConversions = safeFormConversions(settings.form_conversions);
 
-// Per-page settings captured from the WordPress theme: description, body class
-// and stylesheet list. Loaded at build time (the Workers runtime has no node:fs).
-interface MirrorMeta {
-  title?: string;
-  description?: string;
-  styles: string[];
-  bodyClass?: string;
-  script: string;
-}
-const metas = import.meta.glob('../../_mirror/*.meta.json', { import: 'default', eager: true }) as Record<string, MirrorMeta>;
-
 interface Props {
   name: string;            // which _mirror/<name>.meta.json to use, e.g. "home"
+  pageKey?: string;        // fixed main-page key (applies saved /admin SEO overrides)
   title?: string;
   description?: string;
   noindex?: boolean;       // emit <meta robots noindex> (campaign pages default to this)
   uncounted?: boolean;     // leave out analytics and pixels (an old version shown in /admin)
   menus?: Menus;           // the menus to draw, when not the site's own (an old version of the menu)
+  blocks?: KindAndBody[];  // page blocks, for automatic FAQPage structured data
+  breadcrumbs?: BreadcrumbItem[]; // page trail, for BreadcrumbList structured data
+  schemas?: Record<string, unknown>[]; // extra JSON-LD schemas (Article, JobPosting, etc.)
+  ogType?: 'website' | 'article';
+  ogImage?: string;
+  publishedTime?: string;
+  modifiedTime?: string;
 }
-const { name, title, description, noindex } = Astro.props;
+const { name, pageKey, title, description, noindex, blocks, breadcrumbs, schemas = [], ogType = 'website', ogImage, publishedTime, modifiedTime } = Astro.props;
 
-const meta = metas[`../../_mirror/${name}.meta.json`];
+const meta = mirrorMeta(name);
 if (!meta) {
   throw new Error(`ThemeLayout: no page settings found for "${name}". Expected _mirror/${name}.meta.json.`);
 }
@@ -75,39 +77,26 @@ if (!meta) {
 // forms then say they are unavailable (the server refuses them too).
 const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || (import.meta.env.DEV ? TEST_SITE_KEY : '');
 
-const SITE_DESC =
-  'Safe Harbours is an Ontario treatment foster care agency — training, on-call support, and a dedicated case management team help foster families give children stability.';
-const pageTitle = title ?? meta.title ?? site.name;
+const seoMeta = safeSeoMeta(settings[SEO_META_KEY]);
+const mainMeta = pageKey ? resolvedMainPageMeta(pageKey, seoMeta) : null;
+const pageTitle = mainMeta ? (mainMeta.customTitle || title || mainMeta.defaultTitle) : (title ?? meta.title ?? site.name);
 // A campaign page or article without a description gets the general one, never the words of
-// the page whose look it has (`name`).
-const pageDesc = (description ?? meta.description) || SITE_DESC;
+// the page whose look it has (`name`). A fixed main page uses its saved override, then its
+// own mirrored description (never another page's), then the general one.
+const pageDesc = mainMeta ? (mainMeta.customDescription || description || mainMeta.defaultDescription || SITE_DESC) : ((description ?? meta.description) || SITE_DESC);
 const cleanPath = Astro.url.pathname.replace(/\/index\.html$/, '/').replace(/\.html$/, '');
 const canonical = new URL(cleanPath || '/', site.url).href;
+const ogImageUrl = resolveAbsoluteImage(ogImage);
 
-// Structured data (mirroring stripped the WP JSON-LD). Helps search + AI agents
-// understand the organization.
-const orgSchema = {
-  '@context': 'https://schema.org',
-  '@type': 'Organization',
-  name: site.name,
-  legalName: site.legalName,
-  url: site.url,
-  logo: `${site.url}/images/og-default.jpg`,
-  image: `${site.url}/images/og-default.jpg`,
-  description: SITE_DESC,
-  telephone: site.phoneHref.replace('tel:', ''),
-  email: site.email,
-  areaServed: { '@type': 'State', name: 'Ontario, Canada' },
-  address: {
-    '@type': 'PostalAddress',
-    streetAddress: `${site.address.street}, 1st Floor`,
-    addressLocality: site.address.city,
-    addressRegion: 'ON',
-    postalCode: site.address.postal,
-    addressCountry: 'CA',
-  },
-  sameAs: [site.social.facebook, site.social.instagram, site.social.linkedin],
-};
+// Structured data: Organization on every page, plus automatic FAQPage, BreadcrumbList,
+// and any page-specific schemas (Article, JobPosting). Serialized through jsonForScript
+// so editor-authored values can never break out of <script>.
+const jsonLdSchemas: Record<string, unknown>[] = [organizationSchema(SITE_DESC)];
+const faqLd = blocks?.length ? faqPageSchema(blocks) : null;
+if (faqLd) jsonLdSchemas.push(faqLd);
+const crumbLd = breadcrumbs?.length ? breadcrumbSchema(breadcrumbs) : null;
+if (crumbLd) jsonLdSchemas.push(crumbLd);
+for (const s of schemas) if (s) jsonLdSchemas.push(s);
 ---
 <!doctype html>
 <html lang="en-CA">
@@ -133,12 +122,18 @@ const orgSchema = {
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <meta name="theme-color" content="#484e5e" />
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content={ogType} />
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={pageDesc} />
     <meta property="og:url" content={canonical} />
-    <meta property="og:image" content={new URL('/images/og-default.jpg', site.url).href} />
-    <script type="application/ld+json" set:html={JSON.stringify(orgSchema)} is:inline />
+    <meta property="og:image" content={ogImageUrl} />
+    {ogType === 'article' && publishedTime && <meta property="article:published_time" content={publishedTime} />}
+    {ogType === 'article' && modifiedTime && <meta property="article:modified_time" content={modifiedTime} />}
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={pageTitle} />
+    <meta name="twitter:description" content={pageDesc} />
+    <meta name="twitter:image" content={ogImageUrl} />
+    {jsonLdSchemas.map((schema) => <script type="application/ld+json" set:html={jsonForScript(schema)} is:inline />)}
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

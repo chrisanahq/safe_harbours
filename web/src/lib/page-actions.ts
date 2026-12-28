@@ -2,19 +2,20 @@
 // its address. One way for campaign pages and articles; a main page can only be
 // copied. Each change is one batch, so it happens whole or not at all.
 import { articleFrom, addressesOf, changedElsewhere, GONE_ELSEWHERE, ifUnchanged, no, readItem, type Movable, type Outcome, type Seen } from './history';
-import { firstIndexOrder, saveArticleDraft, slugify, uniqueSlug } from './articles';
+import { articleStatement, firstIndexOrder, slugify, uniqueSlug } from './articles';
 import { withLook } from './blocks';
-import { getSettingsStrict, settingStatement } from './content';
+import { clearSeoMetaKeyStatement, getSettingsStrict, moveSeoMetaKeyStatement, settingStatement } from './content';
 import { todayInOrg } from './dates';
 import { requireDb } from './db';
 import { FORMS, safeFormConversions } from './form-conversions';
 import { jobOf } from './job-pages';
-import { invalidatePageCache, savePageDraft, uniquePageSlug, type Page, type PageBlock } from './landing-pages';
+import { invalidatePageCache, pageStatement, uniquePageSlug, type Page, type PageBlock } from './landing-pages';
 import { moveInMenu } from './menu';
 import { findPage } from './pages';
 import { onThisSite, OWN_NAME } from './redirect-target';
 import { invalidateRedirectCache, listRedirectsStrict, redirectStatement, removeRedirectStatement } from './redirects';
 import { isSlugSegment, isValidCampaignSlug, normalizeSlug } from './reserved-slugs';
+import { parseSeoMetaStrict, SEO_META_KEY } from './seo-meta';
 import { dropWaiting, isWaiting, keepFirstStatement, listVersions, moveVersions, moveWaiting, onlyIfUnchanged, RESTAMP, stampsOf, TABLE, type ItemKind } from './versions';
 
 /** A page's own addresses, and the older ones that still lead to it. */
@@ -43,13 +44,15 @@ export async function copyItem(kind: ItemKind, item: string, seen: Seen = {}): P
   const title = `${from.title || item} (copy)`;
   if (kind === 'article') {
     const slug = await uniqueSlug(slugify(title));
-    // Dated and placed as a new article is (api/admin/articles.ts).
-    await saveArticleDraft({ ...articleFrom(from.body), slug, title, date: new Date(todayInOrg()), featured: false, indexOrder: await firstIndexOrder() });
+    // Dated and placed as a new article is (api/admin/articles.ts); clear any stale focus phrase at this slug.
+    const fresh = { ...articleFrom(from.body), slug, title, date: new Date(todayInOrg()), featured: false, indexOrder: await firstIndexOrder() };
+    await requireDb().batch([articleStatement('draft', fresh), clearSeoMetaKeyStatement('article', slug)]);
     return { ok: true, item: slug };
   }
   const slug = await uniquePageSlug(slugify(title));
   const blocks = kind === 'page' ? withLook(from.body as PageBlock[], item) : (from.body as Page).blocks;
-  await savePageDraft({ slug, title, description: '', blocks, noindex: true, inNav: false });
+  const fresh: Page = { slug, title, description: '', blocks, noindex: true, inNav: false };
+  await requireDb().batch([pageStatement('draft', fresh), clearSeoMetaKeyStatement('campaign', slug)]);
   return { ok: true, item: slug };
 }
 
@@ -168,7 +171,10 @@ export async function changeAddress(kind: Movable, item: string, typed: string, 
   const hasJob = kind === 'campaign' && [now.draft, now.live].some((s) => s && jobOf((s.body as Page).blocks));
   const left = wasLive ? [...moves].filter(([old]) => (hasJob || !old.startsWith('/careers/')) && !chosen.has(old)) : [];
 
-  const conversions = safeFormConversions((await getSettingsStrict())[CONVERSIONS]);
+  const settings = await getSettingsStrict();
+  // Strict validation before touching seo_meta so corrupt JSON is reported, not skipped.
+  parseSeoMetaStrict(settings[SEO_META_KEY]);
+  const conversions = safeFormConversions(settings[CONVERSIONS]);
   const forms = Object.values(conversions).filter((c) => c.thankYou && follows(c.thankYou) !== null);
   for (const c of forms) c.thankYou = follows(c.thankYou ?? '') ?? c.thankYou;
 
@@ -184,6 +190,7 @@ export async function changeAddress(kind: Movable, item: string, typed: string, 
     ...left.map(([old, next]) => redirectStatement(old, next, 301)),
     ...(await moveInMenu(new Map([...moves].filter(([old]) => !chosen.has(old))))),
     ...(forms.length ? [settingStatement(CONVERSIONS, JSON.stringify(conversions))] : []),
+    moveSeoMetaKeyStatement(kind, item, to),
     // "Related articles" hold bare addresses, which no redirect carries.
     ...(kind === 'article' ? moveRelated(item, to) : []),
   ]);

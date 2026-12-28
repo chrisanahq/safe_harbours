@@ -9,6 +9,7 @@ export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import EditorHead from '../../../components/EditorHead.astro';
+import SeoPanel from '../../../components/SeoPanel.astro';
 import SiteAddresses from '../../../components/SiteAddresses.astro';
 import { siteAddresses } from '../../../lib/site-addresses';
 import { currentStamp } from '../../../lib/history';
@@ -19,6 +20,8 @@ import { ALL_KINDS } from '../../../lib/pages';
 import { specsForEditor } from '../../../lib/blocks';
 import { jobOf } from '../../../lib/job-pages';
 import { usesJobFeed } from '../../../lib/careers';
+import { loadSeoContextStrict, type OtherPhraseEntry } from '../../../lib/seo-audit';
+import { getSeoEntry, seoKey, type SeoMetaMap } from '../../../lib/seo-meta';
 import { jsonForScript } from '../../../lib/script-json';
 import { notLoaded } from '../../../lib/admin-load-error';
 import '../../../styles/admin-editor.css';
@@ -28,19 +31,26 @@ if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
 const slug = Astro.params.slug ?? '';
 // A failed read must not open an empty form (see admin/edit/[page].astro).
 let page: Page | null;
-let live: boolean; // visitors can see it now
+let livePage: Page | null; // visitors can see it now
 let waiting: ForEditor | null; // what is to go live later
 let base: string; // what this editor is looking at: a save is refused if that has changed (lib/history.ts)
+let seoMeta: SeoMetaMap;
+let otherPhrases: OtherPhraseEntry[];
 try {
   waiting = await waitingFor('campaign', slug, Astro.url.origin); // first: it goes live now if it is due
   base = await currentStamp('campaign', slug);
   page = await getPageForEditing(slug);
-  live = (await getPageStrict(slug, 'published')) !== null;
+  livePage = await getPageStrict(slug, 'published');
+  const seoCtx = await loadSeoContextStrict(seoKey('campaign', slug));
+  seoMeta = seoCtx.seoMeta;
+  otherPhrases = seoCtx.otherPhrases;
 } catch (err) {
   console.error('admin/pages: load failed', err);
   return notLoaded('The content for this page');
 }
 if (!page) return Astro.redirect('/admin/pages');
+const live = livePage !== null;
+const seoEntry = getSeoEntry(seoMeta, 'campaign', slug);
 
 const unpublished = await hasUnpublishedChanges(slug);
 // A job page lives under /careers (lib/job-pages.ts).
@@ -101,6 +111,19 @@ const composerConfig = {
           <span>Hide this page from search engines <span class="muted">(recommended while a campaign is private)</span></span>
         </label>
       </div>
+
+      <SeoPanel
+        kind="campaign"
+        item={slug}
+        path={path}
+        focusPhrase={seoEntry.focusPhrase ?? ''}
+        noindex={page.noindex}
+        liveNoindex={livePage?.noindex}
+        published={live}
+        jobsFromFeed={jobsElsewhere}
+        otherPhrases={otherPhrases}
+        initialBlocks={page.blocks}
+      />
 
       <p class="muted hint">
         In the preview, click a heading, a name or a button to type right there, a paragraph to open its box, or a picture to change it.

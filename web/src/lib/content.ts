@@ -8,6 +8,17 @@
 import { requireDb } from './db';
 import { safeFormConversions, conversionFor } from './form-conversions';
 import { isRecord } from './plain-object';
+import {
+  getSeoEntry,
+  parseSeoMetaStrict,
+  sameSeoEntry,
+  SEO_META_KEY,
+  seoJsonPath,
+  updateSeoMeta,
+  type PageSeoMeta,
+  type SeoKind,
+  type SeoUpdatePatch,
+} from './seo-meta';
 import { startingBlocks } from './starting-blocks';
 
 export type State = 'draft' | 'published';
@@ -334,6 +345,80 @@ export async function setSettings(entries: Record<string, string>): Promise<void
 }
 
 /**
+ * Atomically update one page/article's entry inside `settings.seo_meta` using
+ * optimistic compare-and-swap on the whole setting value:
+ *   • throws if the stored JSON is unreadable (strict-read rule),
+ *   • refuses with 409 if `expected` was supplied and someone else changed THIS
+ *     page's entry since the editor loaded it,
+ *   • retries automatically when a concurrent save touched a DIFFERENT page.
+ */
+export async function saveSeoMetaAtomic(args: {
+  kind: SeoKind;
+  item: string;
+  patch: SeoUpdatePatch;
+  expected?: PageSeoMeta | null;
+  mine?: PageSeoMeta[];
+}): Promise<{ ok: true; entry: PageSeoMeta } | { ok: false; status: number; error: string }> {
+  const d = requireDb();
+  const mine = args.mine ?? [];
+  for (let attempt = 0; attempt < 5; attempt++) {
+    // Verify movable items still exist at this address before writing a focus phrase.
+    if (args.kind === 'campaign' || args.kind === 'article') {
+      const table = args.kind === 'campaign' ? 'pages' : 'articles';
+      const exists = await d.prepare(`SELECT 1 AS ok FROM ${table} WHERE slug = ? LIMIT 1`).bind(args.item).first<{ ok: number }>();
+      if (!exists) {
+        return {
+          ok: false,
+          status: 409,
+          error: 'This page was moved or deleted. Reload the page to see the latest.',
+        };
+      }
+    }
+    const row = await d.prepare('SELECT v FROM settings WHERE k = ?').bind(SEO_META_KEY).first<{ v: string }>();
+    const current = parseSeoMetaStrict(row?.v);
+    const existing = getSeoEntry(current, args.kind, args.item);
+    if (args.expected && !sameSeoEntry(existing, args.expected) && !mine.some((m) => sameSeoEntry(existing, m))) {
+      return {
+        ok: false,
+        status: 409,
+        error: 'Someone else changed this page’s search settings since you opened it. Reload the page to see the latest.',
+      };
+    }
+    const updated = updateSeoMeta(current, args.kind, args.item, args.patch);
+    if (!updated.ok) return { ok: false, status: 400, error: updated.error };
+    const nextJson = JSON.stringify(updated.map);
+    const res = row === null
+      ? await d.prepare('INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)').bind(SEO_META_KEY, nextJson).run()
+      : await d.prepare('UPDATE settings SET v = ? WHERE k = ? AND v = ?').bind(nextJson, SEO_META_KEY, row.v).run();
+    if (res.meta.changes === 1) return { ok: true, entry: updated.entry };
+  }
+  return { ok: false, status: 409, error: 'Search settings were updated elsewhere at the same moment. Try again.' };
+}
+
+/** Single-statement atomic SQLite move of one `seo_meta` key (also clears any stale entry at the destination). */
+export function moveSeoMetaKeyStatement(kind: 'campaign' | 'article', fromSlug: string, toSlug: string): D1PreparedStatement {
+  const fromPath = seoJsonPath(kind, fromSlug);
+  const toPath = seoJsonPath(kind, toSlug);
+  return requireDb()
+    .prepare(
+      `UPDATE settings
+       SET v = CASE
+         WHEN json_type(v, ?1) IS NOT NULL THEN json_remove(json_set(v, ?2, json(json_extract(v, ?1))), ?1)
+         ELSE json_remove(v, ?2)
+       END
+       WHERE k = ?3 AND json_valid(v) AND json_type(v) = 'object'`,
+    )
+    .bind(fromPath, toPath, SEO_META_KEY);
+}
+
+/** Single-statement atomic SQLite removal of one `seo_meta` key (for brand-new pages reusing a previously deleted slug). */
+export function clearSeoMetaKeyStatement(kind: 'campaign' | 'article', slug: string): D1PreparedStatement {
+  return requireDb()
+    .prepare("UPDATE settings SET v = json_remove(v, ?1) WHERE k = ?2 AND json_valid(v) AND json_type(v) = 'object'")
+    .bind(seoJsonPath(kind, slug), SEO_META_KEY);
+}
+
+/**
  * Ordered blocks for a (page, slot) in a given state. A failure is reported,
  * not hidden: saving, publishing and the editor use this, because acting on an
  * empty list after a failed read is how a page gets wiped.
@@ -424,6 +509,33 @@ export async function replaceBlocks(page: string, slot: string, blocks: { kind: 
 
 /** Blocks as they are kept and compared: their type and data, without the row's own details. */
 export const kindAndBody = (blocks: Block[]) => blocks.map((b) => ({ kind: b.kind, body: b.body }));
+
+/**
+ * Blocks for every fixed page (slot = 'main') for the /admin/seo audit: draft if
+ * one exists for a page, else published, else startingBlocks(page). Strict: throws
+ * on a failed read.
+ */
+export async function listAllMainBlocksForAuditStrict(pageKeys: string[]): Promise<Map<string, Block[]>> {
+  const d = requireDb();
+  const { results } = await d
+    .prepare("SELECT id, page, slot, kind, body, position, state FROM content_blocks WHERE slot = 'main' ORDER BY position ASC")
+    .all<Block & { state: State }>();
+  const drafts = new Map<string, Block[]>();
+  const published = new Map<string, Block[]>();
+  for (const r of results) {
+    const target = r.state === 'draft' ? drafts : published;
+    const list = target.get(r.page) ?? [];
+    list.push({ id: r.id, page: r.page, slot: r.slot, kind: r.kind, body: r.body, position: r.position });
+    target.set(r.page, list);
+  }
+  const out = new Map<string, Block[]>();
+  for (const key of pageKeys) {
+    const dRows = drafts.get(key);
+    const pRows = published.get(key);
+    out.set(key, dRows?.length ? dRows : pRows?.length ? pRows : startingRows(key, 'main'));
+  }
+  return out;
+}
 
 /** True if the draft differs from the published version (there's something to publish). */
 export async function hasUnpublishedChanges(page: string, slot: string): Promise<boolean> {

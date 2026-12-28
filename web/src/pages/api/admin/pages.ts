@@ -1,6 +1,8 @@
 import type { APIRoute } from 'astro';
 import { editorOf, isAuthed } from '../../../lib/admin';
-import { getPageStrict, savePageDraft, type Page } from '../../../lib/landing-pages';
+import { clearSeoMetaKeyStatement } from '../../../lib/content';
+import { requireDb } from '../../../lib/db';
+import { getPageStrict, pageStatement, savePageDraft, type Page } from '../../../lib/landing-pages';
 import { isValidCampaignSlug, normalizeSlug } from '../../../lib/reserved-slugs';
 import { changedElsewhere, deleteItem, newStamp } from '../../../lib/history';
 import { cleanBlocks, storedValues } from '../../../lib/blocks';
@@ -75,7 +77,12 @@ export const POST: APIRoute = async ({ request }) => {
 
   const base = newStamp(payload.saveId);
   try {
-    await savePageDraft(merged, base);
+    if (!existing) {
+      // Clear any stale focus phrase left behind by a previously deleted page at this slug.
+      await requireDb().batch([pageStatement('draft', merged, base), clearSeoMetaKeyStatement('campaign', slug)]);
+    } else {
+      await savePageDraft(merged, base);
+    }
   } catch (err) {
     console.error('admin/pages: save failed', err);
     return json({ ok: false, error: 'Could not save. Please try again.' }, 500);

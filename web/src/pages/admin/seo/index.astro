@@ -1,0 +1,423 @@
+---
+// Site-wide Search & AI overview in /admin: evaluates every main page, campaign
+// page, and resource article using the same shared engine as the editor panel
+// (lib/seo-check.ts), highlighting missing descriptions, missing alt text,
+// duplicate titles/focus phrases, and AI citation readiness at a glance.
+export const prerender = false;
+
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { isAuthed } from '../../../lib/admin';
+import { notLoaded } from '../../../lib/admin-load-error';
+import { runSiteSeoAuditStrict, type AuditRow, type SiteAuditSummary } from '../../../lib/seo-audit';
+import type { CheckStatus } from '../../../lib/seo-check';
+import { workerSetting } from '../../../lib/worker-env';
+
+if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
+
+let audit: SiteAuditSummary;
+try {
+  audit = await runSiteSeoAuditStrict();
+} catch (err) {
+  console.error('admin/seo: audit load failed', err);
+  return notLoaded('The Search & AI overview');
+}
+
+const aiConfigured = workerSetting('ANTHROPIC_API_KEY') !== '';
+
+const STATUS_WORDS: Record<CheckStatus, string> = {
+  good: 'Good',
+  ok: 'OK',
+  bad: 'Needs work',
+};
+
+const KIND_WORDS = {
+  page: 'Main page',
+  campaign: 'Campaign page',
+  article: 'Article',
+} as const;
+
+function topIssues(row: AuditRow): string[] {
+  const all = [...row.report.search.items, ...row.report.ai.items].filter((i) => i.status !== 'good');
+  all.sort((a, b) => (a.status === 'bad' ? 0 : 1) - (b.status === 'bad' ? 0 : 1));
+  const notes = all.slice(0, 2).map((i) => i.label);
+  if (row.duplicateTitlePeers.length > 0) {
+    notes.unshift(`Same search title as ${row.duplicateTitlePeers[0]}`);
+  }
+  return notes.slice(0, 2);
+}
+
+// Sort worst-first so staff immediately see pages that need attention.
+const ORDER: Record<CheckStatus, number> = { bad: 0, ok: 1, good: 2 };
+const rows = [...audit.rows].sort(
+  (a, b) => ORDER[a.worst] - ORDER[b.worst] || a.name.localeCompare(b.name),
+);
+---
+<AdminLayout title="Search & AI" active="seo">
+  <main class="wrap">
+    <header class="head">
+      <div>
+        <h1>Search &amp; AI readiness</h1>
+        <p class="muted intro">
+          How each page and article looks to Google and to AI assistants (ChatGPT, Perplexity, Claude, and Google AI Overviews).
+          Open any item to see its live checklist and fix issues.
+        </p>
+      </div>
+    </header>
+
+    <section class="summary" aria-label="Site summary">
+      <div class="stat">
+        <span class="stat__num">{audit.total}</span>
+        <span class="stat__label">Pages checked</span>
+      </div>
+      <div class="stat stat--bad">
+        <span class="stat__num">{audit.bad}</span>
+        <span class="stat__label">Need work</span>
+      </div>
+      <div class="stat stat--ok">
+        <span class="stat__num">{audit.ok}</span>
+        <span class="stat__label">To polish</span>
+      </div>
+      <div class="stat stat--good">
+        <span class="stat__num">{audit.good}</span>
+        <span class="stat__label">Looking good</span>
+      </div>
+    </section>
+
+    <section class="health" aria-label="Site-wide signals">
+      <h2 class="grouphead">Site-wide search &amp; AI signals</h2>
+      <div class="signals">
+        <div class="signal">
+          <span class="signal__dot signal__dot--good" aria-hidden="true"></span>
+          <span><strong>AI crawlers welcomed</strong> — <code>/robots.txt</code> allows ChatGPT, Perplexity, Claude, and Google</span>
+        </div>
+        <div class="signal">
+          <span class="signal__dot signal__dot--good" aria-hidden="true"></span>
+          <span><strong>Live AI &amp; search indexes</strong> — <a href="/llms.txt" target="_blank" rel="noopener">/llms.txt</a>, <a href="/sitemap.xml" target="_blank" rel="noopener">/sitemap.xml</a>, and <a href="/feed" target="_blank" rel="noopener">/feed</a> update automatically</span>
+        </div>
+        <div class="signal">
+          <span class="signal__dot signal__dot--good" aria-hidden="true"></span>
+          <span><strong>Structured data active</strong> — Organization, Article, FAQPage, JobPosting, and Breadcrumbs added automatically</span>
+        </div>
+        <div class="signal">
+          <span class={`signal__dot ${aiConfigured ? 'signal__dot--good' : 'signal__dot--ok'}`} aria-hidden="true"></span>
+          <span>
+            <strong>AI review button:</strong>
+            {aiConfigured
+              ? ' ready inside every page and article editor.'
+              : ' off until ANTHROPIC_API_KEY is added in Cloudflare Worker secrets (instant local checks still work).'}
+          </span>
+        </div>
+      </div>
+
+      {(audit.missingDescriptions > 0 || audit.missingAltPages > 0 || audit.duplicateFocusCount > 0 || audit.duplicateTitleCount > 0) && (
+        <div class="callouts">
+          {audit.missingDescriptions > 0 && (
+            <span class="callout">{audit.missingDescriptions} missing or cut-off search {audit.missingDescriptions === 1 ? 'description' : 'descriptions'}</span>
+          )}
+          {audit.missingAltPages > 0 && (
+            <span class="callout">{audit.missingAltPages} {audit.missingAltPages === 1 ? 'page has' : 'pages have'} pictures without descriptions</span>
+          )}
+          {audit.duplicateTitleCount > 0 && (
+            <span class="callout">{audit.duplicateTitleCount} duplicate search titles</span>
+          )}
+          {audit.duplicateFocusCount > 0 && (
+            <span class="callout">{audit.duplicateFocusCount} shared focus phrases</span>
+          )}
+        </div>
+      )}
+    </section>
+
+    <div class="filters" role="group" aria-label="Filter pages">
+      <button type="button" class="filter" data-filter="all" aria-pressed="true">All ({audit.total})</button>
+      <button type="button" class="filter" data-filter="bad" aria-pressed="false">Needs work ({audit.bad})</button>
+      <button type="button" class="filter" data-filter="page" aria-pressed="false">Main pages</button>
+      <button type="button" class="filter" data-filter="campaign" aria-pressed="false">Campaign pages</button>
+      <button type="button" class="filter" data-filter="article" aria-pressed="false">Articles</button>
+    </div>
+
+    <ul class="rows" id="audit-rows" role="list">
+      {rows.map((row) => {
+        const issues = topIssues(row);
+        return (
+          <li class="row" data-kind={row.kind} data-worst={row.worst}>
+            <div class="row__main">
+              <div class="row__top">
+                <a class="row__name" href={row.editHref}>{row.name}</a>
+                <span class="row__kind">{row.job ? 'Job page' : KIND_WORDS[row.kind]}</span>
+                {!row.published && <span class="row__tag">Draft</span>}
+                {row.noindex && <span class="row__tag">Hidden</span>}
+              </div>
+              <span class="row__path muted">{row.path}</span>
+              {row.focusPhrase && (
+                <span class="row__focus">
+                  Focus phrase: <strong>{row.focusPhrase}</strong>
+                  {row.duplicateFocusPeers.length > 0 && (
+                    <span class="row__dup"> (also on {row.duplicateFocusPeers[0]})</span>
+                  )}
+                </span>
+              )}
+              {issues.length > 0 && (
+                <ul class="row__issues" role="list">
+                  {issues.map((note) => <li>{note}</li>)}
+                </ul>
+              )}
+            </div>
+
+            <div class="row__scores">
+              <span class="pill" data-status={row.report.search.status}>
+                Search: {STATUS_WORDS[row.report.search.status]} ({row.report.search.passed}/{row.report.search.total})
+              </span>
+              <span class="pill" data-status={row.report.ai.status}>
+                AI: {STATUS_WORDS[row.report.ai.status]} ({row.report.ai.passed}/{row.report.ai.total})
+              </span>
+              <a class="row__edit" href={row.editHref}>Edit →</a>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  </main>
+
+  <style>
+    .wrap { max-width: 960px; margin: 0 auto; padding: 2.25rem 1.5rem 4rem; }
+    h1 { font-size: 1.6rem; margin: 0 0 0.4rem; }
+    .intro { margin: 0 0 1.5rem; max-width: 66ch; }
+
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .stat {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 0.9rem 1rem;
+      box-shadow: var(--shadow);
+      display: grid;
+      gap: 0.1rem;
+    }
+
+    .stat__num {
+      font-family: Montserrat, system-ui, sans-serif;
+      font-size: 1.55rem;
+      font-weight: 700;
+      line-height: 1.1;
+      color: var(--brand-deep);
+    }
+
+    .stat--bad .stat__num { color: var(--danger); }
+    .stat--ok .stat__num { color: var(--warn); }
+    .stat--good .stat__num { color: var(--ok); }
+    .stat__label { font-size: 0.84rem; color: var(--muted); }
+
+    .health {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 1rem 1.15rem;
+      margin-bottom: 1.5rem;
+      box-shadow: var(--shadow);
+    }
+
+    .grouphead {
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin: 0 0 0.65rem;
+    }
+
+    .signals { display: grid; gap: 0.45rem; font-size: 0.9rem; }
+    .signal { display: flex; align-items: flex-start; gap: 0.55rem; }
+    .signal code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.84em; }
+
+    .signal__dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      margin-top: 0.42rem;
+      flex-shrink: 0;
+    }
+
+    .signal__dot--good { background: var(--ok); }
+    .signal__dot--ok { background: var(--warn); }
+
+    .callouts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-top: 0.85rem;
+      padding-top: 0.8rem;
+      border-top: 1px solid var(--line);
+    }
+
+    .callout {
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      background: var(--warn-bg);
+      color: var(--warn);
+    }
+
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-bottom: 1rem;
+    }
+
+    .filter {
+      font: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 0.35rem 0.8rem;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .filter:hover { border-color: var(--brand); color: var(--brand-deep); }
+    .filter[aria-pressed='true'] { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+    .rows {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 0.65rem;
+    }
+
+    .row {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 0.95rem 1.15rem;
+      box-shadow: var(--shadow);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0.65rem 1.25rem;
+      align-items: center;
+    }
+
+    .row[hidden] { display: none; }
+
+    .row__main { display: grid; gap: 0.2rem; min-width: 0; }
+    .row__top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.45rem; }
+
+    .row__name {
+      font-family: Montserrat, system-ui, sans-serif;
+      font-weight: 600;
+      font-size: 1rem;
+      text-decoration: none;
+      color: var(--ink);
+    }
+
+    .row__name:hover { text-decoration: underline; }
+
+    .row__kind {
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--muted);
+      background: var(--saving-bg);
+      padding: 0.1rem 0.45rem;
+      border-radius: 999px;
+    }
+
+    .row__tag {
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--warn);
+      background: var(--warn-bg);
+      padding: 0.1rem 0.45rem;
+      border-radius: 999px;
+    }
+
+    .row__path {
+      font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+      font-size: 0.78rem;
+      overflow-wrap: anywhere;
+    }
+
+    .row__focus { font-size: 0.84rem; color: var(--muted); }
+    .row__dup { color: var(--warn); font-weight: 600; }
+
+    .row__issues {
+      list-style: none;
+      margin: 0.2rem 0 0;
+      padding: 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.3rem 0.85rem;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .row__issues li::before {
+      content: '• ';
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .row__scores {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.45rem;
+    }
+
+    .pill {
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .pill[data-status='good'] { background: var(--ok-bg); color: var(--ok); }
+    .pill[data-status='ok'] { background: var(--warn-bg); color: var(--warn); }
+    .pill[data-status='bad'] { background: var(--danger-bg); color: var(--danger); }
+
+    .row__edit {
+      font-weight: 600;
+      font-size: 0.9rem;
+      color: var(--accent);
+      text-decoration: none;
+      margin-left: 0.35rem;
+      white-space: nowrap;
+    }
+
+    .row__edit:hover { text-decoration: underline; }
+
+    @media (width <= 680px) {
+      .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .row { grid-template-columns: 1fr; }
+      .row__scores { justify-content: flex-start; }
+    }
+  </style>
+
+  <script is:inline>
+    (function () {
+      const buttons = [...document.querySelectorAll('.filter')];
+      const rows = [...document.querySelectorAll('#audit-rows .row')];
+      function apply(mode) {
+        for (const btn of buttons) btn.setAttribute('aria-pressed', String(btn.dataset.filter === mode));
+        for (const row of rows) {
+          const show =
+            mode === 'all' ||
+            (mode === 'bad' ? row.dataset.worst === 'bad' : row.dataset.kind === mode);
+          row.hidden = !show;
+        }
+      }
+      for (const btn of buttons) {
+        btn.addEventListener('click', () => apply(btn.dataset.filter || 'all'));
+      }
+    })();
+  </script>
+</AdminLayout>
