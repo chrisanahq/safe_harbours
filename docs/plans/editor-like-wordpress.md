@@ -1,6 +1,6 @@
 # Editing more like WordPress: what was found, and the plan
 
-Status: decided 2026-12-27 (below). Step 1, the bug fixes, went live on 2026-12-27 (#83), and so did step 2, old versions (#87). Step 3, editing on the page, went live the same day (#88). Step 4, pictures, went live on 2026-12-28 (#90), with the wording fixes and six topics for the articles. Step 5, pages and menu, went live the same day (#92). Publishing at a set time is being built. Reviewed at `eb53538` on 2026-12-27, on a local copy with sample content plus read-only visits to the public site.
+Status: decided 2026-12-27 (below). Step 1, the bug fixes, went live on 2026-12-27 (#83), and so did step 2, old versions (#87). Step 3, editing on the page, went live the same day (#88). Step 4, pictures, went live on 2026-12-28 (#90), with the wording fixes and six topics for the articles. Step 5, pages and menu, went live the same day (#92). Publishing at a set time, the last step, went live on 2026-12-28 too (#93), with a tidier Our Impact page. Everything planned here is live. Reviewed at `eb53538` on 2026-12-27, on a local copy with sample content plus read-only visits to the public site.
 
 Four testers and one researcher worked through the editor and the site; a second agent then tried to disprove every reported bug. Severity below is the second agent's.
 
@@ -21,6 +21,8 @@ The owner misses all four (2026-12-27): editing on the page, undo and old versio
 | Publishing at a set time as drawn (2026-12-28): pick a day and hour; it goes live by itself within a minute or two; no timer, no change to the tables | "Yes, build it (Recommended)" |
 | Changes made after the time was picked (2026-12-28) | "They wait (Recommended)": what was seen when the time was picked is what goes live |
 | Our Impact, now in the menu, looks unfinished (2026-12-28) | "fix it" |
+| The Thank You page that nobody saw (2026-12-28) | "Start using it (Recommended)": the foster-parent form opens it since that day (Settings, Form conversions) |
+| What that page promises (2026-12-28) | "Soon, no conditions": no day, and nothing about criteria |
 
 Schema sign-off: 2026-12-27, owner, "In one new table" (one new table for old versions, recording who published each; the last 50 published versions of each page are kept; undone by removing the table).
 
