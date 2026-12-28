@@ -13,7 +13,8 @@ interface Props {
   fetchpriority?: 'high';
   style?: string;
 }
-const { img = {}, field, sizes = '100vw', loading = 'lazy', fetchpriority, style } = Astro.props;
+const { field, sizes = '100vw', loading = 'lazy', fetchpriority, style } = Astro.props;
+const img = Astro.props.img ?? {};
 const size = { width: img.w, height: img.h, decoding: 'async', loading, fetchpriority, style } as const;
 ---
 {img.jpg && (

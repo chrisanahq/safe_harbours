@@ -4,7 +4,8 @@
 // coral eyebrow/links.
 import type { CareersData } from '../lib/content';
 type Props = CareersData;
-const { whyEyebrow = '', whyHeading = '', whyText = '', whyLabel = '', points = [] } = Astro.props;
+const { whyEyebrow = '', whyHeading = '', whyText = '', whyLabel = '' } = Astro.props;
+const points = Array.isArray(Astro.props.points) ? Astro.props.points : [];
 ---
 <section class="whywork" aria-labelledby="whywork-title">
   <div class="grid-container">

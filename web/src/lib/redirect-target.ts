@@ -15,6 +15,7 @@
 //
 // We deliberately do NOT reuse lib/sanitize.sanitizeUrl for targets: it allows
 // any http(s) host (it is for <a href> link fields, where outside links are fine).
+import { site } from '../data/site';
 import { FIXED_PAGES, ROOT_FILES, STATIC_REDIRECT_SOURCES, SYSTEM_PREFIXES } from './reserved-slugs';
 
 /** One path segment: ASCII letters, digits, and - _ . ~ (the characters a URL never encodes). */
@@ -57,6 +58,18 @@ export function isSameOriginTarget(to: string): boolean {
 /** The path part of a stored target (before any ? or #). */
 export function targetPath(to: string): string {
   return to.split(/[?#]/)[0];
+}
+
+/** This site's name in a link, as part of a regular expression: a link copied from the address bar has it. */
+export const OWN_NAME = `https?://(?:www\\.)?${new URL(site.url).host.replace(/^www\./, '').replaceAll('.', '\\.')}`;
+
+/** The page of this site that a link leads to, in the form pages are looked up by, and the link's ?query or #part. Null when it leads elsewhere. */
+export function onThisSite(link: string): { path: string; rest: string } | null {
+  const own = link.replace(new RegExp(`^${OWN_NAME}(?=[/?#]|$)`, 'i'), '');
+  const local = own === link || own.startsWith('/') ? own : `/${own}`;
+  if (!local.startsWith('/')) return null;
+  const path = targetPath(local);
+  return { path: normalizePath(path).toLowerCase(), rest: local.slice(path.length) };
 }
 
 /**

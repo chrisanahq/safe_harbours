@@ -112,7 +112,7 @@ if it predates the check.
 ### Copy, take offline, change the address
 
 Campaign pages and articles have all three; a main page can only be copied (owner,
-2026-12-28), and the menu not even that. What is on screen is saved first
+2026-12-28), and the menu, Careers and Resources not even that. What is on screen is saved first
 (`shWholePage` in `editor-save.js`), and each change is one batch.
 
 - **Copy** makes a draft of what the editor sees. A main page becomes a campaign page,

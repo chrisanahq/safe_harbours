@@ -64,7 +64,7 @@ Foster Parent, Contact, etc.).
    few seconds.
 
 **Copy** (under the page's name) makes a campaign page with the same sections, for you
-to change. The original stays as it is.
+to change. The original stays as it is. The Menu, Careers and Resources have no Copy.
 
 > **Preview a draft before publishing:** the right-hand panel *is* your draft
 > preview. Use the **Desktop / Tablet / Mobile** buttons to check how it looks on
@@ -79,7 +79,7 @@ the links at the bottom.
 
 - **Add an item:** click **+ Add menu item**, type its words, then start typing in
   **Page or link** and pick a page, or paste any address.
-- **Move it:** use ↑ and ↓, or drag ⠿. The last item of the top menu shows as the yellow
+- **Move it:** use ↑ and ↓, or drag ⠿. Items under it don't move along: move them too. The last item of the top menu shows as the yellow
   button, so keep Contact Us last.
 - **Put it under another:** place it below that item and tick **Sits under the item
   above**. On a computer it opens below that item; on a phone it always shows.
@@ -124,8 +124,8 @@ live until you publish it.
 **Take a page offline:** click **Take offline**. Visitors see "Page not found", and the
 menu leaves it out. It stays in your list as a draft; publish it again whenever you like.
 
-**Change the address:** click **Change the address** and type the new one. It changes at
-once. Old links, ads and bookmarks keep working: they lead to the new address.
+**Change the address:** click **Change the address** and type the new one. Within about a
+minute, old links, ads and bookmarks lead to the new address.
 
 **Delete a page:** open it and click **Delete this page** at the bottom (you'll
 be asked to confirm). You can bring it back for 30 days.
@@ -261,8 +261,8 @@ want to compare two approaches now, the practical way is:
   open. Copy anything you want to keep, then click **Reload and see the latest**.
 - **My change isn't showing.** Did you click **Publish changes**? Drafts are
   private until published. After publishing, give it a few seconds and refresh.
-- **Can I link to a campaign page from the menu?** Not yet — campaign pages are
-  standalone by design. Ask a developer if you need one in the main navigation.
+- **Can I link to a campaign page from the menu?** Yes. Publish the page, then add it
+  under **Pages → Menu**.
 - **Who can sign in?** Anyone with an approved work email. To add or remove a
   person, ask a developer (it's managed in Cloudflare Access).
 - **Something looks broken / I'm stuck.** Don't force it — message the dev team

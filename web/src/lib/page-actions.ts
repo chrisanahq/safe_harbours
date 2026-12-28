@@ -1,7 +1,6 @@
 // What the buttons beside "Old versions" do: copy a page, take it offline, change
 // its address. One way for campaign pages and articles; a main page can only be
 // copied. Each change is one batch, so it happens whole or not at all.
-import { site } from '../data/site';
 import { articleFrom, addressesOf, changedElsewhere, GONE_ELSEWHERE, no, readItem, type Movable, type Outcome, type Seen } from './history';
 import { firstIndexOrder, saveArticleDraft, slugify, uniqueSlug } from './articles';
 import { getSettingsStrict, settingStatement } from './content';
@@ -12,13 +11,17 @@ import { jobOf } from './job-pages';
 import { invalidatePageCache, savePageDraft, uniquePageSlug, type Page, type PageBlock } from './landing-pages';
 import { moveInMenu } from './menu';
 import { findPage } from './pages';
-import { normalizePath, targetPath } from './redirect-target';
+import { onThisSite, OWN_NAME } from './redirect-target';
 import { invalidateRedirectCache, listRedirectsStrict, redirectStatement, removeRedirectStatement } from './redirects';
 import { isSlugSegment, isValidCampaignSlug, normalizeSlug } from './reserved-slugs';
 import { keepFirstStatement, listVersions, moveVersions, RESTAMP, TABLE, type ItemKind } from './versions';
 
-/** The address of this site that a stored link or redirect leads to, without its ?query and #part. */
-const leadsTo = (stored: string) => normalizePath(targetPath(stored)).toLowerCase();
+/** A page's own addresses, and the older ones that still lead to it. */
+async function allAddressesOf(kind: Movable, item: string): Promise<string[]> {
+  const own = addressesOf(kind, item);
+  const older = (await listRedirectsStrict()).filter((r) => own.includes(onThisSite(r.to)?.path ?? ''));
+  return [...own, ...older.map((r) => r.from)];
+}
 
 /** The settings key of each form's event and thank-you page. */
 const CONVERSIONS = 'form_conversions';
@@ -54,9 +57,9 @@ export async function copyItem(kind: ItemKind, item: string, seen: Seen = {}): P
 // ---------------------------------------------------------------------------
 
 /** Why a page can't go offline: a form sends people to it. Null when none does. */
-async function neededByForm(kind: Movable, item: string): Promise<string | null> {
+async function neededByForm(addresses: string[]): Promise<string | null> {
   const conversions = safeFormConversions((await getSettingsStrict())[CONVERSIONS]);
-  const form = FORMS.find(({ key }) => key in conversions && addressesOf(kind, item).includes(leadsTo(conversions[key].thankYou ?? '')));
+  const form = FORMS.find(({ key }) => key in conversions && addresses.includes(onThisSite(conversions[key].thankYou ?? '')?.path ?? ''));
   return form ? `This is the thank-you page of the form “${form.label}”. Choose another one under Settings first.` : null;
 }
 
@@ -64,21 +67,21 @@ export type Offline = { ok: true; /** The live pages and articles with a link to
 
 /** What to tell an editor before a page goes offline. Throws on a failed read. */
 export async function beforeOffline(kind: Movable, item: string): Promise<Offline> {
-  const needed = await neededByForm(kind, item);
+  const addresses = await allAddressesOf(kind, item);
+  const needed = await neededByForm(addresses);
   if (needed) return { ok: false, error: needed };
   const { results } = await requireDb()
     .prepare(
       `SELECT * FROM (SELECT 'page' AS kind, page AS item, page AS title, body FROM content_blocks WHERE state = 'published'
          UNION ALL SELECT 'campaign', slug, coalesce(nullif(title, ''), slug), blocks FROM pages WHERE state = 'published'
          UNION ALL SELECT 'article', slug, coalesce(nullif(title, ''), slug), body FROM articles WHERE state = 'published')
-       WHERE instr(body, ?1) > 0 AND NOT (kind = ?2 AND item = ?3)`,
+       WHERE EXISTS (SELECT 1 FROM json_each(?1) a WHERE instr(body, a.value) > 0) AND NOT (kind = ?2 AND item = ?3)`,
     )
-    .bind(`/${item}`, kind, item)
+    .bind(JSON.stringify(addresses), kind, item)
     .all<{ kind: ItemKind; item: string; title: string; body: string }>();
   // The whole address of a link: it starts after a quote mark (with or without this
   // site's name) and ends at one, or at its ?query or #part. "\" ends one inside JSON.
-  const host = new URL(site.url).host.replace(/^www\./, '').replaceAll('.', '\\.');
-  const link = new RegExp(`["'](?:https?://(?:www\\.)?${host})?(?:${addressesOf(kind, item).join('|')})/?["'?#\\\\]`, 'i');
+  const link = new RegExp(`["'](?:${OWN_NAME})?(?:${addresses.map((a) => a.replaceAll('.', '\\.')).join('|')})/?["'?#\\\\]`, 'i');
   const linking = results.filter((r) => link.test(r.body));
   const isMenu = (r: (typeof results)[number]) => r.kind === 'page' && r.item === 'menu';
   const names = linking.filter((r) => !isMenu(r)).map((r) => (r.kind === 'page' ? (findPage(r.item)?.name ?? r.title) : r.title));
@@ -91,7 +94,7 @@ export async function takeOffline(kind: Movable, item: string, seen: Seen = {}):
   if (changed) return no(changed);
   const { live } = await readItem(kind, item);
   if (!live) return no('This is offline already. Reload the page to see the latest.');
-  const needed = await neededByForm(kind, item);
+  const needed = await neededByForm(await allAddressesOf(kind, item));
   if (needed) return no(needed);
   const d = requireDb();
   const { from, where } = TABLE[kind];
@@ -127,8 +130,9 @@ export async function changeAddress(kind: Movable, item: string, typed: string, 
   const moves = new Map(addressesOf(kind, item).map((old, i) => [old, addressesOf(kind, to)[i]]));
   /** A stored address that leads here, as it is after the move; null when it leads elsewhere. */
   const moved = (stored: string) => {
-    const next = moves.get(leadsTo(stored));
-    return next === undefined ? null : next + stored.slice(targetPath(stored).length);
+    const at = onThisSite(stored);
+    const next = at && moves.get(at.path);
+    return next ? next + at.rest : null;
   };
 
   // A redirect from the new address may only be one that led here (a page moving back).
@@ -143,7 +147,8 @@ export async function changeAddress(kind: Movable, item: string, typed: string, 
 
   const wasLive = now.live !== null || (await listVersions(kind, item))?.some((v) => v.reason === 'published') === true;
   const hasJob = kind === 'campaign' && [now.draft, now.live].some((s) => s && jobOf((s.body as Page).blocks));
-  const left = wasLive ? [...moves].filter(([old]) => hasJob || !old.startsWith('/careers/')) : [];
+  // A redirect that is on the old address already was put there by an editor, once the page was offline: it stays.
+  const left = wasLive ? [...moves].filter(([old]) => (hasJob || !old.startsWith('/careers/')) && !redirects.some((r) => r.from === old)) : [];
 
   const conversions = safeFormConversions((await getSettingsStrict())[CONVERSIONS]);
   const forms = Object.values(conversions).filter((c) => c.thankYou && moved(c.thankYou) !== null);
@@ -157,7 +162,7 @@ export async function changeAddress(kind: Movable, item: string, typed: string, 
     ...atNew.map((r) => removeRedirectStatement(r.from)),
     ...following,
     ...left.map(([old, next]) => redirectStatement(old, next, 301)),
-    ...(await Promise.all([...moves].map(([old, next]) => moveInMenu(old, next)))).flat(),
+    ...(await moveInMenu(moves)),
     ...(forms.length ? [settingStatement(CONVERSIONS, JSON.stringify(conversions))] : []),
     // "Related articles" hold bare addresses, which no redirect carries.
     ...(kind === 'article' ? [d.prepare(`UPDATE articles SET related = replace(related, ?1, ?2), ${RESTAMP} WHERE instr(related, ?1) > 0`).bind(JSON.stringify(item), JSON.stringify(to))] : []),

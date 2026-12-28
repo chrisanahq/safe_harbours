@@ -2,23 +2,35 @@
 // The menu as a list, on the page an editor sees beside the Menu form (and for an
 // old version of it): the top menu itself folds away on a narrow screen. The real
 // menus, at the top and bottom of the same page, are drawn from the same section.
-import { offlineAmong } from '../lib/menu';
-import { normalizePath, type MenuEntry } from '../data/nav';
+import { isHidden, offlineAmong } from '../lib/menu';
+import type { MenuEntry } from '../data/nav';
 
 interface Props { main: MenuEntry[]; footer: MenuEntry[] }
 const { main, footer } = Astro.props;
 const offline = await offlineAmong([...main, ...footer].map((e) => e.href));
-const lists = [['Top menu', main], ['Links at the bottom', footer]] as const;
+
+/** Each line, and why visitors don't see it. */
+function rows(entries: MenuEntry[]) {
+  let above = false; // whether the item above, which this may sit under, is hidden
+  return entries.map((e, i) => {
+    const under = e.under === true && i > 0;
+    const hidden = isHidden(e, offline);
+    const why = !e.href ? 'Not shown: it has no link' : hidden ? 'Hidden: that page isn’t live' : under && above ? 'Hidden with the item above it' : '';
+    if (!under) above = hidden;
+    return { ...e, under, why };
+  });
+}
+const lists = [['Top menu', rows(main)], ['Links at the bottom', rows(footer)]] as const;
 ---
 <div class="grid-container menu-list">
   {lists.map(([title, entries]) => (
     <section>
       <h2 class="m-h4">{title}</h2>
       <ul>
-        {entries.map((e, i) => (
-          <li class:list={[{ under: e.under && i > 0 }]}>
+        {entries.map((e) => (
+          <li class:list={[{ under: e.under }]}>
             <strong>{e.label}</strong> <span>{e.href}</span>
-            {offline.has(normalizePath(e.href)) && <em>Hidden: that page isn’t live</em>}
+            {e.why && <em>{e.why}</em>}
           </li>
         ))}
       </ul>

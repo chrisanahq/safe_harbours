@@ -164,7 +164,7 @@ describe('saving in the admin editors', () => {
     await calls[0].answer({ status: 409, json: () => Promise.resolve({ ok: false, error: 'Someone else changed this' }) });
     await vi.advanceTimersByTimeAsync(5000);
     expect(shown('save')).toBe('Not saved');
-    expect(await (window as unknown as { shSaveNow: () => Promise<boolean> }).shSaveNow()).toBe(false);
+    expect(await (window as unknown as { shWholePage: (url: string, body: object) => Promise<{ ok: boolean }> }).shWholePage('/do', {})).toMatchObject({ ok: false });
     expect(shown('save')).toBe('Not saved');
     expect(calls).toHaveLength(1);
   });
@@ -290,6 +290,20 @@ describe('saving in the admin editors', () => {
     document.getElementById('back')?.dispatchEvent(click);
     expect(click.defaultPrevented).toBe(true);
     expect(said(calls[0])).toBe('last words');
+  });
+
+  it('goes on saying that a page isn’t live, until it is published', async () => {
+    const { calls, type, shown, publish } = start();
+    document.body.insertAdjacentHTML('beforeend', '<a id="open-live" hidden></a>');
+    document.getElementById('livenote')?.append('This page isn’t live');
+    type('one');
+    expect([shown('livenote'), publish.disabled]).toEqual(['This page isn’t live', false]);
+    publish.click();
+    await calls[0].answer(ok());
+    await calls[1].answer(ok());
+    expect(shown('livenote')).toContain('up to date');
+    type('two');
+    expect(shown('livenote')).toContain('unpublished changes');
   });
 
   it('keeps Publish on for what was typed while publishing, and tries a failed publish again as a publish', async () => {

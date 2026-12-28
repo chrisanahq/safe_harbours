@@ -4,18 +4,25 @@
 import { normalizePath, type MenuData, type MenuEntry, type NavItem } from '../data/nav';
 import { getBlocksForView } from './content';
 import { requireDb } from './db';
+import { onThisSite } from './redirect-target';
 import { isValidCampaignSlug } from './reserved-slugs';
 import { startingBlocks } from './starting-blocks';
 import { RESTAMP } from './versions';
 
-/** The two menus in a stored section, leaving out what can't be drawn. */
+/** The two menus in a stored section. A line without words is left out; one without a link stays, for the editor to see. */
 export function menuIn(blocks: { kind: string; body: string }[]): MenuData {
   const body = blocks.find((b) => b.kind === 'menu')?.body;
+  const text = (v: unknown) => (typeof v === 'string' ? v : '');
   const lines = (v: unknown): MenuEntry[] =>
-    (Array.isArray(v) ? (v as Partial<MenuEntry>[]) : []).flatMap((e) => (e.label && e.href ? [{ label: e.label, href: e.href, ...(e.under === true && { under: true }) }] : []));
-  const data = JSON.parse(body ?? '{}') as Partial<MenuData>;
+    (Array.isArray(v) ? (v as (Partial<Record<keyof MenuEntry, unknown>> | null)[]) : [])
+      .map((e) => ({ label: text(e?.label), href: text(e?.href), ...(e?.under === true && { under: true }) }))
+      .filter((e) => e.label);
+  const data = JSON.parse(body ?? '{}') as Record<keyof MenuData, unknown>;
   return { main: lines(data.main), footer: lines(data.footer) };
 }
+
+/** Whether a line can't be shown now: it has no link, or leads to an offline page. */
+export const isHidden = ({ href }: MenuEntry, offline: ReadonlySet<string>): boolean => !href || offline.has(onThisSite(href)?.path ?? '');
 
 // What the theme's styles go by: the Files pill, and the gap above the legal links.
 const LOOKS: Record<string, Partial<NavItem>> = {
@@ -24,17 +31,20 @@ const LOOKS: Record<string, Partial<NavItem>> = {
   '/privacy-policy': { rel: 'privacy-policy' },
 };
 
-/** The items to draw. One that leads to an offline page is left out, with what sits under it. */
+/** The items to draw. A hidden one is left out, with what sits under it. */
 export function navItems(entries: MenuEntry[], offline: ReadonlySet<string>): NavItem[] {
-  const items: NavItem[] = [];
-  const gone = (i: NavItem) => offline.has(normalizePath(i.href));
-  for (const { label, href, under } of entries) {
-    const item: NavItem = { label, href, liClass: 'menu-item', ...LOOKS[normalizePath(href)] };
-    const parent = under ? items.at(-1) : undefined;
-    if (!parent) items.push(item);
-    else if (!gone(item)) (parent.children ??= []).push(item);
+  const items: (NavItem & { hidden: boolean })[] = [];
+  for (const entry of entries) {
+    const at = onThisSite(entry.href);
+    // Drawn as a path also when it was pasted with the site's name: the current page is found by it.
+    const href = at && !entry.href.startsWith('/') ? at.path + at.rest : entry.href;
+    const item: NavItem = { label: entry.label, href, liClass: 'menu-item', ...LOOKS[at?.path ?? normalizePath(href)] };
+    const hidden = isHidden(entry, offline);
+    const parent = entry.under ? items.at(-1) : undefined;
+    if (!parent) items.push({ ...item, hidden });
+    else if (!hidden) (parent.children ??= []).push(item);
   }
-  return items.filter((i) => !gone(i)).map((i) => (i.children ? { ...i, liClass: `${i.liClass} menu-item-has-children` } : i));
+  return items.flatMap(({ hidden, ...i }) => (hidden ? [] : [i.children ? { ...i, liClass: `${i.liClass} menu-item-has-children` } : i]));
 }
 
 /**
@@ -43,7 +53,7 @@ export function navItems(entries: MenuEntry[], offline: ReadonlySet<string>): Na
  * None when that can't be read: a link too many is better than a menu missing one.
  */
 export async function offlineAmong(hrefs: string[]): Promise<Set<string>> {
-  const paths = [...new Set(hrefs.filter((h) => h.startsWith('/')).map(normalizePath))].filter((p) => isValidCampaignSlug(p) || /^\/resources\/[^/]+$/.test(p));
+  const paths = [...new Set(hrefs.flatMap((h) => onThisSite(h)?.path ?? []))].filter((p) => isValidCampaignSlug(p) || /^\/resources\/[^/]+$/.test(p));
   if (!paths.length) return new Set();
   try {
     const { results } = await requireDb()
@@ -78,13 +88,18 @@ export async function menusFrom(blocks: { kind: string; body: string }[]): Promi
 /** The menus of the site: as published, or the draft for an editor's preview. */
 export const getMenus = async (preview: boolean): Promise<Menus> => menusFrom(await getBlocksForView('menu', 'main', preview));
 
-/** The writes that make the stored menus, live and draft, follow a page to its new address. */
-export async function moveInMenu(from: string, to: string): Promise<D1PreparedStatement[]> {
+/** The writes that make the stored menus, live and draft, follow pages to their new addresses (`moves`: old to new). */
+export async function moveInMenu(moves: ReadonlyMap<string, string>): Promise<D1PreparedStatement[]> {
   const d = requireDb();
   const { results } = await d.prepare("SELECT id, body FROM content_blocks WHERE page = 'menu' AND kind = 'menu'").all<{ id: number; body: string }>();
   return results.flatMap(({ id, body }) => {
     const data = JSON.parse(body) as Partial<MenuData>;
-    const follow = (list?: MenuEntry[]) => list?.map((e) => (e.href && normalizePath(e.href) === from ? { ...e, href: to } : e));
+    const follow = (list?: MenuEntry[]) =>
+      list?.map((e) => {
+        const at = e.href ? onThisSite(e.href) : null;
+        const next = at && moves.get(at.path);
+        return next ? { ...e, href: next + at.rest } : e;
+      });
     const moved = JSON.stringify({ ...data, main: follow(data.main), footer: follow(data.footer) });
     return moved === body ? [] : [d.prepare(`UPDATE content_blocks SET body = ?, ${RESTAMP} WHERE id = ?`).bind(moved, id)];
   });

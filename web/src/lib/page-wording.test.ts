@@ -160,6 +160,13 @@ describe('the job list on the Careers page', () => {
   });
 });
 
+it.each([['points', null], ['img', null], ['collegeImg', null]])('draws the Careers page when its %s is stored as nothing', async (field, value) => {
+  expect(start.careers).toHaveProperty(field);
+  await saveJob();
+  await goLive('careers', { ...start.careers, [field]: value });
+  expect((await open('careers')).all('#job_list li h3')).toEqual(['Night cook']);
+});
+
 it('numbers the points on the Careers page by itself', async () => {
   await goLive('careers', { ...start.careers, points: [{ title: 'One' }, { text: 'Two' }] });
   expect((await open('careers')).all('.whywork__num')).toEqual(['01', '02']);

@@ -88,14 +88,17 @@ a.button-secondary {
   .off-canvas-wrapper .site-navigation .sub-menu {
     position: static !important;
     opacity: 1 !important;
-    visibility: visible !important;
+    visibility: inherit !important; /* not "visible": the keyboard would reach it while the panel is closed */
     transform: none !important;
     box-shadow: none !important;
     background: none !important;
     padding: 0 !important;
   }
 
-  .off-canvas-wrapper .site-navigation .sub-menu li { margin-bottom: 0 !important; }
+  .off-canvas-wrapper .site-navigation .sub-menu li {
+    margin-bottom: 0 !important;
+    padding: 0 !important; /* the theme adds some on hover, which moved the links under a finger */
+  }
 
   .off-canvas-wrapper .site-navigation .sub-menu a {
     display: block !important;
@@ -110,6 +113,12 @@ a.button-secondary {
 
   .off-canvas-wrapper a:focus:not(:focus-visible),
   .off-canvas-wrapper button:focus:not(:focus-visible) { outline: none; }
+}
+
+/* What sits under the last item (the yellow button) opens towards the page, not off its edge. */
+@media screen and (width >= 1024px) {
+  .site-navigation > li:last-child > .sub-menu { inset: 100% 0 auto auto; }
+  .site-navigation > li:last-child:is(:hover, :focus-within) > .sub-menu { transform: none !important; }
 }
 
 /* Contrast: the coral eyebrow labels (.banner-subtitle, e.g. "WHY SAFE

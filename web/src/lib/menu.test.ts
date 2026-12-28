@@ -48,10 +48,15 @@ describe('the menus', () => {
     expect(words((await getMenus(true)).main)).toEqual(['Careers']);
   });
 
-  it('put an item under the one above, never under nothing, and leave out one without words or a link', async () => {
-    const { main } = await menusFrom([{ kind: 'menu', body: JSON.stringify({ main: [{ label: 'A', href: '/our-story', under: true }, { label: 'B', href: '/careers', under: true }, { label: '', href: '/x' }, { label: 'C', href: '' }, { label: 'D', href: 'https://example.org' }] }) }]);
+  it('put an item under the one above, never under nothing, and leave out one without words or a link, with what sits under it', async () => {
+    const { main } = await menusFrom([{ kind: 'menu', body: JSON.stringify({ main: [{ label: 'A', href: '/our-story', under: true }, { label: 'B', href: '/careers', under: true }, { label: '', href: '/x' }, { label: 'C', href: '' }, { label: 'Under C', href: '/careers', under: true }, { label: 'D', href: 'https://example.org' }] }) }]);
     expect(words(main)).toEqual(['A(B)', 'D']);
     expect(main.map((i) => i.liClass.includes('has-children'))).toEqual([true, false]);
+  });
+
+  it('survive values of the wrong kind', async () => {
+    const menus = await menusFrom([{ kind: 'menu', body: JSON.stringify({ main: [null, 3, { label: 'A', href: 5 }, { label: {}, href: '/x' }, { label: 'B', href: '/careers' }], footer: 'x' }) }]);
+    expect(menus).toMatchObject({ main: [{ label: 'B' }], footer: [] });
   });
 
   it('hide what leads to an offline page, with what sits under it, and show it again once it is live', async () => {
@@ -63,16 +68,29 @@ describe('the menus', () => {
     expect(words((await getMenus(true)).main)).toEqual(['Story', 'Spring(Under)', 'Flyer']);
   });
 
+  it('know a page of this site however its link was typed or pasted', async () => {
+    const spellings = ['/spring', '/spring/', '/Spring', '/spring?utm_source=menu', '/spring#form', 'https://www.safeharbours.ca/spring', 'http://safeharbours.ca/spring?a=1'];
+    await store({ main: [...spellings, 'https://example.org/spring', 'https://www.safeharbours.ca/careers', 'https://www.safeharbours.ca'].map((href) => ({ label: href, href })), footer: [] });
+    // Its own pages are drawn as paths, so that the current one is marked.
+    expect((await getMenus(true)).main.map((i) => i.href)).toEqual(['https://example.org/spring', '/careers', '/']);
+    await page('spring');
+    await publishPage('spring', 'someone');
+    expect((await getMenus(true)).main).toHaveLength(10);
+    await db.d1.batch((await moveInMenu(new Map([['/spring', '/summer']]))) as never);
+    const stored = JSON.parse((await getBlocksForEditing('menu', 'main'))[0].body) as MenuData;
+    expect(stored.main.map((e) => e.href).slice(0, 8)).toEqual(['/summer', '/summer', '/summer', '/summer?utm_source=menu', '/summer#form', '/summer', '/summer?a=1', 'https://example.org/spring']);
+  });
+
   it('follow a page to its new address, live and draft, and touch nothing else', async () => {
     await store({ main: [{ label: 'Spring', href: '/spring/' }, { label: 'Other', href: '/spring-2' }], footer: [{ label: 'Spring', href: '/spring' }] });
     await live();
     await store({ main: [{ label: 'New words', href: '/spring' }], footer: [] });
-    const writes = await moveInMenu('/spring', '/summer');
+    const writes = await moveInMenu(new Map([['/spring', '/summer']]));
     expect(writes).toHaveLength(2);
     await db.d1.batch(writes as never);
     const hrefs = (preview: boolean) => { const rows = db.sqlite.prepare('SELECT body FROM content_blocks WHERE state = ?').all(preview ? 'draft' : 'published') as { body: string }[]; return rows.flatMap((r) => Object.values(JSON.parse(r.body) as MenuData).flat().map((e: { href: string }) => e.href)); };
     expect(hrefs(false)).toEqual(['/summer', '/spring-2', '/summer']);
     expect(hrefs(true)).toEqual(['/summer']);
-    expect(await moveInMenu('/nowhere', '/x')).toEqual([]);
+    expect(await moveInMenu(new Map([['/nowhere', '/x']]))).toEqual([]);
   });
 });

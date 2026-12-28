@@ -189,6 +189,16 @@ describe('taking a page offline', () => {
     expect(await beforeOffline('campaign', 'spring')).toMatchObject({ inMenu: true });
   });
 
+  it('also counts what still uses an older address, which leads to it', async () => {
+    await live();
+    await live({ slug: 'one', title: 'One', blocks: linkTo('/spring') });
+    await changeAddress('campaign', 'spring', 'summer');
+    tick();
+    expect(await beforeOffline('campaign', 'summer')).toMatchObject({ links: ['One'] });
+    await thankYou('/spring');
+    expect(await takeOffline('campaign', 'summer')).toMatchObject({ ok: false });
+  });
+
   it('is told to someone else who has it open, whose next save does not go through', async () => {
     await live();
     noDraft('pages');
@@ -266,6 +276,14 @@ describe('changing the address', () => {
     await takeOffline('campaign', 'summer');
     await changeAddress('campaign', 'summer', 'autumn');
     expect(await redirects()).toEqual({ '/summer': '/autumn' });
+  });
+
+  it('leaves the redirect an editor put on the old address while the page was offline', async () => {
+    await live();
+    await takeOffline('campaign', 'spring');
+    await saveRedirect('/spring', '/contact-us', 301);
+    expect(await changeAddress('campaign', 'spring', 'spring-2027')).toMatchObject({ ok: true });
+    expect(await redirects()).toEqual({ '/spring': '/contact-us' });
   });
 
   it('goes there and back, with no loop and no chain', async () => {
