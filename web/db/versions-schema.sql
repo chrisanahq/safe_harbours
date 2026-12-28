@@ -1,4 +1,4 @@
--- Old versions and the 30-day trash (lib/versions.ts). One row per copy kept.
+-- Old versions, the 30-day trash, and copies that go live later (lib/versions.ts). One row per copy kept.
 -- Owner's sign-off 2026-12-27: docs/plans/editor-like-wordpress.md.
 -- Apply to LOCAL D1:   npx wrangler d1 execute safeharbours-jobs --local  --file=db/versions-schema.sql
 -- Apply to REMOTE D1:  npx wrangler d1 execute safeharbours-jobs --remote --file=db/versions-schema.sql
@@ -7,9 +7,9 @@
 
 CREATE TABLE IF NOT EXISTS versions (
   id      INTEGER PRIMARY KEY AUTOINCREMENT,
-  kind    TEXT NOT NULL,             -- 'page' (a fixed page) | 'campaign' | 'article'
-  item    TEXT NOT NULL,             -- the page's key, or the slug
-  reason  TEXT NOT NULL,             -- 'published' | 'draft' (kept before it was replaced) | 'deleted' (the trash)
+  kind    TEXT NOT NULL,             -- 'page' (a fixed page) | 'campaign' | 'article' | 'waiting' (to go live later)
+  item    TEXT NOT NULL,             -- the page's key, or the slug; for 'waiting' its kind too: 'article/my-article'
+  reason  TEXT NOT NULL,             -- 'published' | 'draft' (kept before it was replaced) | 'deleted' (the trash); for 'waiting' when it goes live (ISO, UTC)
   title   TEXT NOT NULL DEFAULT '',
   body    TEXT NOT NULL,             -- JSON: the whole page or article as it was
   made_at TEXT NOT NULL,             -- ISO datetime

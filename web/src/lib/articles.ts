@@ -5,7 +5,6 @@
 // 500; the `…Strict` reads, the writes and the delete report a failure.
 import { isoDate } from './dates';
 import { db, requireDb } from './db';
-import { keepFirstStatement, keepStatements, publishKeeping } from './versions';
 
 export type State = 'draft' | 'published';
 
@@ -201,31 +200,6 @@ export async function saveArticleDraft(a: Article, now?: string): Promise<void> 
 
 /** An article as it is kept: its day as text, as the table stores it. */
 export const articleCopy = (a: Article) => ({ ...a, date: isoDate(a.date) });
-
-/**
- * Promote the draft to published, keeping a copy (lib/versions.ts). Keeps a single
- * featured article live. Returns whether anything was published.
- */
-export async function publishArticle(slug: string, by: string): Promise<boolean> {
-  // A failed read throws; "no draft" publishes nothing and says so (returns false).
-  const [draft, live] = await Promise.all([getArticleStrict(slug, 'draft'), getArticleStrict(slug, 'published')]);
-  if (!draft) return false;
-  const copy = { kind: 'article', item: slug, reason: 'published' } as const;
-  await publishKeeping(
-    [
-      ...(live ? [await keepFirstStatement({ ...copy, title: live.title, body: articleCopy(live) })] : []),
-      ...keepStatements({ ...copy, title: draft.title, body: articleCopy(draft), by }),
-    ],
-    [
-      articleStatement('published', draft),
-      // Clear the flag on every other article's draft as well as its live copy.
-      // Left on a draft, it would take the Featured slot back the next time that
-      // article is published for any reason.
-      ...(draft.featured ? [requireDb().prepare('UPDATE articles SET featured = 0 WHERE slug != ? AND featured = 1').bind(slug)] : []),
-    ],
-  );
-  return true;
-}
 
 /** True if the draft differs from the published version. */
 export async function hasUnpublishedChanges(slug: string): Promise<boolean> {

@@ -8,6 +8,7 @@ export const prerender = false;
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../../lib/admin';
 import { listAdminPagesStrict, savePageDraft, uniquePageSlug, type AdminPage } from '../../../lib/landing-pages';
+import { waitingLabels } from '../../../lib/later';
 import RecentlyDeleted from '../../../components/RecentlyDeleted.astro';
 import { listTrash, type VersionInfo } from '../../../lib/versions';
 import { notLoaded } from '../../../lib/admin-load-error';
@@ -45,7 +46,9 @@ if (Astro.request.method === 'POST') {
 const jobsElsewhere = usesJobFeed();
 let pages: AdminPage[];
 let deleted: VersionInfo[];
+let waiting: Awaited<ReturnType<typeof waitingLabels>>;
 try {
+  waiting = await waitingLabels(Astro.url.origin); // first: what is due goes live now
   [pages, deleted] = await Promise.all([listAdminPagesStrict(), listTrash('campaign')]);
 } catch (err) {
   console.error('admin/pages: list failed', err);
@@ -103,6 +106,7 @@ try {
                   ? <span class="tag tag--draft">Not shown: jobs come from FileDrop</span>
                   : p.published ? <span class="tag tag--live">Live</span> : <span class="tag tag--draft">Draft</span>}
                 {p.job && <span class="tag tag--muted">Job</span>}
+                {waiting('campaign', p.slug) && <span class="tag tag--draft">{waiting('campaign', p.slug)}</span>}
                 {p.unpublishedEdits && <span class="tag tag--draft">Unpublished edits</span>}
                 {p.noindex && <span class="tag tag--muted">Hidden from search</span>}
               </span>

@@ -7,7 +7,7 @@ import { requireDb } from './db';
 import { onThisSite } from './redirect-target';
 import { isValidCampaignSlug } from './reserved-slugs';
 import { startingBlocks } from './starting-blocks';
-import { RESTAMP } from './versions';
+import { isWaiting, RESTAMP } from './versions';
 
 /** The two menus in a stored section. A line without words is left out; one without a link stays, for the editor to see. */
 export function menuIn(blocks: { kind: string; body: string }[]): MenuData {
@@ -87,19 +87,29 @@ export async function menusFrom(blocks: { kind: string; body: string }[]): Promi
 /** The menus of the site: as published, or the draft for an editor's preview. */
 export const getMenus = async (preview: boolean): Promise<Menus> => menusFrom(await getBlocksForView('menu', 'main', preview));
 
-/** The writes that make the stored menus, live and draft, follow pages to their new addresses (`moves`: old to new). */
+/** The writes that make the stored menus (live, draft, and waiting to go live) follow pages to their new addresses (`moves`: old to new). */
 export async function moveInMenu(moves: ReadonlyMap<string, string>): Promise<D1PreparedStatement[]> {
   const d = requireDb();
-  const { results } = await d.prepare("SELECT id, body FROM content_blocks WHERE page = 'menu' AND kind = 'menu'").all<{ id: number; body: string }>();
-  return results.flatMap(({ id, body }) => {
+  interface Row { id: number; body: string }
+  const [stored, waiting] = await Promise.all([
+    d.prepare("SELECT id, body FROM content_blocks WHERE page = 'menu' AND kind = 'menu'").all<Row>(),
+    d.prepare(`SELECT id, body FROM versions WHERE ${isWaiting('page', 'menu')}`).all<Row>(),
+  ]);
+  const follow = (list?: MenuEntry[]) =>
+    list?.map((e) => {
+      const at = e.href ? onThisSite(e.href) : null;
+      const next = at && moves.get(at.path);
+      return next ? { ...e, href: next + at.rest } : e;
+    });
+  const moved = (body: string) => {
     const data = JSON.parse(body) as Partial<MenuData>;
-    const follow = (list?: MenuEntry[]) =>
-      list?.map((e) => {
-        const at = e.href ? onThisSite(e.href) : null;
-        const next = at && moves.get(at.path);
-        return next ? { ...e, href: next + at.rest } : e;
-      });
-    const moved = JSON.stringify({ ...data, main: follow(data.main), footer: follow(data.footer) });
-    return moved === body ? [] : [d.prepare(`UPDATE content_blocks SET body = ?, ${RESTAMP} WHERE id = ?`).bind(moved, id)];
-  });
+    return JSON.stringify({ ...data, main: follow(data.main), footer: follow(data.footer) });
+  };
+  const changed = (rows: Row[], becomes: (body: string) => string, write: string) =>
+    rows.flatMap(({ id, body }) => (becomes(body) === body ? [] : [d.prepare(write).bind(becomes(body), id)]));
+  return [
+    ...changed(stored.results, moved, `UPDATE content_blocks SET body = ?, ${RESTAMP} WHERE id = ?`),
+    // A waiting copy holds the page's sections, each with its data as text.
+    ...changed(waiting.results, (sections) => JSON.stringify((JSON.parse(sections) as { kind: string; body: string }[]).map((s) => ({ ...s, body: moved(s.body) }))), 'UPDATE versions SET body = ? WHERE id = ?'),
+  ];
 }

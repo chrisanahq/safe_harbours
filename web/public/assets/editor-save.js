@@ -31,6 +31,8 @@
     const retryBtn = byId('retry');
     const preview = byId('preview');
     const publishBtn = byId('publish');
+    const laterBtn = byId('publish-later'); // its own work is in page-actions.js
+    const holdPublish = (held) => { publishBtn.disabled = held; if (laterBtn) laterBtn.disabled = held; };
     const livenote = byId('livenote');
 
     // `rev` counts changes; `saved` is the count the last good save held.
@@ -55,7 +57,7 @@
       saveEl.textContent = s === 'saving' ? 'Saving…' : s === 'error' ? 'Not saved' : 'Saved';
     };
     const markPending = (p) => {
-      publishBtn.disabled = !p || publishing;
+      holdPublish(!p || publishing);
       livenote.dataset.pending = String(p);
       if (p && byId('open-live')?.hidden) return; // not live at all: it says so already
       livenote.textContent = p
@@ -146,7 +148,7 @@
     async function publish() {
       if (publishing || refused) return;
       publishing = true;
-      publishBtn.disabled = true; publishBtn.textContent = 'Publishing…';
+      holdPublish(true); publishBtn.textContent = 'Publishing…';
       const done = (pending) => { publishing = false; publishBtn.textContent = 'Publish changes'; markPending(pending); };
       // Put what is on screen into the draft first. If that is refused or fails,
       // stop: publishing now would put the older draft live and report success.
@@ -161,6 +163,7 @@
       if (live) live.hidden = false;
       if (live && offline) offline.hidden = false;
       done(rev !== at); // typed on while it was publishing
+      document.dispatchEvent(new Event('sh-published'));
       if (opts.onPublished) opts.onPublished();
     }
     publishBtn.addEventListener('click', publish);

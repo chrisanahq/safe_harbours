@@ -1,0 +1,110 @@
+---
+// The top of the three editors: the way back, "Saved", Publish and "Publish later",
+// whether visitors see what is here, what waits to go live, and the quiet buttons for
+// the page as a whole. Saving and publishing are in /assets/editor-save.js, the rest in
+// /assets/page-actions.js; the rules of "Publish later" are in lib/later.ts.
+import PageActions from './PageActions.astro';
+import { ORG_TZ, orgDayAndTime, todayInOrg } from '../lib/dates';
+import { MAX_DAYS_AHEAD, type ForEditor } from '../lib/later';
+import type { ItemKind } from '../lib/versions';
+
+interface Props {
+  back: string;
+  backText: string;
+  heading: string;
+  kind: ItemKind;
+  item: string;
+  noun: 'page' | 'menu' | 'article';
+  /** It has been published, and not taken down. */
+  live: boolean;
+  /** Visitors can see it now, so it can be taken offline (default: `live`). */
+  canGoOffline?: boolean;
+  unpublished: boolean;
+  waiting: ForEditor | null;
+  /** Where visitors find it. Left out for a main page: those stay where they are. */
+  address?: string;
+}
+const { back, backText, heading, kind, item, noun, live, canGoOffline = live, unpublished, waiting, address } = Astro.props;
+
+const inDays = (n: number) => new Date(Date.now() + n * 24 * 60 * 60_000);
+const picked = waiting ? orgDayAndTime(new Date(waiting.due)) : { day: todayInOrg(inDays(1)), time: '09:00' };
+// Every half hour of a day; any day in winter does, for the words.
+const times = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
+const inWords = (time: string) => new Date(`2027-01-05T${time}:00-05:00`).toLocaleTimeString('en-CA', { timeZone: ORG_TZ, hour: 'numeric', minute: '2-digit' });
+---
+<div class="topbar">
+  <a class="back" href={back}>← {backText}</a>
+  <div class="pub">
+    <span class="save" id="save" data-state="saved" role="status" aria-live="polite">Saved</span>
+    <button type="button" class="btn btn--primary" id="publish" disabled={!unpublished}>Publish changes</button>
+    <button type="button" class="btn btn--ghost" id="publish-later" aria-haspopup="dialog" disabled={!unpublished} hidden={waiting !== null}>Publish later…</button>
+  </div>
+</div>
+<h1>{heading}</h1>
+<p class="livenote" id="livenote" data-pending={String(unpublished)} hidden={waiting !== null}>
+  {!live
+    ? `This ${noun} isn’t live, so visitors can’t see it. Click “Publish changes” to put it on the site.`
+    : unpublished
+    ? 'You have unpublished changes. Click “Publish changes” to put them on the live site.'
+    : `This ${noun} is up to date with the live site.`}
+</p>
+{waiting && (
+  <div class="waiting" id="waiting" data-id={waiting.id} data-due={waiting.due} data-when={waiting.when}>
+    {waiting.late === null ? (
+      <Fragment>
+        <p><strong>Goes live {waiting.when}, Ontario time.</strong></p>
+        <p class="muted">Changes you make now are saved, but don’t go with it.</p>
+      </Fragment>
+    ) : (
+      <Fragment>
+        <p><strong>This was to go live {waiting.when}, but isn’t live yet.</strong></p>
+        <p>{waiting.late}</p>
+      </Fragment>
+    )}
+    <div class="waiting__do">
+      <button type="button" class="btn btn--ghost" data-look>Look at it</button>
+      <button type="button" class="btn btn--ghost" data-time aria-haspopup="dialog">Change the time</button>
+      <button type="button" class="btn btn--ghost" data-do="newer">Use what’s here now</button>
+      <button type="button" class="btn btn--ghost" data-do="cancel">Don’t publish it</button>
+    </div>
+    <p class="versions__error" role="alert" hidden></p>
+  </div>
+)}
+<PageActions kind={kind} item={item} noun={noun} live={canGoOffline} address={address} />
+
+<dialog class="versions" id="later-dialog" aria-labelledby="later-title">
+  <form>
+    <h2 id="later-title">Publish later</h2>
+    <div class="later__when">
+      <div>
+        <label for="later-day">Day</label>
+        <input type="date" id="later-day" value={picked.day} min={todayInOrg()} max={todayInOrg(inDays(MAX_DAYS_AHEAD))} required />
+      </div>
+      <div>
+        <label for="later-time">Time in Ontario</label>
+        <select id="later-time">{times.map((t) => <option value={t} selected={t === picked.time}>{inWords(t)}</option>)}</select>
+      </div>
+    </div>
+    <div id="later-new">
+      <p class="muted">What is here now goes live by itself at that time. Changes you make after this are saved, but don’t go with it.</p>
+      {kind === 'article' && <p class="muted">The date shown on the article stays as it is under “Listing &amp; details”.</p>}
+    </div>
+    <p class="versions__error" role="alert" hidden></p>
+    <div class="page-actions__do">
+      <button type="submit" class="btn btn--primary">Publish at this time</button>
+      <button type="button" class="btn btn--ghost" data-close>Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<style is:global>
+  .waiting { margin: 0 0 1.5rem; padding: 0.75rem 1rem; background: var(--panel); border: 1px solid var(--warn); border-radius: 8px; font-size: 0.9rem; }
+  .waiting p { margin: 0 0 0.35rem; }
+  .waiting p:last-child { margin: 0; }
+  .waiting__do { display: flex; flex-wrap: wrap; gap: 0.4rem 0.5rem; margin-top: 0.6rem; }
+  .waiting__do .btn { padding: 0.3rem 0.75rem; font-size: 0.85rem; }
+  .waiting .versions__error { margin: 0.6rem 0 0; }
+  .later__when { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+  .later__when > div { flex: 1 1 10rem; }
+  .later__when :is(input, select) { width: 100%; font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 0.55rem 0.65rem; background: #fff; color: var(--ink); }
+</style>

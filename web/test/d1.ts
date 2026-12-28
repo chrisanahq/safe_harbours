@@ -20,7 +20,7 @@ export function testDb() {
       bind: (...values: SQLInputValue[]) => prepare(sql, values),
       all: () => Promise.resolve().then(() => ({ results: all() })),
       first: () => Promise.resolve().then(() => all()[0] ?? null),
-      run: () => Promise.resolve().then(() => ({ results: all() })),
+      run: () => Promise.resolve().then(() => ({ results: all(), meta: { changes: sqlite.prepare('SELECT changes() AS n').get()?.n } })),
       now: all,
     };
   };

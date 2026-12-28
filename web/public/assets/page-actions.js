@@ -1,12 +1,14 @@
-/* "Copy", "Change the address" and "Take offline" in the three admin editors
-   (components/PageActions.astro). Uses /assets/editor-save.js to save what is on
-   screen first (shWholePage), and /assets/admin-request.js for the server. */
+/* "Copy", "Change the address", "Take offline" (components/PageActions.astro) and
+   "Publish later" (components/EditorHead.astro) in the three admin editors. Uses
+   /assets/editor-save.js to save what is on screen first (shWholePage),
+   /assets/admin-request.js for the server and /assets/versions.js to look at a copy. */
 (function () {
   const row = document.getElementById('page-actions');
   if (!row) return;
   const { kind, item } = row.dataset;
   const API = '/api/admin/page-actions';
   const byId = (id) => document.getElementById(id);
+  const waiting = byId('waiting');
   const rowError = byId('page-actions-error');
   const say = (at, msg) => { at.textContent = msg; at.hidden = !msg; };
 
@@ -34,7 +36,7 @@
   }));
 
   /** A window that asks first. Its button does it; then the editor opens afresh. */
-  function asks(dialog, body) {
+  function asks(dialog, body, url = API) {
     if (!dialog) return;
     const form = dialog.querySelector('form');
     const error = dialog.querySelector('.versions__error');
@@ -49,10 +51,11 @@
       close.disabled = true;
       void during(yes, 'One moment…', async () => {
         say(error, '');
-        const r = await window.shWholePage(API, { ...body(), kind, item });
+        const r = await window.shWholePage(url, { ...body(), kind, item });
+        if (!r.ok) say(error, r.error);
         // replace(): the browser's Back button must not lead to the old address.
-        if (r.ok) window.location.replace(r.data.open);
-        else say(error, r.error);
+        else if (r.data.open) window.location.replace(r.data.open);
+        else window.location.reload();
         return r.ok;
       }).then((leaving) => { close.disabled = leaving; });
     });
@@ -78,7 +81,54 @@
     byId('offline-links').hidden = !links.length;
     byId('offline-links').querySelector('ul').replaceChildren(...links.map((title) => window.shEl('li', { textContent: title })));
     byId('offline-menu').hidden = !inMenu;
+    byId('offline-waiting').hidden = !waiting?.dataset.due;
     offline.focus(); // it was held, and closing the window comes back to it
     byId('offline-dialog').showModal();
   });
+
+  // --- "Publish later" -----------------------------------------------------------
+  const LATER = '/api/admin/later';
+  const id = Number(waiting?.dataset.id);
+  const laterBtn = byId('publish-later');
+  const laterDialog = byId('later-dialog');
+  let action;
+  asks(laterDialog, () => ({ action, id, day: byId('later-day').value, time: byId('later-time').value }), LATER);
+  function pickTime(what, title, yes) {
+    action = what;
+    byId('later-title').textContent = title;
+    laterDialog.querySelector('[type="submit"]').textContent = yes;
+    byId('later-new').hidden = what !== 'set';
+    laterDialog.showModal();
+  }
+  laterBtn?.addEventListener('click', () => pickTime('set', 'Publish later', 'Publish at this time'));
+
+  // The box that says what waits to go live, while there is something.
+  if (!waiting) return;
+  waiting.querySelector('[data-time]').addEventListener('click', () => pickTime('time', 'Change the time', 'Change the time'));
+  waiting.querySelector('[data-look]').addEventListener('click', () => window.shLookAt(id, `what goes live ${waiting.dataset.when}`));
+  for (const btn of waiting.querySelectorAll('[data-do]')) {
+    btn.addEventListener('click', () => during(btn, 'One moment…', async () => {
+      const error = waiting.querySelector('.versions__error');
+      say(error, '');
+      const r = await window.shWholePage(LATER, { action: btn.dataset.do, kind, item, id });
+      if (r.ok) window.location.reload();
+      else say(error, r.error);
+      return r.ok;
+    }));
+  }
+  /** It no longer waits: say why instead. */
+  function ended(words) {
+    delete waiting.dataset.due;
+    waiting.setAttribute('role', 'status');
+    waiting.replaceChildren(window.shEl('p', { textContent: words }));
+  }
+  document.addEventListener('sh-published', () => {
+    if (!waiting.dataset.due) return;
+    ended(`You published this yourself, so nothing more goes live ${waiting.dataset.when}`);
+    byId('livenote').hidden = false;
+    laterBtn.hidden = false;
+  });
+  // Its time comes while this is open. (Longer than a browser can wait: not worth waiting for.)
+  const left = Date.parse(waiting.dataset.due) - Date.now();
+  if (left > 0 && left < 2 ** 31) setTimeout(() => { if (waiting.dataset.due) ended('It’s time for this to go live. Reload the page to see it.'); }, left);
 })();

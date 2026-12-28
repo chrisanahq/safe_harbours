@@ -14,7 +14,7 @@ import { findPage } from './pages';
 import { onThisSite, OWN_NAME } from './redirect-target';
 import { invalidateRedirectCache, listRedirectsStrict, redirectStatement, removeRedirectStatement } from './redirects';
 import { isSlugSegment, isValidCampaignSlug, normalizeSlug } from './reserved-slugs';
-import { keepFirstStatement, listVersions, moveVersions, RESTAMP, TABLE, type ItemKind } from './versions';
+import { cancelWaiting, isWaiting, keepFirstStatement, listVersions, moveVersions, moveWaiting, RESTAMP, TABLE, type ItemKind } from './versions';
 
 /** A page's own addresses, and the older ones that still lead to it. */
 async function allAddressesOf(kind: Movable, item: string): Promise<string[]> {
@@ -88,7 +88,7 @@ export async function beforeOffline(kind: Movable, item: string): Promise<Offlin
   return { ok: true, links: [...new Set(names)], inMenu: linking.some(isMenu) };
 }
 
-/** Take a page off the site. It stays in the editor as a draft, and can be published again. */
+/** Take a page off the site. It stays in the editor as a draft, and can be published again. What was to go live later no longer does. */
 export async function takeOffline(kind: Movable, item: string, seen: Seen = {}): Promise<Outcome> {
   const changed = await changedElsewhere(kind, item, seen);
   if (changed) return no(changed);
@@ -104,6 +104,7 @@ export async function takeOffline(kind: Movable, item: string, seen: Seen = {}):
     d.prepare(`UPDATE ${from} SET state = 'draft' WHERE ${where} AND state = 'published' AND NOT EXISTS (SELECT 1 FROM ${from} WHERE ${where} AND state = 'draft')`).bind(item, item),
     d.prepare(`DELETE FROM ${from} WHERE ${where} AND state = 'published'`).bind(item),
     d.prepare(`UPDATE ${from} SET ${RESTAMP} WHERE ${where}`).bind(item),
+    cancelWaiting(kind, item),
   ]);
   if (kind === 'campaign') invalidatePageCache(item);
   return { ok: true, item };
@@ -112,6 +113,16 @@ export async function takeOffline(kind: Movable, item: string, seen: Seen = {}):
 // ---------------------------------------------------------------------------
 // Change the address
 // ---------------------------------------------------------------------------
+
+/** The writes that make other articles' lists follow an article to its new address: live, draft, and waiting to go live. */
+const moveRelated = (from: string, to: string): D1PreparedStatement[] => {
+  const words = [JSON.stringify(from), JSON.stringify(to)];
+  const list = "json_extract(body, '$.related')";
+  return [
+    requireDb().prepare(`UPDATE articles SET related = replace(related, ?1, ?2), ${RESTAMP} WHERE instr(related, ?1) > 0`).bind(...words),
+    requireDb().prepare(`UPDATE versions SET body = json_replace(body, '$.related', json(replace(${list}, ?1, ?2))) WHERE ${isWaiting('article')} AND instr(${list}, ?1) > 0`).bind(...words),
+  ];
+};
 
 /** Give a page another address, at once: everything kept of it goes along, and the old address leads to the new one. */
 export async function changeAddress(kind: Movable, item: string, typed: string, seen: Seen = {}): Promise<Outcome> {
@@ -161,13 +172,14 @@ export async function changeAddress(kind: Movable, item: string, typed: string, 
   await d.batch([
     d.prepare(`UPDATE ${from} SET slug = ?, ${RESTAMP} WHERE ${where}`).bind(to, item),
     moveVersions(kind, item, to),
+    moveWaiting(kind, item, to),
     ...atNew.map((r) => removeRedirectStatement(r.from)),
     ...following,
     ...left.map(([old, next]) => redirectStatement(old, next, 301)),
     ...(await moveInMenu(moves)),
     ...(forms.length ? [settingStatement(CONVERSIONS, JSON.stringify(conversions))] : []),
     // "Related articles" hold bare addresses, which no redirect carries.
-    ...(kind === 'article' ? [d.prepare(`UPDATE articles SET related = replace(related, ?1, ?2), ${RESTAMP} WHERE instr(related, ?1) > 0`).bind(JSON.stringify(item), JSON.stringify(to))] : []),
+    ...(kind === 'article' ? moveRelated(item, to) : []),
   ]);
   invalidateRedirectCache();
   for (const slug of [item, to]) invalidatePageCache(slug);

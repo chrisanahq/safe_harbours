@@ -1,5 +1,5 @@
 ---
-// The quiet row under an editor's title: "Old versions", and what can be done with
+// The quiet row in an editor's head (EditorHead.astro): "Old versions", and what can be done with
 // the page as a whole. The behaviour is in /assets/page-actions.js; the rules are in
 // lib/page-actions.ts.
 import OldVersions from './OldVersions.astro';
@@ -59,6 +59,7 @@ const canCopy = kind !== 'page' || !findPage(item)?.single;
           <ul></ul>
         </div>
         <p id="offline-menu" hidden>The menu leaves it out until you publish it again.</p>
+        <p id="offline-waiting" hidden>What was to go live later no longer does.</p>
         <p class="versions__error" role="alert" hidden></p>
         <div class="page-actions__do">
           <button type="submit" class="btn btn--primary">Take it offline</button>

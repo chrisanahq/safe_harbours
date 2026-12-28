@@ -11,9 +11,10 @@
 export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
-import PageActions from '../../../components/PageActions.astro';
+import EditorHead from '../../../components/EditorHead.astro';
 import SiteAddresses from '../../../components/SiteAddresses.astro';
 import { currentStamp } from '../../../lib/history';
+import { waitingFor, type ForEditor } from '../../../lib/later';
 import { isAuthed } from '../../../lib/admin';
 import { getBlocksForEditing, hasUnpublishedChanges, type Block } from '../../../lib/content';
 import { findPage } from '../../../lib/pages';
@@ -32,8 +33,10 @@ if (!page) return Astro.redirect('/admin');
 // A failed read must not open an empty form: the first keystroke would save that
 // emptiness as the whole draft. Refuse to open the editor instead.
 let stored: Block[];
+let waiting: ForEditor | null; // what is to go live later
 let base: string; // what this editor is looking at: a save is refused if that has changed (lib/history.ts)
 try {
+  waiting = await waitingFor('page', page.key, Astro.url.origin); // first: it goes live now if it is due
   base = await currentStamp('page', page.key);
   stored = await getBlocksForEditing(page.key, page.slot);
 } catch (err) {
@@ -75,20 +78,7 @@ const composerConfig = {
   </div>
   <div class="editor">
     <section class="pane pane--edit">
-      <div class="topbar">
-        <a class="back" href="/admin">← All pages</a>
-        <div class="pub">
-          <span class="save" id="save" data-state="saved" role="status" aria-live="polite">Saved</span>
-          <button type="button" class="btn btn--primary" id="publish" disabled={!unpublished}>Publish changes</button>
-        </div>
-      </div>
-      <h1>{page.name}</h1>
-      <p class="livenote" id="livenote" data-pending={String(unpublished)}>
-        {unpublished
-          ? 'You have unpublished changes. Click “Publish changes” to put them on the live site.'
-          : `This ${noun} is up to date with the live site.`}
-      </p>
-      <PageActions kind="page" item={page.key} noun={noun} live={true} />
+      <EditorHead back="/admin" backText="All pages" heading={page.name} kind="page" item={page.key} noun={noun} live={true} unpublished={unpublished} waiting={waiting} />
       <p class="muted hint">
         {isMenu
           ? 'Everything saves by itself. Once you publish, the menu changes on every page within about a minute. An item whose page is offline hides by itself. Items under another don’t move along with it: move them too.'

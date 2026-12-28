@@ -20,7 +20,7 @@ function start(base?: string, more: object = {}) {
   document.body.innerHTML = `
     <a id="back" href="/admin">Back</a><span id="save"></span>
     <div id="errbar" hidden><span id="errmsg"></span><button id="retry"></button></div>
-    <button id="publish"></button><p id="livenote"></p><iframe id="preview"></iframe>`;
+    <button id="publish"></button><button id="publish-later" disabled></button><p id="livenote"></p><iframe id="preview"></iframe>`;
   const calls: { url: string; body: string; keepalive?: boolean; answer: (a: Answer) => Promise<void> }[] = [];
   vi.stubGlobal('fetch', (url: string, init: { body: string; keepalive?: boolean }) => new Promise((resolve, reject) => {
     calls.push({
@@ -330,6 +330,22 @@ describe('saving in the admin editors', () => {
     await vi.advanceTimersByTimeAsync(0);
     await calls[4].answer(ok());
     expect(calls[5].url).toBe('/publish');
+  });
+
+  it('offers “Publish later” only while there is something to publish, and tells the page once it is published', async () => {
+    const { calls, type, publish } = start();
+    const later = document.getElementById('publish-later') as HTMLButtonElement;
+    const published = vi.fn();
+    document.addEventListener('sh-published', published);
+    type('a');
+    expect(later.disabled).toBe(false);
+    publish.click();
+    expect(later.disabled).toBe(true);
+    await calls[0].answer(ok());
+    expect(published).not.toHaveBeenCalled();
+    await calls[1].answer(ok());
+    expect(published).toHaveBeenCalledOnce();
+    expect(later.disabled).toBe(true);
   });
 
   it('shows what the server left out of a save', async () => {

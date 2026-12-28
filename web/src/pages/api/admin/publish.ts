@@ -1,9 +1,9 @@
 import type { APIRoute } from 'astro';
 import { editorOf, isAuthed } from '../../../lib/admin';
-import { publish } from '../../../lib/content';
-import { findPage, isEditableArea } from '../../../lib/pages';
-import { flushPublicPages } from '../../../lib/cache';
+import { flushItem } from '../../../lib/cache';
 import { json } from '../../../lib/json-response';
+import { isEditableArea } from '../../../lib/pages';
+import { publishDraft } from '../../../lib/publish';
 
 // On-demand: promote the current draft to live. Copies the (page, slot) draft
 // over the published version. Nothing reaches the public site until this runs.
@@ -22,13 +22,12 @@ export const POST: APIRoute = async ({ request }) => {
   if (!isEditableArea(payload.page, payload.slot)) return json({ ok: false, error: 'Unknown page' }, 400);
 
   try {
-    const title = findPage(payload.page)?.name ?? payload.page;
-    if (!(await publish(payload.page, payload.slot, title, await editorOf(request)))) return json({ ok: false, error: 'There is no draft to publish.' }, 400);
+    const outcome = await publishDraft('page', payload.page, await editorOf(request));
+    if (!outcome.ok) return json(outcome, 400);
 
     // Flush the now-stale public page from the edge cache so visitors see the
     // change without waiting out the TTL.
-    const path = findPage(payload.page)?.path;
-    if (path) await flushPublicPages(new URL(request.url).origin, [path]);
+    await flushItem(new URL(request.url).origin, 'page', payload.page);
   } catch (err) {
     console.error('admin/publish: publish failed', err);
     return json({ ok: false, error: 'Could not publish. Please try again.' }, 500);

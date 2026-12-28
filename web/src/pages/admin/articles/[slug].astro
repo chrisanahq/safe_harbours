@@ -5,8 +5,9 @@
 export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
-import PageActions from '../../../components/PageActions.astro';
+import EditorHead from '../../../components/EditorHead.astro';
 import { currentStamp } from '../../../lib/history';
+import { waitingFor, type ForEditor } from '../../../lib/later';
 import { isAuthed } from '../../../lib/admin';
 import { listAdminArticlesStrict, hasUnpublishedChanges, getArticleForEditing, type AdminArticle, type Article } from '../../../lib/articles';
 import { notLoaded } from '../../../lib/admin-load-error';
@@ -22,8 +23,10 @@ const slug = Astro.params.slug ?? '';
 // back with the article: an empty list after a failed read would clear it.
 let article: Article | null;
 let all: AdminArticle[];
+let waiting: ForEditor | null; // what is to go live later
 let base: string; // what this editor is looking at: a save is refused if that has changed (lib/history.ts)
 try {
+  waiting = await waitingFor('article', slug, Astro.url.origin); // first: it goes live now if it is due
   base = await currentStamp('article', slug);
   [article, all] = await Promise.all([getArticleForEditing(slug), listAdminArticlesStrict()]);
 } catch (err) {
@@ -46,22 +49,10 @@ const live = all.some((a) => a.slug === slug && a.published);
   </div>
   <div class="editor">
     <section class="pane pane--edit">
-      <div class="topbar">
-        <a class="back" href="/admin/articles">← All articles</a>
-        <div class="pub">
-          <span class="save" id="save" data-state="saved" role="status" aria-live="polite">Saved</span>
-          <button type="button" class="btn btn--primary" id="publish" disabled={!unpublished}>Publish changes</button>
-        </div>
-      </div>
-      <h1>Edit article</h1>
-      <p class="livenote" id="livenote" data-pending={String(unpublished)}>
-        {!live
-          ? 'This article isn’t live, so visitors can’t see it. Click “Publish changes” to put it on the site.'
-          : unpublished
-          ? 'You have unpublished changes. Click “Publish changes” to put them on the live site.'
-          : 'This article is up to date with the live site.'}
-      </p>
-      <PageActions kind="article" item={slug} noun="article" live={live} address={`/resources/${slug}`} />
+      <EditorHead
+        back="/admin/articles" backText="All articles" heading="Edit article" kind="article" item={slug} noun="article"
+        live={live} unpublished={unpublished} waiting={waiting} address={`/resources/${slug}`}
+      />
       <p class="muted hint">In the preview, click the title to type right there, any word of the article to open its box at that word, or the main photo to change it.</p>
 
       <form id="form" autocomplete="off">

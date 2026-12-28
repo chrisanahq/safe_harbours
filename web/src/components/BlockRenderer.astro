@@ -227,11 +227,13 @@ const menu = block.kind === 'menu' ? menuIn([block]) : null;
   .composed-heading { padding-top: 7.5rem; }
   .composed-heading .section-title { margin-bottom: 0; padding-inline: 0.9375rem; }
   .composed-heading h2 { color: #2d3648; font-size: 2.625rem; line-height: 1.4; }
+
   /* Over plain text it stands in the text's own column. */
   .cms-block-wrap:has(+ .cms-block-wrap .composed-text) > .composed-heading .section-title { max-width: 70ch; margin-inline: auto; padding-inline: 0; }
   .zig-zag.composed-row { padding-block: 3.4rem; }
   .cms-block-wrap:has(> .composed-heading, > .composed-row) + .cms-block-wrap > .composed-row { padding-top: 0; }
   .cms-block-wrap:has(+ .cms-block-wrap > .composed-row) > .composed-row { padding-bottom: 0; }
+
   @media (width < 640px) {
     .composed-heading { padding-top: 4rem; }
     .composed-heading .section-title { padding-inline: 0.625rem; }

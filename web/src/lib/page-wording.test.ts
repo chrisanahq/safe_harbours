@@ -7,12 +7,13 @@ import { JSDOM } from 'jsdom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { env } from '../../test/cloudflare-workers';
 import { testDb } from '../../test/d1';
-import { publishArticle, saveArticleDraft } from './articles';
+import { saveArticleDraft } from './articles';
 import { BLOCK_SPECS, cleanBlocks, storedValues } from './blocks';
-import { getBlocksForEditing, hasUnpublishedChanges, kindAndBody, publish, replaceBlocks, type CareersData, type ResourcesData } from './content';
+import { getBlocksForEditing, hasUnpublishedChanges, kindAndBody, replaceBlocks, type CareersData, type ResourcesData } from './content';
 import { discardDraft } from './history';
-import { publishPage, savePageDraft } from './landing-pages';
+import { savePageDraft } from './landing-pages';
 import { ALL_KINDS, EDITABLE_PAGES } from './pages';
+import { publishDraft } from './publish';
 import { startingBlocks } from './starting-blocks';
 import { getVersion, listVersions } from './versions';
 
@@ -40,16 +41,16 @@ async function open(page: Key, { preview = false } = {}) {
   return { status: res.status, document, all, text: all('.cms-block-wrap').join() };
 }
 const save = (page: Key, body: object) => replaceBlocks(page, 'main', [{ kind: page, body: JSON.stringify(body) }]);
-const goLive = async (page: Key, body: object) => { await save(page, body); await publish(page, 'main', page, ''); };
+const goLive = async (page: Key, body: object) => { await save(page, body); await publishDraft('page', page, ''); };
 
 const saveJob = async () => {
   const blocks = [{ kind: 'jobApplication', body: JSON.stringify({ title: 'Night cook', city: 'Hamilton' }) }];
   await savePageDraft({ slug: 'night-cook', title: 'Night cook', description: '', noindex: false, inNav: false, blocks });
-  await publishPage('night-cook', '');
+  await publishDraft('campaign', 'night-cook', '');
 };
 const saveArticle = async () => {
   await saveArticleDraft({ slug: 'a', title: 'An article', heroImage: '', thumbnail: '', excerpt: '', author: '', date: new Date('2026-12-01'), category: '', body: '<p>x</p>', related: [], indexOrder: 1, featured: false });
-  await publishArticle('a', '');
+  await publishDraft('article', 'a', '');
 };
 
 /** Every text of a section, its list items' too. */
@@ -79,7 +80,7 @@ describe.each(['careers', 'resources'] as const)('the words of the %s page', (pa
     await save(page, { ...start[page], heading: 'New title' });
     expect((await open(page)).all('h1')).toEqual([start[page].heading]);
     expect((await open(page, { preview: true })).all('h1')).toEqual(['New title']);
-    await publish(page, 'main', page, '');
+    await publishDraft('page', page, '');
     expect((await open(page)).all('h1')).toEqual(['New title']);
     await save(page, { ...start[page], heading: 'Another idea' });
     await discardDraft('page', page, '');
@@ -114,7 +115,7 @@ describe.each(ODD)('a stored section with %s', (_what, body) => {
   it('still lists the jobs, at the address links lead to', async () => {
     await saveJob();
     await replaceBlocks('careers', 'main', [{ kind: 'careers', body }]);
-    await publish('careers', 'main', 'Careers', '');
+    await publishDraft('page', 'careers', '');
     const page = await open('careers');
     expect(page.status).toBe(200);
     expect(page.all('#job_list li h3')).toEqual(['Night cook']);
@@ -123,7 +124,7 @@ describe.each(ODD)('a stored section with %s', (_what, body) => {
   it('still lists the articles, with the search and the sign-up form', async () => {
     await saveArticle();
     await replaceBlocks('resources', 'main', [{ kind: 'resources', body }]);
-    await publish('resources', 'main', 'Resources', '');
+    await publishDraft('page', 'resources', '');
     const { status, all } = await open('resources');
     expect(status).toBe(200);
     expect(all('[data-res-card] h2')).toEqual(['An article']);
@@ -136,7 +137,7 @@ describe('the job list on the Careers page', () => {
   it('is there even when the page’s section is not', async () => {
     await saveJob();
     await replaceBlocks('careers', 'main', [{ kind: 'heading', body: '{"text":"Stray"}' }]);
-    await publish('careers', 'main', 'Careers', '');
+    await publishDraft('page', 'careers', '');
     expect((await open('careers')).all('#job_list li h3')).toEqual(['Night cook']);
   });
 
