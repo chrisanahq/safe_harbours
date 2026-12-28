@@ -42,7 +42,9 @@ redirects for 60 seconds).
 | `versions` | old versions and the 30-day trash: one row per kept copy, with who made it and when | `db/versions-schema.sql` |
 | `redirects` | `from_path` (unique) → `to_path` + status | `db/redirects-schema.sql` |
 
-R2 (`MEDIA`) stores editor-uploaded images, resized in the Worker (`/api/admin/upload`).
+R2 (`MEDIA`) stores editor-uploaded images, resized in the Worker (`/api/admin/upload`),
+and under `library/` an empty object per picture whose metadata holds its name and
+description.
 
 ## How it's built
 
@@ -55,6 +57,7 @@ R2 (`MEDIA`) stores editor-uploaded images, resized in the Worker (`/api/admin/u
 | Catch-all for campaign pages | `pages/[...slug].astro` |
 | Job pages: the route, the job section, Current Openings, the application form and its endpoint | `pages/careers/[slug].astro`, `lib/job-pages.ts`, `components/JobApplication.astro`, `components/CareersOpenings.astro`, `lib/job-application.ts`, `pages/api/apply.ts` (FileDrop: `lib/filedrop.ts`) |
 | Shared live-preview composer (both page editors) | `public/assets/composer.js` |
+| The picture library: the "Choose a picture" window and the picture boxes (all three editors), and what is behind them | `public/assets/pictures.js` (tests: `lib/pictures-window.test.ts`), `lib/pictures.ts` (the store, where a picture is used, deleting; tests: `lib/pictures.test.ts`), `lib/picture.ts` (addresses and sizes), `pages/api/admin/pictures.ts` |
 | Typing on the page itself, in the preview (all three editors) | `public/assets/edit-on-page.js` (tests: `lib/edit-on-page.test.ts`) |
 | Saving, publishing, leaving and the preview frame (all three editors) | `public/assets/editor-save.js` (tests: `lib/editor-save.test.ts`). Saves run one at a time; leaving waits for them |
 | Old versions, throwing a draft away, the trash, and "changed since you opened it" | `lib/versions.ts` (the table), `lib/history.ts` (what restoring and deleting mean; tests on a real SQLite: `lib/history.test.ts`), `components/OldVersions.astro`, `components/RecentlyDeleted.astro`, `public/assets/versions.js`, `pages/admin/versions/[id].astro` |
@@ -118,6 +121,26 @@ form's cards, list items and boxes (`matchPage` in `composer.js`):
   drawn exactly as stored, with nothing added inside the element.
 - While a section that was added, moved or removed is still being saved, the page
   shown is out of date. It is paired again once it has been redrawn.
+
+### Pictures
+
+- **One address is all that is stored.** Every size of a picture can be worked out from
+  it (`lib/picture.ts`): `/media/uploads/<id>-<width>.jpg` for an upload,
+  `/assets/uploads/…` for a file of the site. A section keeps the picture as JSON with
+  its sizes and description, a background as `url('…')`, an article only the address.
+- **The library** lists every upload and every picture the site came with
+  (`data/site-pictures.ts`). A description written there is offered the next time the
+  picture is used; each use keeps its own.
+- **Deleting** is for uploads only, and refused while a page, campaign page or article
+  uses the picture, live or in a draft. Old versions and the trash do not stop it: the
+  window says how many would have a gap.
+- **Some sections show a picture until another is chosen** (`shows` in `lib/blocks.ts`,
+  `STANDARD_PICTURES` in `lib/picture.ts`). "Missing" shows it; an empty picture is a
+  choice, and shows none.
+- **In article text** a picture is `<figure><img></figure>`, from this site only
+  (`sanitizeArticle`). `withPictures` adds its sizes when the page is drawn. It goes
+  below the paragraph or list step the cursor is in and never cuts a text in two
+  (`lib/rich-text-picture.ts`). Text in sections holds no pictures.
 
 ### Section types live in one list
 

@@ -201,7 +201,7 @@ automated browsers by design — test form submission as a real human, not headl
 - Images copied from WordPress are under `public/assets/uploads/` (two more are
   under `public/assets/theme/img/`). The photos and PNGs have pre-made AVIF and
   WebP sizes beside them (`<name>-<width>.avif|webp`); the SVGs do not need any. The list
-  of sizes per image is `src/data/image-variants.ts`; `src/lib/img.ts`
+  of sizes per image is `src/data/image-variants.ts`; `src/lib/picture.ts`
   (`bgImageSet`) uses it to build CSS `image-set()` backgrounds. The script that
   made these was removed with the other one-off tools; the files and the list
   are now static. Not every size is requested by the current pages; the spare

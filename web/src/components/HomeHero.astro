@@ -4,17 +4,19 @@
 // decorative circles + the video/images are copied from the mirror; the headline,
 // intro and feature text are editable.
 import type { HomeHeroData } from '../lib/content';
+import CmsImage from './CmsImage.astro';
+import { background, pictureImg, STANDARD_PICTURES } from '../lib/picture';
 type Props = HomeHeroData;
-const { heading = '', intro = '', featureHeading = '', featureBody = '' } = Astro.props;
+const { heading = '', intro = '', featureHeading = '', featureBody = '', img: picture = pictureImg(STANDARD_PICTURES.home.src), bg = `url('${STANDARD_PICTURES.homePhone.src}')` } = Astro.props;
 ---
-<div class="hero">
+<div class="hero" data-cms-field={bg ? 'bg' : undefined}>
   <div class="overlay"></div>
   <div class="background-video show-for-large">
     <video muted loop playsinline data-autoplay preload="none">
       <source src="/assets/uploads/2024/10/grandparent-girl-and-teaching-to-read-in-home-wit-2023-12-11-16-15-18-utc.mp4" type="video/mp4" />
     </video>
   </div>
-  <div class="background-image" style="background-image: image-set(url('/assets/uploads/2024/10/Hero-Mobile-1-scaled-e1728576191410-524.avif') type('image/avif'), url('/assets/uploads/2024/10/Hero-Mobile-1-scaled-e1728576191410-524.webp') type('image/webp'), url('/assets/uploads/2024/10/Hero-Mobile-1-scaled-e1728576191410.jpg'));"></div>
+  <div class="background-image" style={`background-image: ${bg ? background(bg) : 'none'};`}></div>
   <div class="content">
     <h1 data-cms-field="heading">{heading}</h1>
     <div class="introduction" data-cms-field="intro" set:html={intro}></div>
@@ -33,18 +35,14 @@ const { heading = '', intro = '', featureHeading = '', featureBody = '' } = Astr
           <div data-cms-field="featureBody" set:html={featureBody}></div>
         </div>
       </div>
-      <div class="medium-6 medium-order-1 image-container">
+      {picture.jpg && <div class="medium-6 medium-order-1 image-container">
         <div class="image">
           <span class="circle-1"><svg xmlns="http://www.w3.org/2000/svg" width="168" height="168" viewBox="0 0 168 168" fill="none"><circle opacity="0.7" cx="83.7881" cy="84.284" r="83.3794" transform="rotate(21.1165 83.7881 84.284)" fill="#DAB527"></circle></svg></span>
           <span class="circle-2"><svg xmlns="http://www.w3.org/2000/svg" width="341" height="341" viewBox="0 0 341 341" fill="none"><circle cx="170.5" cy="170.5" r="170.5" fill="#ECD455" fill-opacity="0.89"></circle></svg></span>
           <span class="circle-3"><svg xmlns="http://www.w3.org/2000/svg" width="261" height="261" viewBox="0 0 261 261" fill="none"><path d="M251.597 177.225C225.787 244.054 150.689 277.307 83.8591 251.498C17.0296 225.688 -16.2237 150.59 9.5858 83.7602C35.3953 16.9308 110.494 -16.3225 177.323 9.48695C244.153 35.2964 277.406 110.395 251.597 177.225Z" fill="#F88E8A" fill-opacity="0.85"></path></svg></span>
-          <picture>
-            <source type="image/avif" srcset="/assets/uploads/2024/10/Family-Home-e1728610237634-640.avif 640w, /assets/uploads/2024/10/Family-Home-e1728610237634-1024.avif 1024w, /assets/uploads/2024/10/Family-Home-e1728610237634-1440.avif 1440w, /assets/uploads/2024/10/Family-Home-e1728610237634-1920.avif 1920w" sizes="100vw" />
-            <source type="image/webp" srcset="/assets/uploads/2024/10/Family-Home-e1728610237634-640.webp 640w, /assets/uploads/2024/10/Family-Home-e1728610237634-1024.webp 1024w, /assets/uploads/2024/10/Family-Home-e1728610237634-1440.webp 1440w, /assets/uploads/2024/10/Family-Home-e1728610237634-1920.webp 1920w" sizes="100vw" />
-            <img alt="" src="/assets/uploads/2024/10/Family-Home-e1728610237634.png" decoding="async" loading="eager" width="2358" height="1874" />
-          </picture>
+          <CmsImage img={picture} field="img" loading="eager" />
         </div>
-      </div>
+      </div>}
     </div>
   </div>
 </div>

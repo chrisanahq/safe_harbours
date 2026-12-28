@@ -1,17 +1,15 @@
 import type { APIRoute } from 'astro';
 import { editorOf, isAuthed } from '../../../lib/admin';
 import { saveArticleDraft, getArticleStrict, firstIndexOrder, uniqueSlug, slugify, type Article } from '../../../lib/articles';
-import { sanitizeRich, toPlainText, sanitizeUrl } from '../../../lib/sanitize';
+import { sanitizeArticle, toPlainText, sanitizeUrl } from '../../../lib/sanitize';
 import { changedElsewhere, deleteItem, newStamp } from '../../../lib/history';
 import { flushPublicPages } from '../../../lib/cache';
 import { todayInOrg } from '../../../lib/dates';
-import { json } from '../../../lib/json-response';
+import { json, str } from '../../../lib/json-response';
 
 // Article authoring writes. The admin editor posts JSON (same-origin, so safe
 // from cross-site forms). Everything is sanitized per field before it touches D1.
 export const prerender = false;
-
-const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 /**
  * `storedBodies`: the article text already stored (draft and published). The
@@ -36,7 +34,7 @@ function cleanArticle(slug: string, raw: Record<string, unknown>, storedBodies: 
     related,
     indexOrder: order !== null && Number.isNaN(order) ? null : order,
     featured: raw.featured === true,
-    body: storedBodies.includes(body) ? body : sanitizeRich(body),
+    body: storedBodies.includes(body) ? body : sanitizeArticle(body),
   };
 }
 

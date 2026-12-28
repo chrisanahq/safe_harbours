@@ -64,6 +64,9 @@ const contents = headings.length >= 2 ? headings : [];
 </section>
 
 <style>
+  /* A picture between paragraphs; the theme styles the image itself. */
+  .blog-single__content :global(figure) { margin: 0; }
+
   /* Without a contents list, the theme's right-hand text column would sit far to
      the right of the wide cell; centre it instead. */
   .blog-single__body--alone .blog-single__content,

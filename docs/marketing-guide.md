@@ -46,8 +46,13 @@ Foster Parent, Contact, etc.).
      under **"Add a section"** at the bottom.
    - **Copy a section:** click **Duplicate**. The copy appears right below.
    - **Remove a section:** click **Remove**, then confirm.
-   - **Add a picture:** in sections that take an image, click **Upload image…**
-     and choose a JPEG or PNG. It's resized for you automatically.
+   - **Change a picture:** click it in the preview, or click **Choose a picture…** on
+     the left. Pick one you already have, or upload a JPEG or PNG. It's resized for you.
+     This includes the big photos behind page titles; the Home page's shows on phones
+     only, so choose **Mobile** first. **Remove** takes it off the page.
+   - **Describe a picture:** in the same window, say in a few words what it shows.
+     People who can't see it hear this, and Google reads it. Leave it empty if the
+     picture is only decoration.
    - **Links:** select the words, click **Link**, and type a page here
      (`/contact-us`) or a full address. If an address can't be used, the editor says so.
 4. The status pill at the top shows **Saving… / Saved** — your draft is safe.
@@ -174,6 +179,12 @@ that page.
 In the preview, click the title to type there, or any word of the article to open its
 box at that word.
 
+**Pictures in the text:** click in a paragraph, then **Picture** above the box. The
+picture goes below that paragraph, or above it if you clicked at its very start. To
+change or describe it later, click it and then **Picture**. To remove it, click it and
+press Backspace. Pictures don't come along when you paste text from Word or another
+website: add them this way.
+
 **Undo** (↶, or Ctrl+Z) works in the text box until you leave the page. Bulleted and
 numbered lists can be pasted from Word.
 
@@ -200,6 +211,10 @@ want to compare two approaches now, the practical way is:
 - **I published something by mistake.** Click **Old versions**, then **Put it back**
   on the version you want, and publish. A copy is kept each time you publish (the
   last 50), with the date and who did it.
+- **How do I delete a picture for good?** Click it in the **Choose a picture** window,
+  then **Delete**. This works for pictures you uploaded that no page or article uses.
+  If you just took it off a page, publish that page first. A deleted picture can't be
+  brought back.
 - **I want to start my changes over.** Click **Old versions**, then **Throw away my
   unpublished changes**.
 - **I deleted a campaign page or an article.** It is under **Recently deleted** at the

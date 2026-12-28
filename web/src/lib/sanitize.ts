@@ -12,41 +12,48 @@ import { FilterXSS } from 'xss';
 
 const ALIGN = ['style'];
 
-const filter = new FilterXSS({
-  whiteList: {
-    a: ['href', 'target', 'rel'],
-    b: [],
-    strong: [],
-    i: [],
-    em: [],
-    u: [],
-    br: [],
-    hr: [],
-    sup: [],
-    sub: [],
-    p: ALIGN,
-    h2: ALIGN,
-    h3: ALIGN,
-    h4: ALIGN,
-    blockquote: ALIGN,
-    ul: [],
-    ol: ['start'],
-    li: ALIGN,
-    table: [],
-    thead: [],
-    tbody: [],
-    tr: [],
-    th: ['colspan', 'rowspan', 'style'],
-    td: ['colspan', 'rowspan', 'style'],
-  },
+const TAGS = {
+  a: ['href', 'target', 'rel'],
+  b: [],
+  strong: [],
+  i: [],
+  em: [],
+  u: [],
+  br: [],
+  hr: [],
+  sup: [],
+  sub: [],
+  p: ALIGN,
+  h2: ALIGN,
+  h3: ALIGN,
+  h4: ALIGN,
+  blockquote: ALIGN,
+  ul: [],
+  ol: ['start'],
+  li: ALIGN,
+  table: [],
+  thead: [],
+  tbody: [],
+  tr: [],
+  th: ['colspan', 'rowspan', 'style'],
+  td: ['colspan', 'rowspan', 'style'],
+};
+
+/** A picture's address in an article: an uploaded one or a file of the site, never another website's. */
+export const PICTURE_ADDRESS = /^\/(?:media\/uploads|assets\/uploads)\/[\w\-./]+\.(?:jpe?g|png)$/i;
+
+const filterFor = (whiteList: Record<string, string[]>) => new FilterXSS({
+  whiteList,
   // The one style kept is a non-default text alignment. Returning '' drops the
   // attribute, so a tag whose style held nothing we keep ends up with no style at all.
-  onTagAttr: (_tag, name, value, isWhiteAttr) => {
+  onTagAttr: (tag, name, value, isWhiteAttr) => {
     if (!isWhiteAttr) return undefined;
     // A cell may span a few rows or columns; anything else is dropped.
     if (name === 'colspan' || name === 'rowspan') return /^[1-9]\d?$/.test(value) ? `${name}="${value}"` : '';
     // A numbered list may go on from an earlier one.
     if (name === 'start') return /^[1-9]\d{0,2}$/.test(value) ? `start="${value}"` : '';
+    if (tag === 'img' && name === 'src') return PICTURE_ADDRESS.test(value) && !value.includes('..') ? `src="${value}"` : '';
+    if (name === 'width' || name === 'height') return /^[1-9]\d{0,4}$/.test(value) ? `${name}="${value}"` : '';
     if (name !== 'style') return undefined;
     const align = /(?:^|;)\s*text-align\s*:\s*(center|right|justify)\s*(?:;|$)/i.exec(value);
     return align ? `style="text-align:${align[1].toLowerCase()};"` : '';
@@ -54,6 +61,9 @@ const filter = new FilterXSS({
   stripIgnoreTag: true, // drop disallowed tags, keep their text
   stripIgnoreTagBody: ['script', 'style'], // drop these tags AND their content
 });
+const filter = filterFor(TAGS);
+/** An article may also hold pictures between its paragraphs. */
+const articleFilter = filterFor({ ...TAGS, figure: [], img: ['src', 'alt', 'width', 'height'] });
 
 // The editor wraps the first line of every table cell in a paragraph, which
 // brings a paragraph's bottom gap with it: an edited table grew about 8% taller
@@ -67,6 +77,15 @@ const CELL_FIRST_PARAGRAPH = /(<t[dh]\b[^>]*>)<p>((?:(?!<\/?(?:table|thead|tbody
 /** Sanitize rich HTML to the allowlist (safe to render via set:html). */
 export function sanitizeRich(html = ''): string {
   return html ? filter.process(html).replace(CELL_FIRST_PARAGRAPH, '$1$2') : '';
+}
+
+/** The same for an article's text, which may hold pictures. One without an address the site can show is dropped. */
+export function sanitizeArticle(html = ''): string {
+  return html
+    ? articleFilter.process(html).replace(CELL_FIRST_PARAGRAPH, '$1$2')
+        .replace(/<img\b(?![^>]*\ssrc=")[^>]*>/g, '')
+        .replace(/<figure>\s*<\/figure>/g, '')
+    : '';
 }
 
 function safeHref(h: string): boolean {

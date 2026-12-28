@@ -1,6 +1,6 @@
 # Editing more like WordPress: what was found, and the plan
 
-Status: decided 2026-12-27 (below). Step 1, the bug fixes, went live on 2026-12-27 (#83), and so did step 2, old versions (#87). Step 3, editing on the page, is built. Reviewed at `eb53538` on 2026-12-27, on a local copy with sample content plus read-only visits to the public site.
+Status: decided 2026-12-27 (below). Step 1, the bug fixes, went live on 2026-12-27 (#83), and so did step 2, old versions (#87). Step 3, editing on the page, went live the same day (#88). Step 4, pictures, is built. Reviewed at `eb53538` on 2026-12-27, on a local copy with sample content plus read-only visits to the public site.
 
 Four testers and one researcher worked through the editor and the site; a second agent then tried to disprove every reported bug. Severity below is the second agent's.
 
@@ -13,6 +13,7 @@ The owner misses all four (2026-12-27): editing on the page, undo and old versio
 | Fix the most important problems first? | "Yes, fix them (Recommended)": one set of changes, which he approves before it goes live |
 | How far should editing on the page go? | "Short text on the page (Recommended)": headings, names and button words are typed on the page; clicking a paragraph opens its box beside it |
 | Where should old versions be kept? | "In one new table": also records who published each version |
+| The picture library as drawn: one window, remove or swap, title photos, pictures in articles, descriptions | "Yes, and add deleting": deleting is refused while a page uses the picture |
 | Wrong wording on live pages | "Draft fixes for me (Recommended)": nothing is published until he approves it |
 
 Schema sign-off: 2026-12-27, owner, "In one new table" (one new table for old versions, recording who published each; the last 50 published versions of each page are kept; undone by removing the table).
@@ -63,14 +64,13 @@ Schema sign-off: 2026-12-27, owner, "In one new table" (one new table for old ve
 - Formatting buttons scroll out of sight in a long article, and headings, lists and links have no shortcuts (low). `web/src/pages/admin/articles/[slug].astro:184-190; web/src/lib/rich-text-client.ts:49-61 and 106-137`
 - An apostrophe in the title makes an odd web address that can never be changed (low). `web/src/lib/articles.ts:217-225; web/src/pages/admin/articles/[slug].astro:93-94`
 - A smaller photo that relies on a "turn me" tag is stored sideways (low). `web/public/assets/upload-image.js:19-20 (small pictures are sent untouched); web/src/lib/image-process.ts:84`
-- Uploaded article pictures are always sent to visitors at full size (low). `web/src/pages/admin/articles/[slug].astro:351; web/src/lib/img.ts:8-10`
 - A redirect can hide a real page with no warning, while the admin still calls the page Live (medium). `web/src/middleware.ts:66-76; web/src/lib/redirect-target.ts:104-128; web/src/pages/admin/pages/index.astro:29-35; web/src/pages/api/admin/redirects.ts:26-30`
 - Settings and Redirects accept a page that does not exist, so visitors land on 'Page not found' (low). `web/src/lib/form-conversions.ts:70-73; web/src/lib/redirect-target.ts:129-148; web/public/assets/forms.js:238`
 - A taken web address is quietly changed to '-2' when creating a campaign page (low). `web/src/pages/admin/pages/index.astro:32; web/src/lib/landing-pages.ts:237-247`
 - A campaign page can show its old version, or 'not found', for a minute or two after publishing (low). `web/src/lib/landing-pages.ts:108-128; web/src/pages/[...slug].astro:31`
 - Search descriptions are cut off mid-sentence, some are wrong, and editors cannot change the main pages' ones (low). `web/_mirror/*.meta.json line 4; web/src/layouts/ThemeLayout.astro:73-76; web/src/pages/our-impact.astro:15. Article ones come from the Excerpt box in /admin.`
 - Every shared link shows the same half-blank photo, and that photo is given to Google as the logo (low). `web/src/layouts/ThemeLayout.astro:84-85 (logo) and 156 (share picture); web/src/pages/resources/[slug].astro:23`
-- Picture descriptions are missing or meaningless, and editors have no box to write one (low). `web/src/components/SiteHeader.astro:18, OffCanvasNav.astro:15, SiteFooter.astro:19, ValueCards.astro:26, Logos.astro:18, ZigZag.astro:31, ImageBlock.astro:13; web/public/`
+- Picture descriptions are missing (low; since step 4 editors have a box to write them). `web/src/components/SiteHeader.astro:18, OffCanvasNav.astro:15, SiteFooter.astro:19, ValueCards.astro:26, Logos.astro:18, ZigZag.astro:31, ImageBlock.astro:13; web/public/`
 - Every menu link goes through an unneeded redirect (low). `web/src/data/nav.ts:28-51; HomeHero.astro:22-23; PostCard.astro:19; ResourcesIndex.astro:21; ArticleHero.astro:22; RelatedPosts.astro:20; ResourceArticle.astro:24. The si`
 - The phone number and email on Contact Us cannot be tapped (low). `web/src/components/ContactHero.astro:27-28`
 - Some pages have blank headings, two main headings, or skipped heading levels (low). `web/src/components/Hero.astro:24, ImageBlock.astro:18, ContactHero.astro:22, TextBlock.astro:22 (always a main heading), ZigZag.astro:37 (always level 4)`

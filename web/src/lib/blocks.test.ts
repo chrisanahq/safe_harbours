@@ -44,7 +44,8 @@ describe('the one list of section types', () => {
 
   it('gives every section type starting values for each of its fields', () => {
     for (const [kind, spec] of Object.entries(specs)) {
-      for (const f of spec.fields) expect(Object.hasOwn(spec.defaults, f.n), `${kind}.${f.n} has no starting value`).toBe(true);
+      // One that shows a standard picture has none: "missing" is what shows it.
+      for (const f of spec.fields) expect(Object.hasOwn(spec.defaults, f.n) !== Boolean(f.shows), `${kind}.${f.n}`).toBe(true);
     }
   });
 
@@ -128,7 +129,7 @@ describe('saving a page', () => {
 
     const tampered = [{ kind: 'hero', body: JSON.stringify({ lead: '', heading: 'About', intro: '<p>x</p>', bg: 'url(https://evil.example/x)', variant: 'x" onmouseover="y', extra: '<script>' }) }];
     const [dropped] = clean(tampered, stored);
-    expect(dropped).not.toHaveProperty('bg');
+    expect(dropped.bg).toBe(''); // the photo is the editor's to choose, but only from this site
     expect(dropped).not.toHaveProperty('variant');
     expect(dropped).not.toHaveProperty('extra');
   });

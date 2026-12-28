@@ -1,5 +1,8 @@
 import { isRecord } from './plain-object';
 
+/** A field of such an object as text; '' when it is anything else. */
+export const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+
 /** A JSON answer from an endpoint. */
 export const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });

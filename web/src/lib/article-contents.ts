@@ -4,6 +4,7 @@
 // (lib/sanitize.ts keeps only those), or, in the articles first captured from
 // WordPress (db/seed-articles.sql), `<h2 id="…">` with WordPress's own id.
 import { decodeHTML } from 'entities';
+import { pictureImg } from './picture';
 import { toPlainText } from './sanitize';
 
 export interface Heading {
@@ -65,4 +66,19 @@ const WORDS_PER_MINUTE = 200;
 export function readingMinutes(body: string): number {
   const words = decodeHTML(toPlainText(body)).split(/\s+/).filter(Boolean).length;
   return Math.max(1, Math.round(words / WORDS_PER_MINUTE));
+}
+
+const IMG = /<img\b([^>]*)>/g;
+const attr = (attrs: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(attrs)?.[1] ?? '';
+
+/** The body with every picture in the sizes and formats a browser can choose from. Stored, it is only its address, size and description. */
+export function withPictures(body: string): string {
+  return body.replace(IMG, (_whole, attrs: string) => {
+    const [w, h] = [Number(attr(attrs, 'width')) || undefined, Number(attr(attrs, 'height')) || undefined];
+    const img = pictureImg(attr(attrs, 'src'), w, h);
+    const sizes = '(max-width: 800px) 100vw, 750px';
+    const size = [w && ` width="${w}"`, h && ` height="${h}"`].filter(Boolean).join('');
+    const source = (type: string, set?: string) => (set ? `<source type="image/${type}" srcset="${set}" sizes="${sizes}">` : '');
+    return `<picture>${source('avif', img.avif)}${source('webp', img.webpset ?? img.webp)}<img src="${img.jpg}" alt="${attr(attrs, 'alt')}"${size} loading="lazy" decoding="async"></picture>`;
+  });
 }

@@ -5,8 +5,8 @@
 // orchestration script (autosave/preview) treats it like any other field.
 // Bridges via the hidden input so the two scripts stay decoupled.
 import {
-  createEditor, $getRoot, $getSelection, $isRangeSelection, $insertNodes, $createParagraphNode, $setSelection, FORMAT_TEXT_COMMAND,
-  COMMAND_PRIORITY_LOW, HISTORY_PUSH_TAG, PASTE_COMMAND, REDO_COMMAND, UNDO_COMMAND,
+  createEditor, $getRoot, $getSelection, $isNodeSelection, $isRangeSelection, $insertNodes, $createNodeSelection, $createParagraphNode, $getNearestNodeFromDOMNode,
+  $setSelection, CLICK_COMMAND, FORMAT_TEXT_COMMAND, COMMAND_PRIORITY_LOW, HISTORY_PUSH_TAG, PASTE_COMMAND, REDO_COMMAND, SELECTION_INSERT_CLIPBOARD_NODES_COMMAND, UNDO_COMMAND,
 } from 'lexical';
 import { registerRichText, HeadingNode, QuoteNode, $createHeadingNode } from '@lexical/rich-text';
 import { ListNode, ListItemNode, registerList, INSERT_UNORDERED_LIST_COMMAND, INSERT_ORDERED_LIST_COMMAND } from '@lexical/list';
@@ -19,6 +19,7 @@ import { $findMatchingParent, $insertNodeToNearestRoot, mergeRegister } from '@l
 import { TableNode, TableRowNode, TableCellNode, registerTablePlugin, registerTableSelectionObserver } from '@lexical/table';
 import { completeUrl, sanitizeUrl } from './sanitize';
 import { convertWordLists, hasWordList } from './word-paste';
+import { $insertPicture, $isPictureNode, $liftPictures, $pastePictures, PictureNode } from './rich-text-picture';
 
 function attach(rt: Element) {
   const el = rt as HTMLElement;
@@ -30,6 +31,7 @@ function attach(rt: Element) {
   const toolbar = el.querySelector<HTMLElement>('.rt-toolbar');
   if (!surface || !value) return;
   const tables = el.dataset.rtTables !== undefined;
+  const pictures = el.dataset.rtPictures !== undefined; // the article body only, like tables
 
   const editor = createEditor({
     namespace: 'sh-rich',
@@ -42,7 +44,7 @@ function attach(rt: Element) {
     // table survives being opened and edited; without them the editor flattens
     // it to plain paragraphs. There is no toolbar button to insert one. Other
     // fields stay table-free, so a paste from a spreadsheet becomes paragraphs.
-    nodes: [LinkNode, HeadingNode, QuoteNode, ListNode, ListItemNode, HorizontalRuleNode, ...(tables ? [TableNode, TableRowNode, TableCellNode] : [])],
+    nodes: [LinkNode, HeadingNode, QuoteNode, ListNode, ListItemNode, HorizontalRuleNode, ...(tables ? [TableNode, TableRowNode, TableCellNode] : []), ...(pictures ? [PictureNode] : [])],
     onError: (e) => { console.error('[rich-text]', e); },
   });
   editor.setRootElement(surface);
@@ -79,6 +81,44 @@ function attach(rt: Element) {
     ),
   );
   if (tables) mergeRegister(registerTablePlugin(editor), registerTableSelectionObserver(editor, true));
+
+  // A picture in the text: a click selects it (Backspace then removes it), and the
+  // Picture button changes the one selected, or puts a new one where the cursor is.
+  const selectedPicture = () => {
+    const sel = $getSelection();
+    return $isNodeSelection(sel) ? sel.getNodes().find($isPictureNode) : undefined;
+  };
+  const editPicture = async () => {
+    const now = editor.read(() => selectedPicture()?.getPicture());
+    const chosen = await window.shPictures.choose({ current: now?.src, alt: now?.alt });
+    if (!chosen) return;
+    const picture = { src: chosen.src, alt: chosen.alt, w: Number(chosen.img.w) || undefined, h: Number(chosen.img.h) || undefined };
+    editor.update(() => {
+      const selected = selectedPicture();
+      if (selected) selected.setPicture(picture);
+      else $insertPicture(picture);
+    }, { tag: HISTORY_PUSH_TAG });
+    editor.focus();
+  };
+  if (pictures) {
+    mergeRegister(
+      editor.registerNodeTransform(PictureNode, $liftPictures),
+      editor.registerCommand(SELECTION_INSERT_CLIPBOARD_NODES_COMMAND, $pastePictures, COMMAND_PRIORITY_LOW),
+      editor.registerCommand(CLICK_COMMAND, (event) => {
+        const figure = event.target instanceof Element ? event.target.closest('.rt-picture') : null;
+        const node = figure && $getNearestNodeFromDOMNode(figure);
+        if (!$isPictureNode(node)) return false;
+        const sel = $createNodeSelection();
+        sel.add(node.getKey());
+        $setSelection(sel);
+        return true;
+      }, COMMAND_PRIORITY_LOW),
+      editor.registerUpdateListener(() => {
+        const key = editor.read(() => selectedPicture()?.getKey());
+        surface.querySelectorAll('.rt-picture').forEach((f) => { f.classList.toggle('is-selected', key !== undefined && editor.getElementByKey(key) === f); });
+      }),
+    );
+  }
 
   // Reflect the current selection's bold/italic state on the toolbar toggles.
   const boldBtn = toolbar?.querySelector<HTMLElement>('[data-rt="bold"]');
@@ -207,6 +247,9 @@ function attach(rt: Element) {
       editor.dispatchCommand(INSERT_ORDERED_LIST_COMMAND, undefined);
     } else if (cmd === 'hr') {
       editor.update(() => { $insertNodeToNearestRoot($createHorizontalRuleNode()); });
+    } else if (cmd === 'picture') {
+      void editPicture();
+      return; // the window takes the focus, and gives it back
     } else if (cmd === 'undo') {
       editor.dispatchCommand(UNDO_COMMAND, undefined);
     } else if (cmd === 'redo') {
@@ -216,6 +259,13 @@ function attach(rt: Element) {
     }
     editor.focus();
   });
+}
+
+declare global {
+  interface Window {
+    /** public/assets/pictures.js */
+    shPictures: { choose: (o: { current?: string; alt?: string; describe?: boolean }) => Promise<{ src: string; alt: string; img: { w?: string | number; h?: string | number } } | null> };
+  }
 }
 
 export function initRichText() {

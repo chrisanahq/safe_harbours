@@ -115,8 +115,51 @@
 .pane--edit .field { width: 100%; font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 0.55rem 0.65rem; background: #fff; }
 .pane--edit .field:focus { outline: 2px solid var(--brand); border-color: var(--brand); }
 .pane--edit .zz-image { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin-top: 0.35rem; }
-.pane--edit .zz-thumb { width: 96px; height: 60px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); background: #f0f1f4; }
-.pane--edit .zz-upmsg { font-size: 0.8rem; }
+.pane--edit .zz-thumb { width: 96px; height: 60px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); background: #a9b0be; }
+.pane--edit .zz-alt { flex-basis: 100%; font-size: 0.8rem; }
+
+/* The "Choose a picture" window (public/assets/pictures.js) */
+.pictures { width: min(60rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 1.25rem; border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); background: var(--panel); }
+.pictures[open] { display: flex; flex-direction: column; }
+.pictures::backdrop { background: rgb(42 47 58 / 45%); }
+.pictures__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem 1rem; }
+.pictures__head h2 { margin: 0; font-size: 1.2rem; }
+.pictures__do { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.pictures__status { margin: 0.5rem 0; font-size: 0.9rem; }
+.pictures__body { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); gap: 1.25rem; min-height: 0; flex: 1; }
+.pictures__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); grid-auto-rows: max-content; gap: 0.5rem; align-content: start; overflow-y: auto; min-height: 18rem; max-height: 32rem; padding: 0.25rem; }
+/* Mid-grey behind: some icons are white, some dark. */
+.pictures__one { padding: 0; border: 3px solid transparent; border-radius: 8px; overflow: hidden; background: #a9b0be; cursor: pointer; }
+.pictures__one img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; font-size: 0.75rem; }
+.pictures__one:hover { border-color: #b9c6e4; }
+.pictures__one[aria-pressed='true'] { border-color: #2f6fed; }
+.pictures__side:focus { outline: none; }
+.pictures__side { overflow-y: auto; max-height: 32rem; padding: 0.25rem; }
+.pictures__big { width: 100%; max-height: 14rem; object-fit: contain; background: #a9b0be; border-radius: 8px; display: block; }
+.pictures__name { margin: 0.5rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.pictures__side .mini { display: block; font-weight: 600; font-size: 0.78rem; color: var(--muted); margin: 0.6rem 0 0.25rem; }
+.pictures__side .field { width: 100%; font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 0.55rem 0.65rem; background: #fff; resize: vertical; }
+.pictures__hint, .pictures__used { font-size: 0.85rem; margin: 0.35rem 0 0.75rem; }
+/* The buttons stay in sight while the words above them scroll. */
+.pictures__side .pictures__do { position: sticky; bottom: -0.25rem; padding: 0.5rem 0; background: var(--panel); }
+
+/* A picture between two paragraphs, in the article text box */
+.rt-editor .rt-picture { margin: 1rem 0; cursor: pointer; }
+.rt-editor .rt-picture img { display: block; max-width: 100%; height: auto; border-radius: 8px; }
+.rt-editor .rt-picture.is-selected img { outline: 3px solid #2f6fed; outline-offset: 2px; }
+
+/* A phone held upright: the list above, what was picked below. Held sideways, side by side as on a computer. */
+@media (width <= 720px) and (orientation: portrait) {
+  .pictures__body { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
+  .pictures__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); height: min(13.5rem, 28dvh); min-height: 0; }
+  .pictures__side { max-height: none; overflow: visible; }
+  .pictures__side .pictures__do { bottom: 0; }
+  .pictures__big { max-height: 8rem; }
+}
+
+@media (height <= 30rem) {
+  .pictures__grid { min-height: 0; }
+}
 .pane--edit .confirm { display: flex; gap: 0.5rem; align-items: center; font-size: 0.85rem; color: var(--danger); font-weight: 600; }
 .pane--edit .confirm button { font: inherit; font-weight: 600; cursor: pointer; border-radius: 6px; padding: 0.25rem 0.6rem; border: 1px solid var(--line); background: #fff; }
 .pane--edit .confirm .yes { background: var(--danger-bg); color: var(--danger); border-color: #e3b3b3; }

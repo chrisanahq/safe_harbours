@@ -4,11 +4,12 @@
 // "Client Characteristics" lists, the home "Why Safe Harbours" banner and the
 // "How it works" intro band) that don't map to a typed block.
 import type { RichSectionData } from '../lib/content';
+import { background } from '../lib/picture';
 type Props = RichSectionData;
 const { sectionClass = '', body = '', bg = '', innerClass = '' } = Astro.props;
 const classes = sectionClass.split(' ').filter(Boolean);
 const inner = ['grid-container', ...innerClass.split(' ')].filter(Boolean);
 ---
-<section class:list={classes} style={bg ? `background-image: ${bg};` : undefined}>
+<section class:list={classes} style={bg ? `background-image: ${background(bg)};` : undefined}>
   <div class:list={inner} data-cms-field="body" set:html={body}></div>
 </section>

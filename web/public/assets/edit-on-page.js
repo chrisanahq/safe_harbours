@@ -6,14 +6,16 @@
    fields       Map: an element on the page → its box in the form. Plain text is typed
                 right there and goes through its box, so saving and cleaning are the
                 box's own. Formatted text has its toolbar in the form: a click opens
-                its box, with the cursor at the word that was clicked.
+                its box, with the cursor at the word that was clicked. A click on a
+                picture opens the picture library (pictures.js).
    onPlace      (box) someone started typing in that box's text on the page
    onOpen       (box) a click on its text is about to open that box
    onElsewhere  (element) a click on anything that is not one of the fields */
 (function () {
   const CSS = `
     [data-sh-types] { cursor: text !important; user-select: text !important; -webkit-user-select: text !important; }
-    [data-sh-opens] { cursor: pointer; }
+    [data-sh-opens], [data-sh-picture] { cursor: pointer; }
+    picture[data-sh-picture]:hover img, [data-sh-picture]:not(picture):hover:not(:has([data-sh-types]:hover, [data-sh-opens]:hover, form:hover)) { outline: 2px dashed #2f6fed !important; outline-offset: -4px; }
     /* The larger touch area over a button (a11y-overrides.css) would take the click from its letters. */
     [data-sh-types]::before, [data-sh-types]::after, [data-sh-opens] a::before, [data-sh-opens] a::after { pointer-events: none !important; }
     [data-sh-types]:hover, [data-sh-opens]:hover { outline: 2px dashed #2f6fed !important; outline-offset: 4px; box-shadow: 0 0 0 4px rgb(255 255 255 / 60%) !important; }
@@ -117,6 +119,7 @@
     style.textContent = CSS;
     doc.head.appendChild(style);
     for (const [el, box] of fields) {
+      if (box.matches('[data-picture]')) { el.dataset.shPicture = ''; continue; }
       // A <summary> takes the space bar for itself, so its text is edited in the form.
       if (isFormatted(box) || el.localName === 'summary') { el.dataset.shOpens = ''; continue; }
       el.setAttribute('contenteditable', 'plaintext-only');
@@ -174,7 +177,9 @@
     for (const name of ['dragover', 'drop']) on(name, (e) => e.preventDefault()); // a dropped file would replace the page
 
     // A new click starts afresh. On a link the browser would keep the words selected before.
+    let wasTyping = false; // when the button went down
     on('mousedown', (e) => {
+      wasTyping = Boolean(typed({ target: doc.activeElement }));
       if (!typed(e) && e.button === 0 && e.detail === 1 && !e.shiftKey) doc.getSelection().removeAllRanges();
     });
     on('click', (e) => {
@@ -187,6 +192,11 @@
       }
       const opens = e.target.closest && e.target.closest('[data-sh-opens]');
       if (e.detail < 2 && !doc.getSelection().isCollapsed) return; // words selected by dragging, to copy them
+      const picture = !opens && e.target.closest && e.target.closest('[data-sh-picture]');
+      // Not the form or the buttons that sit on a photo, nor a video that hides it. And a
+      // click beside a text, on the photo behind it, is how people stop typing in it.
+      const video = picture && picture.querySelector(':scope > .background-video');
+      if (picture && !(wasTyping && !picture.matches('picture')) && !(video && video.offsetHeight) && !e.target.closest('form, a, button, input, textarea, select, label')) { onElsewhere(e.target); void window.shPictures.change(fields.get(picture)); return; }
       if (!opens) { onElsewhere(e.target); return; }
       if (opens.localName !== 'summary') e.preventDefault();
       onOpen(fields.get(opens));

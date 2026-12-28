@@ -5,6 +5,7 @@
 // Markup/classes copied from the mirror; data-cms-item / data-cms-field hooks
 // drive the editor.
 import CmsImage from './CmsImage.astro';
+import { background } from '../lib/picture';
 import { VALUE_CARD_STYLES, type ValueCardsData } from '../lib/content';
 type Props = ValueCardsData;
 const { heading = '', cards = [], bg = '', alt = true, large = false, cols = 3 } = Astro.props;
@@ -13,7 +14,7 @@ const sectionClass = ['icon-item-row', alt ? 'alt-background' : ''].filter(Boole
 const cellClass = `cell medium-6${cols === 3 ? ' large-4' : ''}`;
 const cardClass = `card${large ? ' large' : ''}`;
 ---
-<section class={sectionClass} style={`background-image: ${bg || "url('')"};`}>
+<section class={sectionClass} style={`background-image: ${bg ? background(bg) : "url('')"};`}>
   <div class="grid-container">
     <div class="grid-x grid-padding-x grid-padding-y align-center">
       <div class="cell section-title text-center">
@@ -23,7 +24,7 @@ const cardClass = `card${large ? ' large' : ''}`;
         <div class={cellClass} data-cms-item={i}>
           <div class={cardClass} style={`color:${palette(c.style).color}; background:${palette(c.style).bg}; `}>
             <div class="card-header">
-              <CmsImage img={c.img} alt="Icon" />
+              <CmsImage img={c.img} field="img" />
               <strong class="title" data-cms-field="title">{c.title}</strong>
             </div>
             <div class="card-text" data-cms-field="text" set:html={c.text}></div>

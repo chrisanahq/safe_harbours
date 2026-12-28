@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { completeUrl, phoneHref, sanitizeRich, sanitizeUrl, toPlainText } from './sanitize';
+import { completeUrl, phoneHref, sanitizeArticle, sanitizeRich, sanitizeUrl, toPlainText } from './sanitize';
 import { jsonForScript } from './script-json';
 
 describe('sanitizeRich', () => {
@@ -106,5 +106,22 @@ describe('jsonForScript', () => {
     expect(out).not.toContain('</script>');
     expect(out).not.toContain('<');
     expect(JSON.parse(out)).toEqual(value);
+  });
+});
+
+describe('pictures in formatted text', () => {
+  const src = '/media/uploads/0f8fad5b-d9cb-469f-a165-70867728950e-600.jpg';
+  it('stay in an article, with only their address, size and description', () => {
+    const kept = `<p>One</p><figure><img src="${src}" alt="A boat" width="600" height="400"></figure><p>Two</p>`;
+    expect(sanitizeArticle(kept)).toBe(kept);
+    expect(sanitizeArticle(`<img src="${src}" onerror="alert(1)" style="x" srcset="//evil.example/x 1w" alt="a&quot; onload=&quot;b" width="9e9">`)).not.toMatch(/onerror|style|srcset|evil|9e9|" onload="/);
+  });
+  it('must be from this site', () => {
+    for (const bad of ['https://evil.example/x.jpg', '//evil.example/x.jpg', '/api/admin/logout.jpg', '/media/private/last-jobs.json', '/media/uploads/../private/x.jpg', '/assets/uploads/x.svg', 'data:image/png;base64,x', 'javascript:alert(1)']) {
+      expect(sanitizeArticle(`<p>a</p><figure><img src="${bad}" alt="x"></figure>`), bad).toBe('<p>a</p>');
+    }
+  });
+  it('have no place in a section’s text', () => {
+    expect(sanitizeRich(`<p>a</p><figure><img src="${src}"></figure>`)).toBe('<p>a</p>');
   });
 });

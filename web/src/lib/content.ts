@@ -38,6 +38,8 @@ export interface ZigImage {
   jpg?: string;
   w?: string | number;
   h?: string | number;
+  /** What it shows, for people who can't see it. Missing or '': it is only decoration. */
+  alt?: string;
 }
 
 export interface ZigRow {
@@ -53,6 +55,7 @@ export interface CtaData {
   label?: string;
   href?: string;
   variant?: 'light' | 'dark';
+  img?: ZigImage; // missing: the section's own picture (lib/picture.ts), as in the three below
 }
 
 // --- Richer page-section blocks (used on the fully-composed pages) ---
@@ -89,7 +92,8 @@ export interface ContactHeroData {
   bg?: string;
   variant?: string; // extra class on .hero (e.g. contact-hero)
   description?: string; // rich intro shown instead of the phone/email/address list
-  showImage?: boolean; // render the decorative photo + circles (default true)
+  showImage?: boolean; // render the picture + circles (default true)
+  img?: ZigImage;
 }
 
 /** A full-width Google Maps embed. */
@@ -111,6 +115,8 @@ export interface HomeHeroData {
   intro?: string;
   featureHeading?: string;
   featureBody?: string;
+  img?: ZigImage;
+  bg?: string; // behind the title on a phone; missing: the site's own photo
 }
 
 /** A heading, optional text, and up to three columns that each hold a list. */
@@ -254,6 +260,7 @@ export interface SafetyData {
   content?: string;
   cards?: SafetyCard[];
   important?: string;
+  img?: ZigImage;
 }
 
 /** All settings as a flat record. Empty object on any error / missing binding. */

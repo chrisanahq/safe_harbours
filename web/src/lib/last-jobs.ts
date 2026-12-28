@@ -3,8 +3,9 @@
 // one object in the upload bucket, which every running copy of the Worker
 // shares, and holds only the public adverts. pages/media serves uploads only,
 // so it has no web address.
-import { env, waitUntil } from 'cloudflare:workers';
+import { waitUntil } from 'cloudflare:workers';
 import { sha256Hex } from './job-application';
+import { mediaBucket } from './media';
 import { isRecord } from './plain-object';
 
 const KEY = 'private/last-jobs.json';
@@ -12,8 +13,6 @@ const KEY = 'private/last-jobs.json';
 const KEEP_MS = 24 * 60 * 60_000;
 /** A page doesn't wait longer than this for the kept list. */
 const READ_MS = 2000;
-
-const bucket = () => (env as unknown as { MEDIA?: R2Bucket }).MEDIA;
 
 /** Names a connection without revealing its code: a list is only ever shown for the agency it came from. */
 const scopeOf = (url: string, connection: string) => sha256Hex(new TextEncoder().encode(`${url}\n${connection}`));
@@ -25,7 +24,7 @@ const scopeOf = (url: string, connection: string) => sha256Hex(new TextEncoder()
  */
 export function rememberJobs(url: string, connection: string, jobs: unknown[]): void {
   waitUntil((async () => {
-    await bucket()?.put(KEY, JSON.stringify({ at: Date.now(), scope: await scopeOf(url, connection), jobs }));
+    await mediaBucket()?.put(KEY, JSON.stringify({ at: Date.now(), scope: await scopeOf(url, connection), jobs }));
   })().catch((err: unknown) => {
     console.error('[careers] Could not keep the job list', err instanceof Error ? err.message : err);
   }));
@@ -35,7 +34,7 @@ export function rememberJobs(url: string, connection: string, jobs: unknown[]): 
 export async function lastJobs(url: string, connection: string): Promise<unknown[] | null> {
   try {
     const kept = await Promise.race([
-      (async (): Promise<unknown> => (await bucket()?.get(KEY))?.json())(),
+      (async (): Promise<unknown> => (await mediaBucket()?.get(KEY))?.json())(),
       new Promise<null>((resolve) => { setTimeout(resolve, READ_MS, null); }),
     ]);
     if (!isRecord(kept) || typeof kept.at !== 'number' || Date.now() - kept.at > KEEP_MS || !Array.isArray(kept.jobs)) return null;
