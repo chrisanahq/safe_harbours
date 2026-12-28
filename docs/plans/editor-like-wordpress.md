@@ -22,7 +22,7 @@ The owner misses all four (2026-12-27): editing on the page, undo and old versio
 | Changes made after the time was picked (2026-12-28) | "They wait (Recommended)": what was seen when the time was picked is what goes live |
 | Our Impact, now in the menu, looks unfinished (2026-12-28) | "fix it" |
 | The Thank You page that nobody saw (2026-12-28) | "Start using it (Recommended)": the foster-parent form opens it since that day (Settings, Form conversions) |
-| What that page promises (2026-12-28) | "Soon, no conditions": no day, and nothing about criteria |
+| What that page promises (2026-12-28) | "Soon, no conditions": no day, and nothing about criteria. The message form on Contact Us and Book an Appointment says the same: "Change it to 'soon' (Recommended)" |
 
 Schema sign-off: 2026-12-27, owner, "In one new table" (one new table for old versions, recording who published each; the last 50 published versions of each page are kept; undone by removing the table).
 

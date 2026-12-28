@@ -29,7 +29,7 @@ const { heading = '', intro = '', bg = '' } = Astro.props;
             <h2 class="gform_title">Interested In Becoming a Foster Parent?</h2>
             <p class="gform_required_legend">"<span class="gfield_required gfield_required_asterisk">*</span>" indicates required fields</p>
           </div>
-          <form class="sh-form" data-endpoint="/api/contact" data-role={FOSTER_PARENT_ROLE} data-success="Thanks for your interest! A member of our team will reach out within one business day." novalidate>
+          <form class="sh-form" data-endpoint="/api/contact" data-role={FOSTER_PARENT_ROLE} data-success="Thanks for your interest! A member of our team will be in touch soon." novalidate>
             <div class="sh-form-row">
               <div class="sh-field"><label for="fp-first">First Name <span class="sh-req" aria-hidden="true">*</span></label><input id="fp-first" name="first" type="text" maxlength="80" required aria-required="true" autocomplete="given-name" /><span class="sh-err" role="alert"></span></div>
               <div class="sh-field"><label for="fp-last">Last Name <span class="sh-req" aria-hidden="true">*</span></label><input id="fp-last" name="last" type="text" maxlength="80" required aria-required="true" autocomplete="family-name" /><span class="sh-err" role="alert"></span></div>
