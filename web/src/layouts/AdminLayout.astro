@@ -94,6 +94,7 @@ const { title, active } = Astro.props;
       .btn--quiet:hover { color: var(--accent); }
 
       .muted { color: var(--muted); }
+      .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* for screen readers only */
     </style>
     <script src="/assets/admin-request.js" is:inline></script>
   </head>

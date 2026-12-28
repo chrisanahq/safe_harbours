@@ -7,7 +7,7 @@
 import type { AiReviewResult } from './ai-review';
 import type { KindAndBody } from './blocks';
 import type { OtherPhraseEntry } from './seo-audit';
-import { evaluateSeo, scoreWords, type CategorySummary, type EvaluateInput, type SeoCheckId, type SeoCheckItem, type SeoReport } from './seo-check';
+import { evaluateSeo, scoreWords, STATUS_WORDS, type CategorySummary, type EvaluateInput, type SeoCheckId, type SeoCheckItem, type SeoReport } from './seo-check';
 import { normalizePhrase, sameSeoEntry, type PageSeoMeta, type SeoKind } from './seo-meta';
 
 interface SeoPanelConfig {
@@ -87,7 +87,7 @@ function checkLine(shEl: ShEl, item: SeoCheckItem): HTMLLIElement {
     'li',
     { className: 'seo-check' },
     mark,
-    shEl('strong', { className: 'seo-check__label', textContent: item.label }),
+    shEl('strong', { className: 'seo-check__label' }, shEl('span', { className: 'vh', textContent: `${STATUS_WORDS[item.status]}: ` }), item.label),
     shEl('span', { className: 'seo-check__detail', textContent: item.detail }),
   );
   li.dataset.status = item.status;

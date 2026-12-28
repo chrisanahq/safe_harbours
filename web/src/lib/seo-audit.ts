@@ -55,14 +55,14 @@ export interface SiteFix {
 }
 
 /**
- * How "What to fix first" on /admin/seo names each check. `null` leaves a check out of
- * that list: it repeats another one, or the site looks after it by itself.
+ * How "What to fix first" on /admin/seo names each check. One name covers everything
+ * that check can find: `images` is also an article without a main photo.
  */
-const FIX_LABELS: Record<FixId, string | null> = {
+const FIX_LABELS: Record<FixId, string> = {
   description: 'Write a complete search description',
   title: 'Adjust the search title',
   'same-title': 'Give each page its own search title',
-  images: 'Describe the pictures',
+  images: 'Add or describe pictures',
   headings: 'Tidy up the headings',
   length: 'Add more text',
   readability: 'Shorten long paragraphs and sentences',
@@ -74,20 +74,28 @@ const FIX_LABELS: Record<FixId, string | null> = {
   'ai-questions': 'Answer questions people ask',
   'ai-facts': 'Add facts and Ontario details',
   'ai-scannable': 'Break up the text with lists and sections',
-  'ai-trust': 'Show who it is from, and when',
+  'ai-trust': 'Complete the page’s details',
   visibility: 'Check pages hidden from search or not published',
-  'ai-crawlers': null, // the same pages as `visibility`
-  'ai-schema': null, // added by the site itself
+  'ai-crawlers': 'Put the article on the Resources page', // all that is left of it: see pageIssues
+  'ai-schema': 'Add an FAQ section',
 };
 
-/** What one page still asks for, worst first: the lines under its name on /admin/seo. */
+/**
+ * What one page still asks for, worst first: the lines under its name on /admin/seo.
+ * A page that is hidden or not published fails two checks, one for search engines and one
+ * for AI. That is one thing to fix, as serious as the worse of the two.
+ */
 export function pageIssues(row: Pick<AuditRow, 'report' | 'duplicateTitlePeers'>): { id: FixId; status: SiteFix['worst']; label: string }[] {
   const issues: ReturnType<typeof pageIssues> = [];
   if (row.duplicateTitlePeers.length > 0) {
     issues.push({ id: 'same-title', status: 'ok', label: `Same search title as ${row.duplicateTitlePeers[0]}` });
   }
   for (const { id, status, label } of [...row.report.search.items, ...row.report.ai.items]) {
-    if (status !== 'good' && FIX_LABELS[id] !== null) issues.push({ id, status, label });
+    if (status === 'good') continue;
+    const visibility = id === 'ai-crawlers' && issues.find((i) => i.id === 'visibility');
+    if (visibility) {
+      if (status === 'bad') visibility.status = 'bad';
+    } else issues.push({ id, status, label });
   }
   return issues.sort((a, b) => Number(b.status === 'bad') - Number(a.status === 'bad'));
 }
@@ -101,7 +109,7 @@ export function siteFixes(rows: Pick<AuditRow, 'report' | 'duplicateTitlePeers'>
   }
   return [...found]
     .sort(([, a], [, b]) => b.bad - a.bad || b.pages - a.pages)
-    .map(([id, { pages, bad }]) => ({ id, label: FIX_LABELS[id] ?? id, pages, worst: bad > 0 ? 'bad' : 'ok' }));
+    .map(([id, { pages, bad }]) => ({ id, label: FIX_LABELS[id], pages, worst: bad > 0 ? 'bad' : 'ok' }));
 }
 
 const MAIN_AUDIT_PAGES = EDITABLE_PAGES.filter((p) => p.key !== 'menu');

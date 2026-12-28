@@ -9,7 +9,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../../lib/admin';
 import { notLoaded } from '../../../lib/admin-load-error';
 import { pageIssues, runSiteSeoAuditStrict, type SiteAuditSummary } from '../../../lib/seo-audit';
-import { scoreWords, type CheckStatus } from '../../../lib/seo-check';
+import { scoreWords, STATUS_WORDS, type CheckStatus } from '../../../lib/seo-check';
 import { workerSetting } from '../../../lib/worker-env';
 import '../../../styles/seo-status.css';
 
@@ -89,7 +89,7 @@ const ISSUES_SHOWN = 2;
               <li hidden={i >= FIRST_FIXES}>
                 <button type="button" class="pick" data-show={`fix:${f.id}`} data-title={f.label} data-status={f.worst} aria-pressed="false">
                   <span class="seo-mark" aria-hidden="true"></span>
-                  <span class="pick__name">{f.label}</span>
+                  <span class="pick__name"><span class="vh">{STATUS_WORDS[f.worst]}: </span>{f.label}</span>
                   <span class="pick__count">{f.pages}<span class="vh"> {f.pages === 1 ? 'page' : 'pages'}</span></span>
                 </button>
               </li>
@@ -104,7 +104,7 @@ const ISSUES_SHOWN = 2;
       <div class="list">
         <div class="list__head" id="list-head">
           <div class="list__title" role="status">
-            <h2 id="list-title">All pages</h2>
+            <h2 id="list-title" tabindex="-1">All pages</h2>
             <span class="muted" id="list-count">{pagesWord(audit.total)}</span>
           </div>
           <button type="button" class="btn btn--ghost list__reset" id="show-all" hidden>Show all pages</button>
@@ -135,6 +135,7 @@ const ISSUES_SHOWN = 2;
                       {!row.published && <span class="tag tag--draft">Draft</span>}
                       {row.noindex && <span class="tag">Hidden from search</span>}
                     </p>
+                    {row.duplicateTitlePeers.length > 0 && <p class="row__path">{row.path}</p>}
                     {row.issues.length > 0 && (
                       <ul class="row__issues" role="list">
                         {row.issues.map((issue, i) => <li data-fix={issue.id} hidden={i >= ISSUES_SHOWN}>{issue.label}</li>)}
@@ -196,7 +197,6 @@ const ISSUES_SHOWN = 2;
     h2 { font-size: 1.05rem; line-height: 1.35; margin: 0; }
     ul { list-style: none; margin: 0; padding: 0; }
     [hidden] { display: none !important; }
-    .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
     .cols { display: grid; grid-template-columns: 19rem minmax(0, 1fr); gap: 2rem; align-items: start; }
     .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
@@ -261,7 +261,8 @@ const ISSUES_SHOWN = 2;
     .row__issues { font-size: 0.88rem; line-height: 1.45; color: var(--muted); }
     .row__issues li { display: inline; }
     .row__issues li:has(~ li:not([hidden]))::after { content: ' · ' / ''; } /* stays with the words before it when the line wraps */
-    .row__focus { font-size: 0.88rem; color: var(--muted); }
+    .row__focus, .row__path { font-size: 0.88rem; color: var(--muted); }
+    .row__path { overflow-wrap: anywhere; }
     .row__which { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .tag { font-size: 0.74rem; font-weight: 600; padding: 0.05rem 0.5rem; border-radius: 999px; color: var(--muted); background: var(--saving-bg); }
     .tag--draft { color: var(--warn); background: var(--warn-bg); }
@@ -299,21 +300,25 @@ const ISSUES_SHOWN = 2;
   <script is:inline define:vars={{ ISSUES_SHOWN }}>
     {
       const all = (sel, from = document) => [...from.querySelectorAll(sel)];
-      const byId = (id) => document.getElementById(id);
+      const listHead = document.getElementById('list-head');
+      const listTitle = document.getElementById('list-title');
+      const listCount = document.getElementById('list-count');
+      const showAll = document.getElementById('show-all');
+      const none = document.getElementById('none');
+      const moreFixes = document.getElementById('more-fixes');
       const picks = all('[data-show]');
       const kinds = all('[data-kind]');
       const groups = all('[data-group]');
       let show = ''; // '' for everything, or 'status:bad', 'fix:images'
       let kind = 'all';
 
-      const moreFixes = byId('more-fixes');
       const openFixes = () => {
         for (const li of all('#fixes > li')) li.hidden = false;
         document.querySelector('.rail').classList.add('is-long');
         moreFixes?.remove();
       };
       moreFixes?.addEventListener('click', () => {
-        const next = byId('fixes').querySelector('li[hidden] button');
+        const next = document.querySelector('#fixes > li[hidden] button');
         openFixes();
         next?.focus();
       });
@@ -339,10 +344,10 @@ const ISSUES_SHOWN = 2;
           group.hidden = here === 0 || (kind !== 'all' && group.dataset.group !== kind);
           if (!group.hidden) total += here;
         }
-        byId('list-title').textContent = picked ? picked.dataset.title : 'All pages';
-        byId('list-count').textContent = total === 1 ? '1 page' : `${total} pages`;
-        byId('show-all').hidden = !picked;
-        byId('none').hidden = total > 0;
+        listTitle.textContent = picked ? picked.dataset.title : 'All pages';
+        listCount.textContent = total === 1 ? '1 page' : `${total} pages`;
+        showAll.hidden = !picked;
+        none.hidden = total > 0;
         return total;
       }
 
@@ -361,17 +366,20 @@ const ISSUES_SHOWN = 2;
           if (set(show === b.dataset.show ? '' : b.dataset.show, kind) === 0) set(show, 'all');
           // On a phone the list is further down.
           if (show && matchMedia('(width <= 960px)').matches) {
-            byId('list-head').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+            listHead.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
           }
         });
       }
       for (const b of kinds) b.addEventListener('click', () => set(show, b.dataset.kind));
-      byId('show-all').addEventListener('click', () => { set('', 'all'); byId('list-head').querySelector('[data-kind]')?.focus(); });
+      showAll.addEventListener('click', () => { set('', 'all'); listTitle.focus(); });
 
       const at = new URLSearchParams(location.hash.slice(1));
       if (picks.some((b) => b.dataset.show === at.get('show'))) show = at.get('show');
       if (kinds.some((b) => b.dataset.kind === at.get('kind'))) kind = at.get('kind');
       if (show || kind !== 'all') draw();
+
+      // Back from a page that was just fixed: the browser may keep this screen with the old scores.
+      addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     }
   </script>
 </AdminLayout>

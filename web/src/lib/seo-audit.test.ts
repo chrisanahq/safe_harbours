@@ -25,10 +25,30 @@ describe('What to fix first on /admin/seo', () => {
     expect(fixes.every((f) => f.label !== '')).toBe(true);
   });
 
-  it('names a page’s own problems worst first, and leaves out what the site looks after by itself', () => {
-    const issues = pageIssues(page({ links: 'ok', description: 'bad', 'ai-schema': 'ok', 'ai-crawlers': 'bad', length: 'good' }, ['Home']));
+  it('names a page’s own problems worst first', () => {
+    const issues = pageIssues(page({ links: 'ok', description: 'bad', length: 'good' }, ['Home']));
     expect(issues.map((i) => i.id)).toEqual(['description', 'same-title', 'links']);
     expect(issues[1].label).toBe('Same search title as Home');
+  });
+
+  it('counts a page hidden from search once, as serious as the worse of its two checks', () => {
+    const report = evaluateSeo({ kind: 'campaign', item: 'spring', path: '/spring', title: 'Spring', description: '', today: '2026-12-28', noindex: true, published: true, blocks: [] });
+    expect(report.search.items.find((i) => i.id === 'visibility')?.status).toBe('ok');
+    expect(report.ai.items.find((i) => i.id === 'ai-crawlers')?.status).toBe('bad');
+    const issues = pageIssues({ report, duplicateTitlePeers: [] });
+    expect(issues.filter((i) => i.id === 'visibility' || i.id === 'ai-crawlers')).toEqual([{ id: 'visibility', status: 'bad', label: 'Hidden from search engines' }]);
+  });
+
+  it('says so when a published article is not on the Resources page', () => {
+    const article = { title: 'Guide', excerpt: 'A guide.', body: '<p>Text.</p>', heroImage: '', author: 'Safe Harbours', date: '2026-03-03', category: 'Guides', related: [], indexOrder: null, featured: false };
+    const report = evaluateSeo({ kind: 'article', item: 'guide', path: '/resources/guide', title: 'Guide', description: 'A guide.', today: '2026-12-28', published: true, article });
+    expect(pageIssues({ report, duplicateTitlePeers: [] })).toContainEqual({ id: 'ai-crawlers', status: 'ok', label: 'Reachable by AI bots, but off the Resources list' });
+  });
+
+  it('leaves out nothing that a page’s scores count', () => {
+    const report = evaluateSeo({ kind: 'page', item: 'home', path: '/', title: '', description: '', today: '2026-12-28', blocks: [] });
+    const open = [...report.search.items, ...report.ai.items].filter((i) => i.status !== 'good').map((i) => i.id);
+    expect(pageIssues({ report, duplicateTitlePeers: [] }).map((i) => i.id).sort()).toEqual(open.sort());
   });
 });
 

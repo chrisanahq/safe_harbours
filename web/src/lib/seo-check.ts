@@ -554,6 +554,9 @@ function summarizeCategory(items: SeoCheckItem[]): CategorySummary {
   return { status, passed, total: sorted.length, items: sorted };
 }
 
+/** What a mark says, for those who can't see it. */
+export const STATUS_WORDS: Record<CheckStatus, string> = { bad: 'Needs fixing', ok: 'Could be better', good: 'Good' };
+
 /** A score in words, the same on /admin/seo and in the editor panel: "2 to fix", "3 to improve" or "Good". */
 export function scoreWords({ status, items }: Pick<CategorySummary, 'status' | 'items'>): string {
   if (status === 'good') return 'Good';
