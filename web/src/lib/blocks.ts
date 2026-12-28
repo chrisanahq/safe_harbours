@@ -63,6 +63,8 @@ export interface BlockSpec {
   defaults: Record<string, unknown>;
   /** Shown in the editor but not editable there (a layout the form cannot represent). */
   locked?: boolean;
+  /** The main page this section belongs to, when the theme styles it there only (campaignLook). */
+  look?: string;
 }
 
 /** What a job is: the values are Google's employment types, comma-separated (lib/job-pages.ts). */
@@ -295,6 +297,7 @@ export const BLOCK_SPECS = {
   },
   contactHero: {
     label: 'Contact hero',
+    look: 'contact-us',
     fields: [
       { n: 'heading', t: 'plain', l: 'Title' },
       { n: 'description', t: 'rich', l: 'Intro (optional)' },
@@ -324,6 +327,7 @@ export const BLOCK_SPECS = {
   },
   homeHero: {
     label: 'Home hero',
+    look: 'home',
     fields: [
       { n: 'heading', t: 'plain', l: 'Title' },
       { n: 'intro', t: 'rich', l: 'Intro' },
@@ -360,6 +364,7 @@ export const BLOCK_SPECS = {
   },
   reasonsBanner: {
     label: 'Banner with numbered reasons',
+    look: 'home',
     fields: [
       { n: 'eyebrow', t: 'plain', l: 'Small line above the heading' },
       { n: 'heading', t: 'plain', l: 'Heading' },
@@ -378,6 +383,7 @@ export const BLOCK_SPECS = {
   },
   introBand: {
     label: 'Photo band with intro',
+    look: 'home',
     fields: [
       { n: 'eyebrow', t: 'plain', l: 'Small line above the heading' },
       { n: 'heading', t: 'plain', l: 'Heading' },
@@ -472,6 +478,13 @@ export const BLOCK_KINDS = Object.keys(BLOCK_SPECS) as BlockKind[];
 export function isBlockKind(kind: string): kind is BlockKind {
   return Object.hasOwn(BLOCK_SPECS, kind);
 }
+
+/**
+ * Which page's theme settings to draw a campaign page with (ThemeLayout's `name`):
+ * a copy of Home or Contact Us has sections the theme styles on that page only.
+ */
+export const campaignLook = (blocks: { kind: string }[]): string =>
+  blocks.map((b) => (isBlockKind(b.kind) ? SPECS[b.kind].look : undefined)).find(Boolean) ?? 'landing';
 
 // ---------------------------------------------------------------------------
 // Cleaning what the editor sends

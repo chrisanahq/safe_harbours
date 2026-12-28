@@ -1,7 +1,8 @@
 import type { APIRoute } from 'astro';
 import { editorOf, isAuthed } from '../../../../lib/admin';
 import { publishPage } from '../../../../lib/landing-pages';
-import { flushPublicPages } from '../../../../lib/cache';
+import { flushItem } from '../../../../lib/cache';
+import { hiddenBy } from '../../../../lib/history';
 import { json } from '../../../../lib/json-response';
 
 // On-demand: promote a campaign page's draft to live, then flush its edge-cached
@@ -21,10 +22,10 @@ export const POST: APIRoute = async ({ request }) => {
   if (!slug) return json({ ok: false, error: 'slug required' }, 400);
 
   try {
+    const hidden = await hiddenBy('campaign', slug);
+    if (hidden) return json({ ok: false, error: `Not published. ${hidden}` }, 400);
     if (!(await publishPage(slug, await editorOf(request)))) return json({ ok: false, error: 'There is no draft to publish.' }, 400);
-    // A job page lives under /careers and is listed on /careers; flush those too
-    // (the page may have just become, or stopped being, a job page).
-    await flushPublicPages(new URL(request.url).origin, [`/${slug}`, `/careers/${slug}`, '/careers']);
+    await flushItem(new URL(request.url).origin, 'campaign', slug);
   } catch (err) {
     console.error('admin/pages/publish: publish failed', err);
     return json({ ok: false, error: 'Could not publish. Please try again.' }, 500);

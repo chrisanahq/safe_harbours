@@ -6,7 +6,7 @@ import { testDb } from '../../test/d1';
 import { POST as saveBlocks } from '../pages/api/admin/blocks';
 import { getArticleStrict, publishArticle, saveArticleDraft, type Article } from './articles';
 import { getBlocksStrict, kindAndBody, publish, replaceBlocks } from './content';
-import { bringBack, changedElsewhere, CHANGED_ELSEWHERE, currentStamp, DELETED_ELSEWHERE, deleteItem, discardDraft, restoreVersion } from './history';
+import { bringBack, changedElsewhere, CHANGED_ELSEWHERE, currentStamp, deleteItem, discardDraft, GONE_ELSEWHERE, restoreVersion } from './history';
 import { getPageStrict, publishPage, savePageDraft, type Page } from './landing-pages';
 import { getVersion, listTrash, listVersions } from './versions';
 
@@ -235,7 +235,7 @@ describe('a page someone else has changed', () => {
     await savePageDraft(campaign());
     const spring = await currentStamp('campaign', 'spring');
     await deleteItem('campaign', 'spring', BY);
-    expect(await changedElsewhere('campaign', 'spring', { base: spring })).toBe(DELETED_ELSEWHERE);
+    expect(await changedElsewhere('campaign', 'spring', { base: spring })).toBe(GONE_ELSEWHERE);
   });
 
   it('tells a page whose date was never written down from one that is gone', async () => {
@@ -255,7 +255,7 @@ describe('a page someone else has changed', () => {
     db.sqlite.exec("DELETE FROM articles WHERE state = 'draft'; UPDATE articles SET updated_at = ''");
     const opened = await currentStamp('article', 'a');
     await deleteItem('article', 'a', BY);
-    expect(await changedElsewhere('article', 'a', { base: opened })).toBe(DELETED_ELSEWHERE);
+    expect(await changedElsewhere('article', 'a', { base: opened })).toBe(GONE_ELSEWHERE);
   });
 
   it('also guards putting a version back and throwing a draft away', async () => {

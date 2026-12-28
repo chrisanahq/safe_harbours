@@ -240,13 +240,13 @@ export async function hasUnpublishedChanges(slug: string): Promise<boolean> {
   return norm(draft) !== norm(published);
 }
 
-/** A slug not yet used by any page (appends -2, -3, … on collision). */
+/** A slug not yet used by any page, or by a redirect, which would hide the page (appends -2, -3, … on collision). */
 export async function uniquePageSlug(base: string): Promise<string> {
   const d = requireDb();
   let slug = base;
   let n = 2;
   for (;;) {
-    const hit = await d.prepare('SELECT 1 FROM pages WHERE slug = ? LIMIT 1').bind(slug).first();
+    const hit = await d.prepare("SELECT 1 FROM pages WHERE slug = ?1 UNION ALL SELECT 1 FROM redirects WHERE from_path = '/' || ?1").bind(slug).first();
     if (!hit) return slug;
     slug = `${base}-${n}`;
     n += 1;

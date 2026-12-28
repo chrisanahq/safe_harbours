@@ -8,7 +8,7 @@
 export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
-import OldVersions from '../../../components/OldVersions.astro';
+import PageActions from '../../../components/PageActions.astro';
 import { currentStamp } from '../../../lib/history';
 import { isAuthed } from '../../../lib/admin';
 import { getPage, getPageForEditing, hasUnpublishedChanges, type Page } from '../../../lib/landing-pages';
@@ -75,11 +75,13 @@ const composerConfig = {
       </div>
       <h1>{page.title || slug}</h1>
       <p class="livenote" id="livenote" data-pending={String(unpublished)}>
-        {unpublished
+        {!live
+          ? 'This page isn’t live, so visitors can’t see it. Click “Publish changes” to put it on the site.'
+          : unpublished
           ? 'You have unpublished changes. Click “Publish changes” to put them on the live site.'
           : 'This page is up to date with the live site.'}
       </p>
-      <OldVersions kind="campaign" item={slug} noun="page" live={live && !hiddenJob} />
+      <PageActions kind="campaign" item={slug} noun="page" live={live && !hiddenJob} address={path} />
 
       {hiddenJob && (
         <p class="elsewhere"><strong>Visitors can’t see this job.</strong> Jobs are now posted in FileDrop, and the website shows only those. Post or change the job there.</p>

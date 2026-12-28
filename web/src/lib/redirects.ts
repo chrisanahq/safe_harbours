@@ -4,6 +4,7 @@
 // ~60s map (one D1 read per isolate per window) rather than a query per request.
 // The read that serves visitors is wrapped so a failure can never break request
 // handling; the admin's reads, and every write and delete, report a failure.
+import { openJob } from './careers';
 import { db, requireDb } from './db';
 import { createsRedirectCycle, normalizePath } from './redirect-target';
 
@@ -67,18 +68,24 @@ export async function listRedirectsStrict(): Promise<Redirect[]> {
   return results.map((r) => ({ from: r.from_path, to: r.to_path, status: r.status === 302 ? 302 : 301 }));
 }
 
-/** Upsert a redirect (keyed by from_path). Caller validates + cycle-checks first. */
-export async function saveRedirect(from: string, to: string, status: number): Promise<void> {
-  const d = requireDb();
-  await d
+/** The write that adds a redirect, or replaces the one from the same address. */
+export function redirectStatement(from: string, to: string, status: number): D1PreparedStatement {
+  return requireDb()
     .prepare(
       `INSERT INTO redirects (from_path, to_path, status, updated_at) VALUES (?, ?, ?, ?)
        ON CONFLICT(from_path) DO UPDATE SET to_path = excluded.to_path, status = excluded.status, updated_at = excluded.updated_at`,
     )
-    .bind(from, to, status === 302 ? 302 : 301, new Date().toISOString())
-    .run();
+    .bind(from, to, status === 302 ? 302 : 301, new Date().toISOString());
+}
+
+/** Upsert a redirect (keyed by from_path). Caller validates + cycle-checks first. */
+export async function saveRedirect(from: string, to: string, status: number): Promise<void> {
+  await redirectStatement(from, to, status).run();
   invalidateRedirectCache();
 }
+
+/** The write that removes the redirect from an address. */
+export const removeRedirectStatement = (from: string): D1PreparedStatement => requireDb().prepare('DELETE FROM redirects WHERE from_path = ?').bind(from);
 
 /**
  * Remove a redirect by its source, given exactly as stored (the admin list sends
@@ -87,10 +94,26 @@ export async function saveRedirect(from: string, to: string, status: number): Pr
  * removed; throws on a database error.
  */
 export async function deleteRedirect(from: string): Promise<boolean> {
-  const d = requireDb();
-  const result = await d.prepare('DELETE FROM redirects WHERE from_path = ?').bind(from).run();
+  const result = await removeRedirectStatement(from).run();
   invalidateRedirectCache();
   return result.meta.changes > 0;
+}
+
+/**
+ * The title of the campaign page, article or open job that visitors see at an
+ * address, or null: a redirect from there would hide it. Throws on a failed read.
+ */
+export async function livePageAt(path: string): Promise<string | null> {
+  const live = await requireDb()
+    .prepare(
+      `SELECT title FROM pages WHERE state = 'published' AND '/' || slug = ?1
+       UNION ALL SELECT title FROM articles WHERE state = 'published' AND '/resources/' || slug = ?1`,
+    )
+    .bind(path)
+    .first<{ title: string }>();
+  const job = /^\/careers\/([^/]+)$/.exec(path);
+  const page = live ?? (job && (await openJob(job[1]))?.page);
+  return page ? page.title || path : null;
 }
 
 /** Would adding `from → to` create a redirect loop, given the redirects already stored? Throws on a failed read. */

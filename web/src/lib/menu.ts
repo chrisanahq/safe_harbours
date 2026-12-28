@@ -6,6 +6,7 @@ import { getBlocksForView } from './content';
 import { requireDb } from './db';
 import { isValidCampaignSlug } from './reserved-slugs';
 import { startingBlocks } from './starting-blocks';
+import { RESTAMP } from './versions';
 
 /** The two menus in a stored section, leaving out what can't be drawn. */
 export function menuIn(blocks: { kind: string; body: string }[]): MenuData {
@@ -85,6 +86,6 @@ export async function moveInMenu(from: string, to: string): Promise<D1PreparedSt
     const data = JSON.parse(body) as Partial<MenuData>;
     const follow = (list?: MenuEntry[]) => list?.map((e) => (e.href && normalizePath(e.href) === from ? { ...e, href: to } : e));
     const moved = JSON.stringify({ ...data, main: follow(data.main), footer: follow(data.footer) });
-    return moved === body ? [] : [d.prepare('UPDATE content_blocks SET body = ? WHERE id = ?').bind(moved, id)];
+    return moved === body ? [] : [d.prepare(`UPDATE content_blocks SET body = ?, ${RESTAMP} WHERE id = ?`).bind(moved, id)];
   });
 }
