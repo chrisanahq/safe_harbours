@@ -63,13 +63,17 @@ export function targetPath(to: string): string {
 /** This site's name in a link, as part of a regular expression: a link copied from the address bar has it. */
 export const OWN_NAME = `https?://(?:www\\.)?${new URL(site.url).host.replace(/^www\./, '').replaceAll('.', '\\.')}`;
 
-/** The page of this site that a link leads to, in the form pages are looked up by, and the link's ?query or #part. Null when it leads elsewhere. */
-export function onThisSite(link: string): { path: string; rest: string } | null {
-  const own = link.replace(new RegExp(`^${OWN_NAME}(?=[/?#]|$)`, 'i'), '');
-  const local = own === link || own.startsWith('/') ? own : `/${own}`;
-  if (!local.startsWith('/')) return null;
-  const path = targetPath(local);
-  return { path: normalizePath(path).toLowerCase(), rest: local.slice(path.length) };
+/**
+ * A link that leads to a page of this site; null when it leads elsewhere. `path` is the
+ * form pages are looked up by, `rest` its ?query and #part, and `link` the link itself
+ * without this site's name (a file's address keeps its capitals).
+ */
+export function onThisSite(typed: string): { path: string; rest: string; link: string } | null {
+  const own = typed.replace(new RegExp(`^${OWN_NAME}(?=[/?#]|$)`, 'i'), '');
+  const link = own === typed || own.startsWith('/') ? own : `/${own}`;
+  if (!link.startsWith('/') || link.startsWith('//')) return null; // "//" would be another site
+  const path = targetPath(link);
+  return { path: normalizePath(path).toLowerCase(), rest: link.slice(path.length), link };
 }
 
 /**

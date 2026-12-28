@@ -300,10 +300,15 @@ describe('saving in the admin editors', () => {
     expect([shown('livenote'), publish.disabled]).toEqual(['This page isn’t live', false]);
     publish.click();
     await calls[0].answer(ok());
+    type('two'); // while it is being published
     await calls[1].answer(ok());
-    expect(shown('livenote')).toContain('up to date');
-    type('two');
     expect(shown('livenote')).toContain('unpublished changes');
+    await vi.advanceTimersByTimeAsync(700);
+    await calls[2].answer(ok());
+    publish.click();
+    await calls[3].answer(ok()); // what is on screen, once more
+    await calls[4].answer(ok());
+    expect(shown('livenote')).toContain('up to date');
   });
 
   it('keeps Publish on for what was typed while publishing, and tries a failed publish again as a publish', async () => {

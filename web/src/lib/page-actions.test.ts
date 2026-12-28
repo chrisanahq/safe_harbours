@@ -178,7 +178,7 @@ describe('taking a page offline', () => {
   it('tells which live pages link to it, matching the whole address only', async () => {
     await live();
     await live({ slug: 'one', title: 'One', blocks: linkTo('/spring?from=one') });
-    await live({ slug: 'two', title: 'Two', blocks: linkTo('https://www.safeharbours.ca/spring/') });
+    await live({ slug: 'two', title: 'Two', blocks: linkTo('https://www.safeharbours.ca/Spring/') });
     for (const [i, href] of ['/spring-2', '/springs', '/resources/spring', '/spring/more', 'https://example.org/spring'].entries()) await live({ slug: `no-${i}`, title: 'No', blocks: linkTo(href) });
     await draft({ slug: 'later', title: 'Later', blocks: linkTo('/spring') });
     await liveArticle({ title: 'An article', body: '<p>Go to <a href="/spring">it</a></p>' });
@@ -279,11 +279,13 @@ describe('changing the address', () => {
   });
 
   it('leaves the redirect an editor put on the old address while the page was offline', async () => {
-    await live();
+    await live({ slug: 'winter' });
+    await changeAddress('campaign', 'winter', 'spring');
     await takeOffline('campaign', 'spring');
     await saveRedirect('/spring', '/contact-us', 301);
     expect(await changeAddress('campaign', 'spring', 'spring-2027')).toMatchObject({ ok: true });
-    expect(await redirects()).toEqual({ '/spring': '/contact-us' });
+    // An older address went there too, by way of it, and still does.
+    expect(await redirects()).toEqual({ '/winter': '/spring', '/spring': '/contact-us' });
   });
 
   it('goes there and back, with no loop and no chain', async () => {

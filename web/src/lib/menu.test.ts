@@ -81,6 +81,13 @@ describe('the menus', () => {
     expect(stored.main.map((e) => e.href).slice(0, 8)).toEqual(['/summer', '/summer', '/summer', '/summer?utm_source=menu', '/summer#form', '/summer', '/summer?a=1', 'https://example.org/spring']);
   });
 
+  it('draw a link as it was typed, apart from this site’s name', async () => {
+    await saveRedirect('/Flyer', '/careers', 301);
+    const links = ['https://www.safeharbours.ca/assets/uploads/2024/10/FamilyIcon.svg', '/Flyer', 'https://www.safeharbours.ca//example.org/x', 'https://safeharbours.ca.example.org/', 'mailto:someone@example.org'];
+    const { main } = await menusFrom([{ kind: 'menu', body: JSON.stringify({ main: links.map((href) => ({ label: href, href })) }) }]);
+    expect(main.map((i) => i.href)).toEqual(['/assets/uploads/2024/10/FamilyIcon.svg', ...links.slice(1)]);
+  });
+
   it('follow a page to its new address, live and draft, and touch nothing else', async () => {
     await store({ main: [{ label: 'Spring', href: '/spring/' }, { label: 'Other', href: '/spring-2' }], footer: [{ label: 'Spring', href: '/spring' }] });
     await live();

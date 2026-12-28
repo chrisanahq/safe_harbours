@@ -36,8 +36,7 @@ export function navItems(entries: MenuEntry[], offline: ReadonlySet<string>): Na
   const items: (NavItem & { hidden: boolean })[] = [];
   for (const entry of entries) {
     const at = onThisSite(entry.href);
-    // Drawn as a path also when it was pasted with the site's name: the current page is found by it.
-    const href = at && !entry.href.startsWith('/') ? at.path + at.rest : entry.href;
+    const href = at?.link ?? entry.href; // without this site's name: the current page is found by its path
     const item: NavItem = { label: entry.label, href, liClass: 'menu-item', ...LOOKS[at?.path ?? normalizePath(href)] };
     const hidden = isHidden(entry, offline);
     const parent = entry.under ? items.at(-1) : undefined;
@@ -59,7 +58,7 @@ export async function offlineAmong(hrefs: string[]): Promise<Set<string>> {
     const { results } = await requireDb()
       .prepare(
         `SELECT value AS path FROM json_each(?1) WHERE value IN (SELECT '/' || slug FROM pages WHERE state = 'published')
-           OR value IN (SELECT '/resources/' || slug FROM articles WHERE state = 'published') OR value IN (SELECT from_path FROM redirects)`,
+           OR value IN (SELECT '/resources/' || slug FROM articles WHERE state = 'published') OR value IN (SELECT lower(from_path) FROM redirects)`,
       )
       .bind(JSON.stringify(paths))
       .all<{ path: string }>();

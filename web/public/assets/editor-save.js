@@ -155,12 +155,12 @@
       const at = rev;
       const r = await window.shRequest(opts.publish.url, { json: opts.publish.body() });
       if (!r.ok) { done(true); retry = publish; showFailure(r, 'publish'); return; }
-      done(rev !== at); // typed on while it was publishing
       // Its first publish: there is a live page to open now, and to take offline.
       const live = byId('open-live');
       const offline = byId('take-offline');
       if (live) live.hidden = false;
       if (live && offline) offline.hidden = false;
+      done(rev !== at); // typed on while it was publishing
       if (opts.onPublished) opts.onPublished();
     }
     publishBtn.addEventListener('click', publish);

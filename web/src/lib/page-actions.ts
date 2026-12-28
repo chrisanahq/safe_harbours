@@ -75,7 +75,7 @@ export async function beforeOffline(kind: Movable, item: string): Promise<Offlin
       `SELECT * FROM (SELECT 'page' AS kind, page AS item, page AS title, body FROM content_blocks WHERE state = 'published'
          UNION ALL SELECT 'campaign', slug, coalesce(nullif(title, ''), slug), blocks FROM pages WHERE state = 'published'
          UNION ALL SELECT 'article', slug, coalesce(nullif(title, ''), slug), body FROM articles WHERE state = 'published')
-       WHERE EXISTS (SELECT 1 FROM json_each(?1) a WHERE instr(body, a.value) > 0) AND NOT (kind = ?2 AND item = ?3)`,
+       WHERE EXISTS (SELECT 1 FROM json_each(?1) a WHERE instr(lower(body), lower(a.value)) > 0) AND NOT (kind = ?2 AND item = ?3)`,
     )
     .bind(JSON.stringify(addresses), kind, item)
     .all<{ kind: ItemKind; item: string; title: string; body: string }>();
@@ -140,15 +140,17 @@ export async function changeAddress(kind: Movable, item: string, typed: string, 
   const atNew = redirects.filter((r) => [...moves.values()].includes(r.from));
   const other = atNew.find((r) => moved(r.to) === null);
   if (other) return no(`${other.from} sends visitors to ${other.to}. Choose another address, or remove that redirect under Redirects first.`);
+  // A redirect that is on the old address already was put there by an editor, once the page
+  // was offline: it stays, and so does what leads to it.
+  const chosen = new Set(redirects.map((r) => r.from));
   const following = redirects.flatMap((r) => {
-    const next = atNew.includes(r) ? null : moved(r.to);
+    const next = atNew.includes(r) || chosen.has(onThisSite(r.to)?.path ?? '') ? null : moved(r.to);
     return next === null ? [] : [redirectStatement(r.from, next, r.status)];
   });
 
   const wasLive = now.live !== null || (await listVersions(kind, item))?.some((v) => v.reason === 'published') === true;
   const hasJob = kind === 'campaign' && [now.draft, now.live].some((s) => s && jobOf((s.body as Page).blocks));
-  // A redirect that is on the old address already was put there by an editor, once the page was offline: it stays.
-  const left = wasLive ? [...moves].filter(([old]) => (hasJob || !old.startsWith('/careers/')) && !redirects.some((r) => r.from === old)) : [];
+  const left = wasLive ? [...moves].filter(([old]) => (hasJob || !old.startsWith('/careers/')) && !chosen.has(old)) : [];
 
   const conversions = safeFormConversions((await getSettingsStrict())[CONVERSIONS]);
   const forms = Object.values(conversions).filter((c) => c.thankYou && moved(c.thankYou) !== null);
