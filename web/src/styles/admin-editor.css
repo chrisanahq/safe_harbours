@@ -148,12 +148,17 @@
 .rt-editor .rt-picture img { display: block; max-width: 100%; height: auto; border-radius: 8px; }
 .rt-editor .rt-picture.is-selected img { outline: 3px solid #2f6fed; outline-offset: 2px; }
 
-@media (width <= 720px) {
+/* A phone held upright: the list above, what was picked below. Held sideways, side by side as on a computer. */
+@media (width <= 720px) and (orientation: portrait) {
   .pictures__body { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
-  .pictures__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); min-height: 0; max-height: min(13.5rem, 35dvh); }
+  .pictures__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); height: min(13.5rem, 28dvh); min-height: 0; }
   .pictures__side { max-height: none; overflow: visible; }
   .pictures__side .pictures__do { bottom: 0; }
   .pictures__big { max-height: 8rem; }
+}
+
+@media (height <= 30rem) {
+  .pictures__grid { min-height: 0; }
 }
 .pane--edit .confirm { display: flex; gap: 0.5rem; align-items: center; font-size: 0.85rem; color: var(--danger); font-weight: 600; }
 .pane--edit .confirm button { font: inherit; font-weight: 600; cursor: pointer; border-radius: 6px; padding: 0.25rem 0.6rem; border: 1px solid var(--line); background: #fff; }
