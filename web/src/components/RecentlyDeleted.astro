@@ -49,5 +49,6 @@ const day = (at: string) => new Date(at).toLocaleDateString('en-CA', { timeZone:
     btn.disabled = false;
     error.textContent = r.error;
     error.hidden = false;
+    error.scrollIntoView({ block: 'center' }); // the list can be long
   });
 </script>

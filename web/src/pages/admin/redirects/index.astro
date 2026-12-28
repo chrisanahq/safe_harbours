@@ -63,16 +63,16 @@ try {
           <section class="card group">
             <div class="group__head"><h2>Active redirects <span class="muted">{redirects.length}</span></h2></div>
             <ul role="list">
-              {redirects.map((r) => (
+              {redirects.map((r, i) => (
                 <li class="row row--tags">
-                  <div class="ways">
+                  <div class="ways" id={`redirect-${i}`}>
                     <code><span class="vh">From </span>{r.from}</code>
                     <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10h13m-5-5 5 5-5 5"></path></svg>
                     <code><span class="vh">to </span>{r.to}</code>
                   </div>
                   <div class="row__end">
                     <span class="tag">{r.status === 301 ? 'Permanent' : 'Temporary'}</span>
-                    <button type="button" class="btn btn--quiet del-btn" data-from={r.from}>Remove</button>
+                    <button type="button" class="btn btn--quiet del-btn" data-from={r.from} aria-describedby={`redirect-${i}`}>Remove</button>
                   </div>
                 </li>
               ))}

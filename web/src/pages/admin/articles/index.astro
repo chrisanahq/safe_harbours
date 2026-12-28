@@ -27,6 +27,7 @@ try {
 }
 const fmt = (d: Date) => (Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' }));
 
+const about = (a: AdminArticle) => [fmt(a.date), a.category].filter(Boolean).join(' · ');
 const GROUPS = [
   { name: 'Live', articles: articles.filter((a) => a.published) },
   { name: 'Drafts', articles: articles.filter((a) => !a.published) },
@@ -60,8 +61,8 @@ const GROUPS = [
               {g.articles.map((a) => (
                 <li class="row row--link row--tags">
                   <div class="row__main">
-                    <a class="row__name" href={`/admin/articles/${a.slug}`}>{a.title || a.slug}</a>
-                    <span class="row__sub">{[fmt(a.date), a.category].filter(Boolean).join(' · ')}</span>
+                    <a class="row__name" href={`/admin/articles/${a.slug}`} aria-label={[a.title || a.slug, about(a)].filter(Boolean).join(', ')}>{a.title || a.slug}</a>
+                    <span class="row__sub">{about(a)}</span>
                   </div>
                   <div class="row__end">
                     {waiting('article', a.slug) && <span class="tag tag--draft">{waiting('article', a.slug)}</span>}
@@ -80,7 +81,7 @@ const GROUPS = [
 
   <style>
     .row__del { font-size: 0.88rem; }
-    .row :global(.confirm) { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 0.4rem; font-size: 0.85rem; font-weight: 600; color: var(--danger); }
+    .row :global(.confirm) { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: inherit; gap: 0 0.4rem; font-size: 0.85rem; font-weight: 600; color: var(--danger); }
     .row :global(.confirm .btn) { padding: 0.35rem 0.5rem; }
     .row :global(.confirm .yes) { color: var(--danger); }
 
@@ -115,6 +116,7 @@ const GROUPS = [
         newTitle.setCustomValidity('Could not create — try again.'); newTitle.reportValidity();
       });
       newTitle.addEventListener('input', () => newTitle.setCustomValidity(''));
+      newTitle.addEventListener('keydown', (e) => { if (e.key === 'Escape') { newTitle.value = ''; newTitle.setCustomValidity(''); } });
 
       // Inline delete confirm (no native dialog).
       for (const btn of document.querySelectorAll('.row__del')) {

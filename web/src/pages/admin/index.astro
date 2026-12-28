@@ -38,6 +38,28 @@ const GROUPS = ['Main pages', 'Legal and thank-you pages', 'On every page'].map(
     </header>
 
     <div class="cols">
+      <div class="list">
+        {GROUPS.map((g) => (
+          <section class="card group">
+            <div class="group__head"><h2>{g.name}</h2></div>
+            <ul role="list">
+              {g.pages.map((p) => (
+                <li class="row row--link row--tags">
+                  <div class="row__main">
+                    <a class="row__name" href={`/admin/edit/${p.key}`}>{p.name}</a>
+                    <span class="row__sub">{p.key === 'careers' ? `${p.blurb} ${JOBS}` : p.blurb}</span>
+                  </div>
+                  <div class="row__end">
+                    {waiting('page', p.key) && <span class="tag tag--draft">{waiting('page', p.key)}</span>}
+                    {p.group !== 'On every page' && <span class="row__sub">{p.path}</span>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+
       <div class="rail">
         <section class="card side help">
           <h2>How it works</h2>
@@ -53,35 +75,10 @@ const GROUPS = ['Main pages', 'Legal and thank-you pages', 'On every page'].map(
           <a class="btn btn--ghost" href="/admin/pages">Open campaign pages</a>
         </section>
       </div>
-
-      <div class="list">
-        {GROUPS.map((g) => (
-          <section class="card group">
-            <div class="group__head"><h2>{g.name}</h2></div>
-            <ul role="list">
-              {g.pages.map((p) => (
-                <li class="row row--link">
-                  <div class="row__main">
-                    <a class="row__name" href={`/admin/edit/${p.key}`}>{p.name}</a>
-                    <span class="row__sub">{p.key === 'careers' ? `${p.blurb} ${JOBS}` : p.blurb}</span>
-                  </div>
-                  {waiting('page', p.key) && <span class="tag tag--draft">{waiting('page', p.key)}</span>}
-                  {p.group !== 'On every page' && <span class="row__sub address">{p.path}</span>}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-      </div>
     </div>
   </main>
 
   <style>
     .side .btn { text-decoration: none; }
-    .address { max-width: 15rem; text-align: right; }
-
-    @media (width <= 620px) {
-      .address { display: none; } /* the name says which page it is */
-    }
   </style>
 </AdminLayout>

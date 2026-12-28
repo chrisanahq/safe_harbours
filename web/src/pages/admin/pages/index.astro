@@ -56,6 +56,7 @@ try {
   return notLoaded('The list of pages');
 }
 
+const address = (p: AdminPage) => (p.job ? `/careers/${p.slug}` : `/${p.slug}`);
 // While jobs come from FileDrop, a job page made here is not shown to visitors.
 const replaced = (p: AdminPage) => p.job && jobsElsewhere;
 const GROUPS = [
@@ -115,8 +116,8 @@ const GROUPS = [
               {g.pages.map((p) => (
                 <li class="row row--link row--tags">
                   <div class="row__main">
-                    <a class="row__name" href={`/admin/pages/${p.slug}`}>{p.title || p.slug}</a>
-                    <span class="row__sub">{p.job ? `/careers/${p.slug}` : `/${p.slug}`}</span>
+                    <a class="row__name" href={`/admin/pages/${p.slug}`} aria-label={`${p.title || p.slug}, ${address(p)}`}>{p.title || p.slug}</a>
+                    <span class="row__sub">{address(p)}</span>
                   </div>
                   <div class="row__end">
                     {waiting('campaign', p.slug) && <span class="tag tag--draft">{waiting('campaign', p.slug)}</span>}

@@ -116,6 +116,8 @@ const formConv = safeFormConversions(settings.form_conversions);
     .save[data-state='saving'] { color: var(--muted); background: var(--saving-bg); }
     .save[data-state='dirty'] { color: var(--warn); background: var(--warn-bg); }
 
+    .field { scroll-margin-block: 8rem 2rem; } /* a box you tab to is not under it */
+
     /* What each part is for on the left, its boxes on the right. */
     .part + .part { margin-top: 2rem; padding-top: 2rem; border-top: 1px solid var(--line); }
     .about p { margin: 0.4rem 0 0; font-size: 0.92rem; color: var(--muted); }
@@ -126,7 +128,7 @@ const formConv = safeFormConversions(settings.form_conversions);
 
     @media (width <= 960px) {
       .part { gap: 1rem; }
-      .state { height: auto; margin-bottom: 0.75rem; justify-items: start; } /* no room beside the heading */
+      .state { align-content: start; justify-items: start; height: 1.9rem; margin-bottom: 0.75rem; } /* no room beside the heading */
     }
 
     @media (width <= 620px) {

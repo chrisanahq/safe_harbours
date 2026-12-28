@@ -1,7 +1,9 @@
 /* The shared look of the admin screens that are not editors: Pages, Campaign pages,
    Resources, Search & AI, Redirects and Settings. A heading, then two columns: on the
    left what you add and the help (.rail), on the right what there is (.list), as groups
-   of lines. On a small screen: what you add, what there is, then the help (.help). */
+   of lines. On a small screen: what you add, what there is, then the help (.help).
+   A left column with links in it comes after the list in the page, so that the Tab key
+   follows the small screen's order too. */
 .wrap { max-width: 1200px; margin: 0 auto; padding: 2.25rem 1.5rem 4rem; }
 .wrap [hidden] { display: none !important; }
 .wrap :is(h1, h2, h3) { line-height: 1.35; margin: 0; }
@@ -18,6 +20,11 @@
 .cols { display: grid; grid-template-columns: 19rem minmax(0, 1fr); gap: 2rem; align-items: start; }
 .rail { display: grid; gap: 1rem; }
 .list { display: grid; gap: 1rem; min-width: 0; }
+
+@media (width > 960px) {
+  .list:first-child { grid-area: 1 / 2; }
+}
+
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 .empty { margin: 0; padding: 1.25rem; color: var(--muted); }
 
@@ -51,10 +58,10 @@
 .row { position: relative; display: flex; align-items: center; gap: 0.5rem 1rem; padding: 0.7rem 1.15rem; }
 .row + .row { border-top: 1px solid var(--line); }
 .row p { margin: 0; }
-.row__main { display: grid; flex: 1; gap: 0.1rem; min-width: 0; }
-.row__name { justify-self: start; font-weight: 600; line-height: 1.35; color: var(--ink); text-decoration: none; }
+.row__main { display: grid; flex: 1 0 14rem; gap: 0.1rem; min-width: 0; } /* what is beside it wraps first */
+.row__name { justify-self: start; font-weight: 600; line-height: 1.35; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
 .row__sub { font-size: 0.88rem; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
-.row__end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.35rem 0.5rem; }
+.row__end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.35rem 0.5rem; min-width: 0; }
 
 /* The whole line opens the page; a button on the line stays above that. */
 .row--link:hover { background: #fff; }
@@ -76,6 +83,7 @@
 
 @media (width <= 620px) {
   .wrap { padding: 1.5rem 1rem 3rem; }
+  .row__main { flex: 1; }
 
   /* The tags go under the name, the arrow stays beside both. */
   .row--tags { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
