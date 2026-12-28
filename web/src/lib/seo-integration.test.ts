@@ -272,7 +272,7 @@ describe('atomic SEO saves, strict audit, and address moves', () => {
 
     const audit = await runSiteSeoAuditStrict();
     expect(audit.total).toBeGreaterThanOrEqual(16);
-    expect(audit.duplicateFocusCount).toBe(2);
+    expect(audit.fixes.find((f) => f.id === 'focus-duplicate')?.pages).toBe(2);
     const camp = audit.rows.find((r) => r.key === 'campaign:spring-foster');
     expect(camp?.duplicateFocusPeers).toEqual(['Spring Guide']);
 

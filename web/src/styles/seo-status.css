@@ -1,0 +1,21 @@
+/* The three marks of "Search & AI" (good / could be better / needs fixing), shared by
+   /admin/seo and the panel in the editors. Each has its own shape, so that nobody has to
+   tell them apart by colour. Set data-status on the mark or on anything around it. */
+:root {
+  --mark-good: #2c8053;
+  --mark-ok: #a8721a;
+  --mark-bad: #bd3434;
+}
+
+[data-status='good'] { --mark: var(--mark-good); --mark-text: var(--ok); --mark-bg: var(--ok-bg); --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill-rule='evenodd' d='M10 1a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm4.7 6.9-5.4 5.9a1 1 0 0 1-1.5 0L5.3 11.1a1 1 0 1 1 1.5-1.4l1.8 1.9 4.6-5.1a1 1 0 1 1 1.5 1.4Z'/%3E%3C/svg%3E"); }
+[data-status='ok'] { --mark: var(--mark-ok); --mark-text: var(--warn); --mark-bg: var(--warn-bg); --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill-rule='evenodd' d='M10 1a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM6.5 9a1 1 0 0 0 0 2h7a1 1 0 1 0 0-2h-7Z'/%3E%3C/svg%3E"); }
+[data-status='bad'] { --mark: var(--mark-bad); --mark-text: var(--danger); --mark-bg: var(--danger-bg); --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill-rule='evenodd' d='M10 1a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM9 6a1 1 0 1 1 2 0v4.5a1 1 0 1 1-2 0V6Zm1 7a1.2 1.2 0 1 0 0 2.4A1.2 1.2 0 0 0 10 13Z'/%3E%3C/svg%3E"); }
+
+.seo-mark { display: inline-block; flex: none; width: 1.1rem; height: 1.1rem; background: var(--mark, var(--muted)); mask: var(--glyph) center / contain no-repeat; }
+
+/* A mark with its words: "2 to fix". */
+.seo-score { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.86rem; font-weight: 600; white-space: nowrap; color: var(--mark-text, var(--muted)); }
+
+@media (forced-colors: active) {
+  .seo-mark { background: CanvasText; }
+}

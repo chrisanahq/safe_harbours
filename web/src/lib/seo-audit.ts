@@ -8,7 +8,7 @@ import { isoDate, todayInOrg } from './dates';
 import { listAdminPagesStrict, listPagesForAuditStrict } from './landing-pages';
 import { resolvedMainPageMeta } from './main-page-meta';
 import { EDITABLE_PAGES } from './pages';
-import { evaluateSeo, type CheckStatus, type SeoReport } from './seo-check';
+import { evaluateSeo, type CheckStatus, type SeoCheckId, type SeoReport } from './seo-check';
 import { findDuplicatePhrases, getSeoEntry, parseSeoMetaStrict, SEO_META_KEY, seoKey, type PhraseOwner, type SeoKind, type SeoMetaMap } from './seo-meta';
 
 export interface OtherPhraseEntry {
@@ -39,11 +39,77 @@ export interface SiteAuditSummary {
   bad: number;
   ok: number;
   good: number;
-  missingDescriptions: number;
-  missingAltPages: number;
-  duplicateFocusCount: number;
-  duplicateTitleCount: number;
+  fixes: SiteFix[];
   rows: AuditRow[];
+}
+
+/** A check, or the one problem only the whole site can show: two pages with the same search title. */
+export type FixId = SeoCheckId | 'same-title';
+
+/** One thing to fix, and how many pages ask for it. */
+export interface SiteFix {
+  id: FixId;
+  label: string;
+  pages: number;
+  worst: Exclude<CheckStatus, 'good'>;
+}
+
+/**
+ * How "What to fix first" on /admin/seo names each check. One name covers everything
+ * that check can find: `images` is also an article without a main photo.
+ */
+const FIX_LABELS: Record<FixId, string> = {
+  description: 'Write a complete search description',
+  title: 'Adjust the search title',
+  'same-title': 'Give each page its own search title',
+  images: 'Add or describe pictures',
+  headings: 'Tidy up the headings',
+  length: 'Add more text',
+  readability: 'Shorten long paragraphs and sentences',
+  links: 'Link to other pages on the site',
+  'focus-placement': 'Use the focus phrase in the key spots',
+  'focus-density': 'Use the focus phrase a natural amount',
+  'focus-duplicate': 'Give each page its own focus phrase',
+  'ai-lead': 'Open with a clear, short summary',
+  'ai-questions': 'Answer questions people ask',
+  'ai-facts': 'Add facts and Ontario details',
+  'ai-scannable': 'Break up the text with lists and sections',
+  'ai-trust': 'Review the page’s details and dates',
+  visibility: 'Check pages hidden from search or not published',
+  'ai-crawlers': 'Put the article on the Resources page', // all that is left of it: see pageIssues
+  'ai-schema': 'Add an FAQ section',
+};
+
+/**
+ * What one page still asks for, worst first: the lines under its name on /admin/seo.
+ * A page that is hidden or not published fails two checks, one for search engines and one
+ * for AI. That is one thing to fix, as serious as the worse of the two.
+ */
+export function pageIssues(row: Pick<AuditRow, 'report' | 'duplicateTitlePeers'>): { id: FixId; status: SiteFix['worst']; label: string }[] {
+  const issues: ReturnType<typeof pageIssues> = [];
+  if (row.duplicateTitlePeers.length > 0) {
+    issues.push({ id: 'same-title', status: 'ok', label: `Same search title as ${row.duplicateTitlePeers[0]}` });
+  }
+  for (const { id, status, label } of [...row.report.search.items, ...row.report.ai.items]) {
+    if (status === 'good') continue;
+    const visibility = id === 'ai-crawlers' && issues.find((i) => i.id === 'visibility');
+    if (visibility) {
+      if (status === 'bad') visibility.status = 'bad';
+    } else issues.push({ id, status, label });
+  }
+  return issues.sort((a, b) => Number(b.status === 'bad') - Number(a.status === 'bad'));
+}
+
+/** Every problem on the site, the ones that hold back the most pages first. */
+export function siteFixes(rows: Pick<AuditRow, 'report' | 'duplicateTitlePeers'>[]): SiteFix[] {
+  const found = new Map<FixId, { pages: number; bad: number }>();
+  for (const { id, status } of rows.flatMap(pageIssues)) {
+    const seen = found.get(id) ?? { pages: 0, bad: 0 };
+    found.set(id, { pages: seen.pages + 1, bad: seen.bad + Number(status === 'bad') });
+  }
+  return [...found]
+    .sort(([, a], [, b]) => b.bad - a.bad || b.pages - a.pages)
+    .map(([id, { pages, bad }]) => ({ id, label: FIX_LABELS[id], pages, worst: bad > 0 ? 'bad' : 'ok' }));
 }
 
 const MAIN_AUDIT_PAGES = EDITABLE_PAGES.filter((p) => p.key !== 'menu');
@@ -273,20 +339,13 @@ export async function runSiteSeoAuditStrict(): Promise<SiteAuditSummary> {
   const bad = rows.filter((r) => r.worst === 'bad').length;
   const ok = rows.filter((r) => r.worst === 'ok').length;
   const good = rows.filter((r) => r.worst === 'good').length;
-  const missingDescriptions = rows.filter((r) => r.report.snippet.usingFallbackDesc || r.report.snippet.truncated).length;
-  const missingAltPages = rows.filter((r) => r.report.stats.imagesMissingAlt > 0).length;
-  const duplicateFocusCount = rows.filter((r) => r.duplicateFocusPeers.length > 0).length;
-  const duplicateTitleCount = rows.filter((r) => r.duplicateTitlePeers.length > 0).length;
 
   return {
     total: rows.length,
     bad,
     ok,
     good,
-    missingDescriptions,
-    missingAltPages,
-    duplicateFocusCount,
-    duplicateTitleCount,
+    fixes: siteFixes(rows),
     rows,
   };
 }

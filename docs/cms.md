@@ -72,7 +72,7 @@ description.
 | "Publish later" | `lib/later.ts` (tests on a real SQLite: `lib/later.test.ts`), `components/EditorHead.astro` (the top of all three editors), `public/assets/page-actions.js` (tests: `lib/publish-later-box.test.ts`), `pages/api/admin/later.ts`; the look on a visit is in `middleware.ts` |
 | The formatted text box | `lib/rich-text-client.ts` (Lexical; undo, links, dividing lines), `lib/word-paste.ts` |
 | Admin shell / editors | `layouts/AdminLayout.astro`, `pages/admin/**` |
-| Search & AI evaluation, structured data, and optional Claude review | `lib/seo-check.ts`, `lib/seo-meta.ts`, `lib/main-page-meta.ts`, `lib/seo-audit.ts`, `lib/structured-data.ts`, `lib/ai-review.ts`, `components/SeoPanel.astro`, `lib/seo-panel-client.ts`, `pages/admin/seo/index.astro`, `pages/api/admin/seo.ts`, `pages/api/admin/seo/ai-review.ts` |
+| Search & AI evaluation, structured data, and optional Claude review | `lib/seo-check.ts`, `lib/seo-meta.ts`, `lib/main-page-meta.ts`, `lib/seo-audit.ts`, `lib/structured-data.ts`, `lib/ai-review.ts`, `components/SeoPanel.astro`, `lib/seo-panel-client.ts`, `styles/seo-status.css`, `pages/admin/seo/index.astro`, `pages/api/admin/seo.ts`, `pages/api/admin/seo/ai-review.ts` |
 | Write endpoints | `pages/api/admin/{blocks,publish,settings,seo,seo/ai-review,upload,pages,pages/publish,redirects,articles,articles/publish,versions,page-actions,later}.ts` (plus `login.ts` and `logout.ts` for the local password sign-in) |
 | Tag / pixel / conversion injection | `layouts/ThemeLayout.astro` |
 | Consent gating | `components/ConsentBanner.astro` (Google Consent Mode v2 + a `sh-consent-granted` event) |

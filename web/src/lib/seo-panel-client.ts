@@ -7,7 +7,7 @@
 import type { AiReviewResult } from './ai-review';
 import type { KindAndBody } from './blocks';
 import type { OtherPhraseEntry } from './seo-audit';
-import { evaluateSeo, type CheckStatus, type EvaluateInput, type SeoCheckItem, type SeoReport } from './seo-check';
+import { evaluateSeo, scoreWords, STATUS_WORDS, type CategorySummary, type EvaluateInput, type SeoCheckId, type SeoCheckItem, type SeoReport } from './seo-check';
 import { normalizePhrase, sameSeoEntry, type PageSeoMeta, type SeoKind } from './seo-meta';
 
 interface SeoPanelConfig {
@@ -73,34 +73,38 @@ declare global {
   }
 }
 
-const STATUS_LABEL: Record<CheckStatus, string> = {
-  good: 'Good',
-  ok: 'OK',
-  bad: 'Needs work',
-};
-
-function setPill(pill: HTMLElement | null, prefix: string, status: CheckStatus, passed: number, total: number): void {
+function setPill(pill: HTMLElement | null, name: string, score: CategorySummary): void {
   if (!pill) return;
-  pill.dataset.status = status;
-  pill.textContent = `${prefix}: ${STATUS_LABEL[status]} (${passed}/${total})`;
+  pill.dataset.status = score.status;
+  const words = pill.querySelector('[data-words]');
+  if (words) words.textContent = `${name}: ${scoreWords(score)}`;
 }
 
-function renderCheckList(shEl: ShEl, container: HTMLElement | null, items: SeoCheckItem[]): void {
-  if (!container) return;
-  container.replaceChildren();
-  for (const item of items) {
-    const dot = shEl('span', { className: 'seo-check__dot' });
-    dot.setAttribute('aria-hidden', 'true');
-    const body = shEl(
-      'div',
-      { className: 'seo-check__body' },
-      shEl('strong', { className: 'seo-check__label', textContent: item.label }),
-      shEl('span', { className: 'seo-check__detail', textContent: item.detail }),
-    );
-    const li = shEl('li', { className: 'seo-check' }, dot, body);
-    li.dataset.status = item.status;
-    container.appendChild(li);
-  }
+function checkLine(shEl: ShEl, item: SeoCheckItem): HTMLLIElement {
+  const mark = shEl('span', { className: 'seo-mark' });
+  mark.setAttribute('aria-hidden', 'true');
+  const li = shEl(
+    'li',
+    { className: 'seo-check' },
+    mark,
+    shEl('strong', { className: 'seo-check__label' }, shEl('span', { className: 'vh', textContent: `${STATUS_WORDS[item.status]}: ` }), item.label),
+    shEl('span', { className: 'seo-check__detail', textContent: item.detail }),
+  );
+  li.dataset.status = item.status;
+  return li;
+}
+
+/** One part of the panel: what still needs attention, and what passes folded away under it. */
+function renderChecks(shEl: ShEl, part: HTMLElement | null, { items }: CategorySummary): void {
+  if (!part) return;
+  const todo = items.filter((i) => i.status !== 'good');
+  const passed = items.filter((i) => i.status === 'good');
+  part.querySelector('[data-todo]')?.replaceChildren(...todo.map((i) => checkLine(shEl, i)));
+  part.querySelector('[data-passed] ul')?.replaceChildren(...passed.map((i) => checkLine(shEl, i)));
+  const count = part.querySelector('[data-passed-count]');
+  if (count) count.textContent = passed.length === 1 ? '1 check passed' : `${passed.length} checks passed`;
+  part.querySelector<HTMLElement>('[data-passed]')?.toggleAttribute('hidden', passed.length === 0);
+  part.querySelector<HTMLElement>('[data-clear]')?.toggleAttribute('hidden', todo.length > 0);
 }
 
 function readVal(id: string): string {
@@ -324,9 +328,8 @@ export function initSeoPanel(): void {
   const snippetUrl = document.getElementById('seo-snippet-url');
   const snippetTitle = document.getElementById('seo-snippet-title');
   const snippetDesc = document.getElementById('seo-snippet-desc');
-  const snippetNote = document.getElementById('seo-snippet-note');
-  const searchList = document.getElementById('seo-list-search');
-  const aiList = document.getElementById('seo-list-ai');
+  const searchPart = document.getElementById('seo-part-search');
+  const aiPart = document.getElementById('seo-part-ai');
   const statsLine = document.getElementById('seo-stats');
   const titleCount = document.getElementById('seo-title-count');
   const descCount = document.getElementById('seo-desc-count');
@@ -342,26 +345,21 @@ export function initSeoPanel(): void {
     const report = evaluateSeo(input);
     lastReport = report;
 
-    setPill(searchPill, 'Search', report.search.status, report.search.passed, report.search.total);
-    setPill(aiPill, 'AI', report.ai.status, report.ai.passed, report.ai.total);
+    setPill(searchPill, 'Search', report.search);
+    setPill(aiPill, 'AI', report.ai);
 
     if (snippetUrl) snippetUrl.textContent = report.snippet.url;
     if (snippetTitle) snippetTitle.textContent = report.snippet.title;
     if (snippetDesc) snippetDesc.textContent = report.snippet.description;
-    if (snippetNote) {
-      if (report.snippet.usingFallbackDesc) {
-        snippetNote.textContent = 'Using the general site-wide description — write one specific to this page.';
-        snippetNote.hidden = false;
-      } else if (report.snippet.truncated) {
-        snippetNote.textContent = 'May appear cut off in search results — aim for 120–155 characters.';
-        snippetNote.hidden = false;
-      } else {
-        snippetNote.hidden = true;
-      }
-    }
 
-    if (titleCount) titleCount.textContent = `${input.title.length} / 60`;
-    if (descCount) descCount.textContent = `${input.description.length} / 155`;
+    // The count takes the colour of the check it belongs to.
+    const setCount = (el: HTMLElement | null, id: SeoCheckId, length: number, best: number) => {
+      if (!el) return;
+      el.textContent = `${length} of ${best} characters`;
+      el.dataset.status = report.search.items.find((i) => i.id === id)?.status ?? 'good';
+    };
+    setCount(titleCount, 'title', input.title.length, 60);
+    setCount(descCount, 'description', input.description.length, 155);
 
     if (dupNote) {
       const peers = input.duplicateFocusPeers ?? [];
@@ -384,8 +382,8 @@ export function initSeoPanel(): void {
       statsLine.textContent = parts.join(' · ');
     }
 
-    renderCheckList(shEl, searchList, report.search.items);
-    renderCheckList(shEl, aiList, report.ai.items);
+    renderChecks(shEl, searchPart, report.search);
+    renderChecks(shEl, aiPart, report.ai);
   }
 
   function scheduleRender(): void {

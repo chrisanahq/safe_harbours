@@ -27,8 +27,14 @@ import { normalizePhrase, SITE_DESC, type SeoKind } from './seo-meta';
 export type CheckStatus = 'good' | 'ok' | 'bad';
 export type CheckCategory = 'search' | 'ai';
 
+/** Every check there is. lib/seo-audit.ts must say how /admin/seo lists each one. */
+export type SeoCheckId =
+  | 'visibility' | 'title' | 'description' | 'headings' | 'length' | 'readability' | 'images' | 'links'
+  | 'focus-placement' | 'focus-density' | 'focus-duplicate'
+  | 'ai-lead' | 'ai-questions' | 'ai-facts' | 'ai-scannable' | 'ai-trust' | 'ai-schema' | 'ai-crawlers';
+
 export interface SeoCheckItem {
-  id: string;
+  id: SeoCheckId;
   category: CheckCategory;
   status: CheckStatus;
   label: string;
@@ -59,7 +65,6 @@ export interface SeoReport {
     title: string;
     url: string;
     description: string;
-    truncated: boolean;
     usingFallbackDesc: boolean;
   };
   stats: SeoStats;
@@ -549,6 +554,16 @@ function summarizeCategory(items: SeoCheckItem[]): CategorySummary {
   return { status, passed, total: sorted.length, items: sorted };
 }
 
+/** What a mark says, for those who can't see it. */
+export const STATUS_WORDS: Record<CheckStatus, string> = { bad: 'Needs fixing', ok: 'Could be better', good: 'Good' };
+
+/** A score in words, the same on /admin/seo and in the editor panel: "2 to fix", "3 to improve" or "Good". */
+export function scoreWords({ status, items }: Pick<CategorySummary, 'status' | 'items'>): string {
+  if (status === 'good') return 'Good';
+  const n = items.filter((i) => i.status === status).length;
+  return status === 'bad' ? `${n} to fix` : `${n} to improve`;
+}
+
 function displayUrl(path: string): string {
   const clean = path.replace(/^\/+|\/+$/g, '');
   const host = new URL(site.url).hostname;
@@ -695,7 +710,7 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
       id: 'description',
       category: 'search',
       status: 'bad',
-      label: 'Search description cuts off mid-sentence (“…”)',
+      label: 'Search description cuts off mid-sentence',
       detail: 'Rewrite it as 1–2 complete sentences (120–155 characters) instead of an auto-trimmed excerpt.',
     });
   } else if (description.length < 80) {
@@ -1270,7 +1285,6 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
       title: title || site.name,
       url: displayUrl(input.path),
       description: description || SITE_DESC,
-      truncated: truncatedDesc || description.length > 165,
       usingFallbackDesc,
     },
     stats: {
