@@ -14,8 +14,8 @@ Everything happens in the **admin** at **https://www.safeharbours.ca/admin**.
 1. Go to **https://www.safeharbours.ca/admin**.
 2. Click **Microsoft Entra ID** and pick your work account. Or type your work email
    and enter the one-time code that is sent to your inbox.
-3. You're in. The bar across the top has four areas: **Pages**, **Resources**,
-   **Redirects**, **Settings**.
+3. You're in. The bar across the top has five areas: **Pages**, **Resources**,
+   **Search & AI**, **Redirects**, **Settings**.
 
 There's no shared password — access is tied to your own email, so each person
 signs in as themselves.
@@ -111,7 +111,7 @@ moment you publish, no developer needed.
 
 **Create one:**
 
-1. Top bar → **Pages**, then click **Campaign & landing pages** (or go straight
+1. Top bar → **Pages**, then click **Open campaign pages** (or go straight
    to `/admin/pages`).
 2. Under **Create a new page**, type a **Page title** (e.g. "Spring Foster
    Campaign"). A **web address** is suggested from the title — you can change it
@@ -222,7 +222,8 @@ analytics / Google Tag Manager (so you can count it as a conversion), and which
 ## 6. Resources (blog articles)
 
 Top bar → **Resources** to write and publish articles. Same idea as the pages:
-edit, save as a draft, **Publish** when ready. A new article goes to the top of the
+edit, save as a draft, **Publish** when ready. To start one, type its title under
+**Write a new article** and click **Create & edit**. A new article goes to the top of the
 list on `/resources` as soon as it is published. **Place in the list** decides the
 order: the smallest number comes first, and leaving it blank keeps the article off
 that page.

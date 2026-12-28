@@ -1,0 +1,85 @@
+/* The shared look of the admin screens that are not editors: Pages, Campaign pages,
+   Resources, Search & AI, Redirects and Settings. A heading, then two columns: on the
+   left what you add and the help (.rail), on the right what there is (.list), as groups
+   of lines. On a small screen: what you add, what there is, then the help (.help). */
+.wrap { max-width: 1200px; margin: 0 auto; padding: 2.25rem 1.5rem 4rem; }
+.wrap [hidden] { display: none !important; }
+.wrap :is(h1, h2, h3) { line-height: 1.35; margin: 0; }
+.wrap h1 { font-size: 1.6rem; }
+.wrap h2 { font-size: 1.05rem; }
+.wrap ul { list-style: none; margin: 0; padding: 0; }
+.wrap code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.88em; overflow-wrap: anywhere; }
+
+.head { margin-bottom: 1.75rem; }
+.head p { margin: 0.4rem 0 0; max-width: 66ch; color: var(--muted); text-wrap: pretty; }
+.head .back { display: inline-block; margin-bottom: 0.5rem; font-size: 0.9rem; font-weight: 600; text-decoration: none; }
+.head .back:hover { text-decoration: underline; }
+
+.cols { display: grid; grid-template-columns: 19rem minmax(0, 1fr); gap: 2rem; align-items: start; }
+.rail { display: grid; gap: 1rem; }
+.list { display: grid; gap: 1rem; min-width: 0; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.empty { margin: 0; padding: 1.25rem; color: var(--muted); }
+
+/* A card on the left: a small form, or a few lines of help. */
+.side { display: grid; gap: 0.85rem; padding: 1.1rem 1.2rem 1.2rem; }
+.side :is(p, ol) { margin: 0; font-size: 0.92rem; color: var(--muted); }
+.side ol { display: grid; gap: 0.45rem; padding-left: 1.2rem; }
+.side li::marker { font-weight: 600; color: var(--brand-deep); }
+.side .btn { justify-self: start; }
+
+.labelled { display: grid; gap: 0.3rem; font-size: 0.88rem; font-weight: 600; }
+.labelled :is(.muted, .hint) { font-weight: 400; }
+.hint { font-size: 0.84rem; line-height: 1.4; color: var(--muted); }
+
+.field {
+  width: 100%; padding: 0.55rem 0.65rem; border: 1px solid var(--line); border-radius: 8px;
+  background: #fff; color: var(--ink); font: inherit; font-size: 0.95rem; font-weight: 400;
+}
+.field::placeholder { color: var(--muted); opacity: 1; }
+.field:focus { outline: 2px solid var(--brand); border-color: var(--brand); }
+.field[aria-invalid='true'] { border-color: var(--danger); outline-color: var(--danger); }
+.wrap .formerr { margin: 0; padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 0.9rem; color: var(--danger); background: var(--danger-bg); }
+
+/* A group: its name and how many, then one line for each. */
+.group { overflow: clip; }
+.group__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.6rem; padding: 0.7rem 1.15rem; border-bottom: 1px solid var(--line); }
+.group__head :is(h2, h3) { font-size: 0.95rem; }
+.group__head :is(h2, h3) .muted { margin-left: 0.2rem; font-weight: 600; }
+.group__head p { margin: 0; font-size: 0.88rem; color: var(--muted); }
+
+.row { position: relative; display: flex; align-items: center; gap: 0.5rem 1rem; padding: 0.7rem 1.15rem; }
+.row + .row { border-top: 1px solid var(--line); }
+.row p { margin: 0; }
+.row__main { display: grid; flex: 1; gap: 0.1rem; min-width: 0; }
+.row__name { justify-self: start; font-weight: 600; line-height: 1.35; color: var(--ink); text-decoration: none; }
+.row__sub { font-size: 0.88rem; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+.row__end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.35rem 0.5rem; }
+
+/* The whole line opens the page; a button on the line stays above that. */
+.row--link:hover { background: #fff; }
+.row--link:hover .row__name { text-decoration: underline; }
+.row--link .row__name::after { content: ''; position: absolute; inset: 0; }
+.row--link .row__name:focus-visible { outline: none; }
+.row--link:has(.row__name:focus-visible) { outline: 2px solid var(--brand); outline-offset: -2px; }
+.row--link::after { content: ''; flex: none; width: 1rem; height: 1rem; background: var(--muted); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7.5 4.5 5.5 5.5-5.5 5.5'/%3E%3C/svg%3E") center / contain no-repeat; }
+.row--link :is(button, .confirm, .delerr) { position: relative; z-index: 1; }
+
+.tag { padding: 0.05rem 0.55rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600; white-space: nowrap; color: var(--muted); background: var(--saving-bg); }
+.tag--draft { color: var(--warn); background: var(--warn-bg); }
+
+@media (width <= 960px) {
+  .cols { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  .rail:has(> .help) { display: contents; }
+  .help { order: 1; }
+}
+
+@media (width <= 620px) {
+  .wrap { padding: 1.5rem 1rem 3rem; }
+
+  /* The tags go under the name, the arrow stays beside both. */
+  .row--tags { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .row--tags .row__end { grid-row: 2; justify-content: flex-start; }
+  .row--tags .row__end > .btn--quiet:first-child { margin-left: -0.5rem; } /* its words line up with the name */
+  .row--tags::after { grid-area: 1 / 2 / span 2; align-self: center; }
+}

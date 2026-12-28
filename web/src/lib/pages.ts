@@ -45,6 +45,7 @@ export interface EditablePage {
   name: string; // shown to editors
   path: string; // live url to preview
   blurb: string; // short helper line on the pages list
+  group?: 'Legal and thank-you pages' | 'On every page'; // where the pages list puts it (default: "Main pages")
   palette: BlockKind[]; // kinds addable from the palette ([] = none)
   single?: BlockKind; // page is one fixed block of this kind
   numbered?: boolean; // show ordinal labels + numbered preview
@@ -150,6 +151,7 @@ export const EDITABLE_PAGES: EditablePage[] = [
     slot: 'main',
     name: 'Thank You (fostering)',
     path: '/thank-you-fostering',
+    group: 'Legal and thank-you pages',
     blurb: 'The confirmation page shown after the foster-parent form.',
     palette: ALL_KINDS,
   },
@@ -158,6 +160,7 @@ export const EDITABLE_PAGES: EditablePage[] = [
     slot: 'main',
     name: 'Privacy Policy',
     path: '/privacy-policy',
+    group: 'Legal and thank-you pages',
     blurb: 'The full privacy policy text.',
     palette: ALL_KINDS,
   },
@@ -166,6 +169,7 @@ export const EDITABLE_PAGES: EditablePage[] = [
     slot: 'main',
     name: 'Terms & Conditions',
     path: '/terms-conditions',
+    group: 'Legal and thank-you pages',
     blurb: 'The full terms & conditions text.',
     palette: ALL_KINDS,
   },
@@ -175,6 +179,7 @@ export const EDITABLE_PAGES: EditablePage[] = [
     name: 'Menu',
     path: '/',
     preview: '/admin/menu-preview',
+    group: 'On every page',
     blurb: 'The menu at the top of every page, and the links at the bottom.',
     palette: [],
     single: 'menu',
