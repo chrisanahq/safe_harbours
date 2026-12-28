@@ -55,6 +55,10 @@ export interface FieldSpec {
   addLabel?: string;
   /** repeater: the fields of one item. */
   item?: FieldSpec[];
+  /** Semantic role for Search & AI analysis (lib/seo-check.ts), kept on the one list of section types. */
+  seo?: 'h1' | 'h2' | 'quote' | 'faq-q' | 'faq-a';
+  /** url: sibling label field that must be non-empty for this link to render as an anchor. */
+  linkNeeds?: string;
 }
 
 export interface BlockSpec {
@@ -97,7 +101,7 @@ export const BLOCK_SPECS = {
     label: 'Hero',
     fields: [
       { n: 'lead', t: 'plain', l: 'Small line above the title' },
-      { n: 'heading', t: 'plain', l: 'Title' },
+      { n: 'heading', t: 'plain', l: 'Title', seo: 'h1' },
       { n: 'intro', t: 'rich', l: 'Intro text' },
       { n: 'bg', t: 'bgimage', l: 'Photo behind the title' },
     ],
@@ -105,7 +109,7 @@ export const BLOCK_SPECS = {
   },
   heading: {
     label: 'Heading',
-    fields: [{ n: 'text', t: 'plain', l: 'Heading' }],
+    fields: [{ n: 'text', t: 'plain', l: 'Heading', seo: 'h2' }],
     defaults: { text: 'Section title' },
   },
   text: {
@@ -117,7 +121,7 @@ export const BLOCK_SPECS = {
     label: 'Image + text',
     fields: [
       { n: 'reverse', t: 'toggle', l: 'Image on right' },
-      { n: 'heading', t: 'plain', l: 'Heading' },
+      { n: 'heading', t: 'plain', l: 'Heading', seo: 'h2' },
       { n: 'body', t: 'rich', l: 'Text' },
       { n: 'img', t: 'image', l: 'Image' },
     ],
@@ -126,10 +130,10 @@ export const BLOCK_SPECS = {
   cta: {
     label: 'Call to action',
     fields: [
-      { n: 'heading', t: 'plain', l: 'Heading' },
+      { n: 'heading', t: 'plain', l: 'Heading', seo: 'h2' },
       { n: 'body', t: 'rich', l: 'Text' },
       { n: 'label', t: 'plain', l: 'Button label' },
-      { n: 'href', t: 'url', l: 'Button link' },
+      { n: 'href', t: 'url', l: 'Button link', linkNeeds: 'label' },
       { n: 'img', t: 'image', l: 'Picture', shows: STANDARD_PICTURES.cta.src },
     ],
     defaults: { heading: 'Ready to get started?', body: '<p></p>', label: 'Get started', href: '/contact-us' },
@@ -137,7 +141,7 @@ export const BLOCK_SPECS = {
   banner: {
     label: 'Banner',
     fields: [
-      { n: 'heading', t: 'plain', l: 'Heading' },
+      { n: 'heading', t: 'plain', l: 'Heading', seo: 'h2' },
       { n: 'body', t: 'rich', l: 'Text' },
       { n: 'shorten', t: 'toggle', l: 'Narrow band' },
     ],
@@ -146,7 +150,7 @@ export const BLOCK_SPECS = {
   valueCards: {
     label: 'Value cards',
     fields: [
-      { n: 'heading', t: 'plain', l: 'Section heading' },
+      { n: 'heading', t: 'plain', l: 'Section heading', seo: 'h2' },
       {
         n: 'cards',
         t: 'repeater',
@@ -154,7 +158,7 @@ export const BLOCK_SPECS = {
         addLabel: 'card',
         item: [
           { n: 'img', t: 'image', l: 'Icon' },
-          { n: 'title', t: 'plain', l: 'Title' },
+          { n: 'title', t: 'plain', l: 'Title', seo: 'h2' },
           { n: 'text', t: 'rich', l: 'Text' },
           { n: 'style', t: 'select', l: 'Colour', opts: CARD_STYLES },
         ],
@@ -166,7 +170,7 @@ export const BLOCK_SPECS = {
     label: 'Large image + text',
     fields: [
       { n: 'img', t: 'image', l: 'Image' },
-      { n: 'heading', t: 'plain', l: 'Heading' },
+      { n: 'heading', t: 'plain', l: 'Heading', seo: 'h2' },
       { n: 'body', t: 'rich', l: 'Text' },
     ],
     defaults: { img: {}, heading: 'New heading', body: '<p></p>' },
@@ -174,7 +178,7 @@ export const BLOCK_SPECS = {
   team: {
     label: 'Team',
     fields: [
-      { n: 'heading', t: 'plain', l: 'Section heading' },
+      { n: 'heading', t: 'plain', l: 'Section heading', seo: 'h2' },
       {
         n: 'members',
         t: 'repeater',
@@ -187,7 +191,7 @@ export const BLOCK_SPECS = {
         ],
       },
       { n: 'label', t: 'plain', l: 'Button label' },
-      { n: 'href', t: 'url', l: 'Button link' },
+      { n: 'href', t: 'url', l: 'Button link', linkNeeds: 'label' },
     ],
     defaults: { heading: 'Our Team', members: [{ bg: '', name: 'Name', role: 'Role' }], label: '', href: '' },
   },
@@ -200,7 +204,7 @@ export const BLOCK_SPECS = {
         l: 'Quotes',
         addLabel: 'quote',
         item: [
-          { n: 'quote', t: 'plain', l: 'Quote' },
+          { n: 'quote', t: 'plain', l: 'Quote', seo: 'quote' },
           { n: 'author', t: 'plain', l: 'Name' },
           { n: 'role', t: 'plain', l: 'Role' },
         ],
@@ -211,7 +215,7 @@ export const BLOCK_SPECS = {
   logos: {
     label: 'Logos',
     fields: [
-      { n: 'heading', t: 'plain', l: 'Section heading' },
+      { n: 'heading', t: 'plain', l: 'Section heading', seo: 'h2' },
       { n: 'logos', t: 'repeater', l: 'Logos', addLabel: 'logo', item: [{ n: 'img', t: 'image', l: 'Logo' }] },
     ],
     defaults: { heading: 'Referral Partners', logos: [{ img: {} }] },
@@ -219,7 +223,7 @@ export const BLOCK_SPECS = {
   heroForm: {
     label: 'Hero with form',
     fields: [
-      { n: 'heading', t: 'plain', l: 'Title' },
+      { n: 'heading', t: 'plain', l: 'Title', seo: 'h1' },
       { n: 'intro', t: 'rich', l: 'Intro text' },
       { n: 'bg', t: 'bgimage', l: 'Photo behind the title' },
     ],
@@ -228,7 +232,7 @@ export const BLOCK_SPECS = {
   steps: {
     label: 'How it works (steps)',
     fields: [
-      { n: 'heading', t: 'plain', l: 'Section heading' },
+      { n: 'heading', t: 'plain', l: 'Section heading', seo: 'h2' },
       {
         n: 'steps',
         t: 'repeater',
@@ -236,7 +240,7 @@ export const BLOCK_SPECS = {
         addLabel: 'step',
         item: [
           { n: 'reverse', t: 'toggle', l: 'Image on right' },
-          { n: 'heading', t: 'plain', l: 'Step title' },
+          { n: 'heading', t: 'plain', l: 'Step title', seo: 'h2' },
           { n: 'body', t: 'rich', l: 'Step description' },
           { n: 'img', t: 'image', l: 'Image' },
         ],
@@ -247,7 +251,7 @@ export const BLOCK_SPECS = {
   largeList: {
     label: 'Large list',
     fields: [
-      { n: 'heading', t: 'plain', l: 'Section heading' },
+      { n: 'heading', t: 'plain', l: 'Section heading', seo: 'h2' },
       {
         n: 'items',
         t: 'repeater',
@@ -259,7 +263,7 @@ export const BLOCK_SPECS = {
         ],
       },
       { n: 'label', t: 'plain', l: 'Button label' },
-      { n: 'href', t: 'url', l: 'Button link' },
+      { n: 'href', t: 'url', l: 'Button link', linkNeeds: 'label' },
     ],
     defaults: { heading: 'Section heading', items: [{ heading: 'Term', text: 'Description' }], label: '', href: '' },
   },
@@ -276,7 +280,7 @@ export const BLOCK_SPECS = {
   textBlock: {
     label: 'Long-form text',
     fields: [
-      { n: 'heading', t: 'plain', l: 'Heading' },
+      { n: 'heading', t: 'plain', l: 'Heading', seo: 'h1' },
       { n: 'body', t: 'rich', l: 'Body' },
     ],
     defaults: { heading: 'New heading', body: '<p></p>' },
@@ -284,15 +288,15 @@ export const BLOCK_SPECS = {
   faqs: {
     label: 'FAQ accordion',
     fields: [
-      { n: 'heading', t: 'plain', l: 'Section heading' },
+      { n: 'heading', t: 'plain', l: 'Section heading', seo: 'h2' },
       {
         n: 'items',
         t: 'repeater',
         l: 'Questions',
         addLabel: 'question',
         item: [
-          { n: 'q', t: 'plain', l: 'Question' },
-          { n: 'a', t: 'rich', l: 'Answer' },
+          { n: 'q', t: 'plain', l: 'Question', seo: 'faq-q' },
+          { n: 'a', t: 'rich', l: 'Answer', seo: 'faq-a' },
         ],
       },
     ],
@@ -302,7 +306,7 @@ export const BLOCK_SPECS = {
     label: 'Contact hero',
     look: 'contact-us',
     fields: [
-      { n: 'heading', t: 'plain', l: 'Title' },
+      { n: 'heading', t: 'plain', l: 'Title', seo: 'h1' },
       { n: 'description', t: 'rich', l: 'Intro (optional)' },
       { n: 'phone', t: 'plain', l: 'Phone' },
       { n: 'email', t: 'plain', l: 'Email' },
@@ -321,7 +325,7 @@ export const BLOCK_SPECS = {
     label: 'Booking (Calendly)',
     fields: [
       { n: 'eyebrow', t: 'plain', l: 'Eyebrow' },
-      { n: 'heading', t: 'plain', l: 'Heading' },
+      { n: 'heading', t: 'plain', l: 'Heading', seo: 'h2' },
       { n: 'body', t: 'rich', l: 'Text' },
       { n: 'calendlyUrl', t: 'url', l: 'Calendly URL', hosts: ['calendly.com'] },
       { n: 'bg', t: 'bgimage', l: 'Background photo' },
@@ -332,9 +336,9 @@ export const BLOCK_SPECS = {
     label: 'Home hero',
     look: 'home',
     fields: [
-      { n: 'heading', t: 'plain', l: 'Title' },
+      { n: 'heading', t: 'plain', l: 'Title', seo: 'h1' },
       { n: 'intro', t: 'rich', l: 'Intro' },
-      { n: 'featureHeading', t: 'plain', l: 'Feature heading' },
+      { n: 'featureHeading', t: 'plain', l: 'Feature heading', seo: 'h2' },
       { n: 'featureBody', t: 'rich', l: 'Feature text' },
       { n: 'img', t: 'image', l: 'Feature picture', shows: STANDARD_PICTURES.home.src },
       { n: 'bg', t: 'bgimage', l: 'Photo behind the title on phones (a computer plays the video)', shows: STANDARD_PICTURES.homePhone.src },
@@ -344,7 +348,7 @@ export const BLOCK_SPECS = {
   columnLists: {
     label: 'Columns of lists',
     fields: [
-      { n: 'heading', t: 'plain', l: 'Heading' },
+      { n: 'heading', t: 'plain', l: 'Heading', seo: 'h2' },
       { n: 'intro', t: 'rich', l: 'Text above the columns (optional)' },
       {
         n: 'columns',
@@ -352,7 +356,7 @@ export const BLOCK_SPECS = {
         l: 'Columns',
         addLabel: 'column',
         item: [
-          { n: 'title', t: 'plain', l: 'Column title (optional)' },
+          { n: 'title', t: 'plain', l: 'Column title (optional)', seo: 'h2' },
           { n: 'body', t: 'rich', l: 'List', lists: true },
         ],
       },
@@ -370,14 +374,14 @@ export const BLOCK_SPECS = {
     look: 'home',
     fields: [
       { n: 'eyebrow', t: 'plain', l: 'Small line above the heading' },
-      { n: 'heading', t: 'plain', l: 'Heading' },
+      { n: 'heading', t: 'plain', l: 'Heading', seo: 'h2' },
       {
         n: 'reasons',
         t: 'repeater',
         l: 'Reasons',
         addLabel: 'reason',
         item: [
-          { n: 'title', t: 'plain', l: 'Reason' },
+          { n: 'title', t: 'plain', l: 'Reason', seo: 'h2' },
           { n: 'text', t: 'text', l: 'Explanation' },
         ],
       },
@@ -389,10 +393,10 @@ export const BLOCK_SPECS = {
     look: 'home',
     fields: [
       { n: 'eyebrow', t: 'plain', l: 'Small line above the heading' },
-      { n: 'heading', t: 'plain', l: 'Heading' },
+      { n: 'heading', t: 'plain', l: 'Heading', seo: 'h2' },
       { n: 'body', t: 'rich', l: 'Text' },
       { n: 'label', t: 'plain', l: 'Button label' },
-      { n: 'href', t: 'url', l: 'Button link' },
+      { n: 'href', t: 'url', l: 'Button link', linkNeeds: 'label' },
       { n: 'bg', t: 'bgimage', l: 'Background photo' },
     ],
     defaults: { eyebrow: '', heading: 'New heading', body: '<p></p>', label: '', href: '', bg: '' },
@@ -403,7 +407,7 @@ export const BLOCK_SPECS = {
   jobApplication: {
     label: 'Job details and application form',
     fields: [
-      { n: 'title', t: 'plain', l: 'Job title' },
+      { n: 'title', t: 'plain', l: 'Job title', seo: 'h1' },
       { n: 'intro', t: 'rich', l: 'Intro text' },
       { n: 'city', t: 'plain', l: 'Required commute destination (Ontario town)' },
       { n: 'towns', t: 'plain', l: 'All work locations (Ontario towns, separated by commas)' },
@@ -467,21 +471,21 @@ export const BLOCK_SPECS = {
   careers: {
     label: 'Careers page',
     fields: [
-      { n: 'heading', t: 'plain', l: 'Title', part: 'Top of the page' },
+      { n: 'heading', t: 'plain', l: 'Title', part: 'Top of the page', seo: 'h1' },
       { n: 'intro', t: 'text', l: 'Text under the title' },
       { n: 'label', t: 'plain', l: 'Words of the link to the job list' },
       { n: 'img', t: 'image', l: 'Photo' },
-      { n: 'jobsHeading', t: 'plain', l: 'Heading', part: 'Job list' },
+      { n: 'jobsHeading', t: 'plain', l: 'Heading', part: 'Job list', seo: 'h2' },
       { n: 'noJobs', t: 'text', l: 'With no openings: the words before the email link' },
       { n: 'noJobsLink', t: 'plain', l: 'With no openings: the words of the email link' },
       { n: 'noJobsAfter', t: 'plain', l: 'With no openings: the words after it' },
-      { n: 'collegeHeading', t: 'plain', l: 'Heading', part: 'Student placements' },
+      { n: 'collegeHeading', t: 'plain', l: 'Heading', part: 'Student placements', seo: 'h2' },
       { n: 'collegeText', t: 'rich', l: 'Text' },
       { n: 'collegeLabel', t: 'plain', l: 'Button label' },
-      { n: 'collegeHref', t: 'url', l: 'Button link' },
+      { n: 'collegeHref', t: 'url', l: 'Button link', linkNeeds: 'collegeLabel' },
       { n: 'collegeImg', t: 'image', l: 'Picture' },
       { n: 'whyEyebrow', t: 'plain', l: 'Small line above the heading', part: 'Why work here' },
-      { n: 'whyHeading', t: 'plain', l: 'Heading' },
+      { n: 'whyHeading', t: 'plain', l: 'Heading', seo: 'h2' },
       { n: 'whyText', t: 'text', l: 'Text' },
       { n: 'whyLabel', t: 'plain', l: 'Words of the link to the job list' },
       {
@@ -490,7 +494,7 @@ export const BLOCK_SPECS = {
         l: 'Points (they are numbered by themselves)',
         addLabel: 'point',
         item: [
-          { n: 'title', t: 'plain', l: 'Point' },
+          { n: 'title', t: 'plain', l: 'Point', seo: 'h2' },
           { n: 'text', t: 'text', l: 'Explanation' },
         ],
       },
@@ -533,10 +537,10 @@ export const BLOCK_SPECS = {
     label: 'Resources page',
     fields: [
       { n: 'lead', t: 'plain', l: 'Small line above the title', part: 'Top of the page' },
-      { n: 'heading', t: 'plain', l: 'Title' },
+      { n: 'heading', t: 'plain', l: 'Title', seo: 'h1' },
       { n: 'intro', t: 'text', l: 'Text under the title' },
       { n: 'bg', t: 'bgimage', l: 'Photo behind the title' },
-      { n: 'signUp', t: 'plain', l: 'Heading, first line', part: 'Email sign-up' },
+      { n: 'signUp', t: 'plain', l: 'Heading, first line', part: 'Email sign-up', seo: 'h2' },
       { n: 'signUpMore', t: 'plain', l: 'Heading, second line (optional)' },
     ],
     defaults: {

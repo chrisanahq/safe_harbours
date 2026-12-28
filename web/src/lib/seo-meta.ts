@@ -7,10 +7,13 @@
 //   article:<slug>  — a resource article (focusPhrase only; title & excerpt live on `articles`)
 //
 // Pure: no cloudflare:workers imports, so it can be tested and bundled cleanly.
-import { findPage } from './pages';
+import { str } from './json-response';
+import { findPage, isItemKind, type ItemKind } from './pages';
 import { isRecord } from './plain-object';
 import { isSlugSegment } from './reserved-slugs';
 import { toPlainText } from './sanitize';
+
+export { isItemKind, type ItemKind };
 
 /** Key in the D1 `settings` table that holds the JSON map of SEO metadata. */
 export const SEO_META_KEY = 'seo_meta';
@@ -19,7 +22,7 @@ export const SEO_META_KEY = 'seo_meta';
 export const SITE_DESC =
   'Safe Harbours is an Ontario treatment foster care agency — training, on-call support, and a dedicated case management team help foster families give children stability.';
 
-export type SeoKind = 'page' | 'campaign' | 'article';
+export type SeoKind = ItemKind;
 
 export interface PageSeoMeta {
   title?: string;
@@ -39,13 +42,15 @@ export function seoKey(kind: SeoKind, item: string): string {
   return `${kind}:${item}`;
 }
 
-export function isSeoKind(v: unknown): v is SeoKind {
-  return v === 'page' || v === 'campaign' || v === 'article';
+/** SQLite JSON path for one key inside `settings.v` (e.g. `$."page:home"`). */
+export function seoJsonPath(kind: SeoKind, item: string): string {
+  return `$."${seoKey(kind, item)}"`;
 }
 
-function cleanText(v: unknown, max: number): string {
-  if (typeof v !== 'string') return '';
-  return toPlainText(v).slice(0, max).trim();
+/** Plain text from an unknown input, stripped of markup and capped to `max` characters. */
+export function cleanPlainText(v: unknown, max: number): string {
+  const s = str(v);
+  return s ? toPlainText(s).slice(0, max).trim() : '';
 }
 
 /** True when (kind, item) identifies a real SEO target (never the menu). */
@@ -54,16 +59,15 @@ export function isValidSeoTarget(kind: SeoKind, item: string): boolean {
   return isSlugSegment(item);
 }
 
-/** Parse and sanitize the `seo_meta` setting JSON. Never throws; drops malformed entries. */
-export function safeSeoMeta(raw: string | undefined): SeoMetaMap {
-  if (!raw) return {};
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return {};
-  }
-  if (!isRecord(parsed)) return {};
+/**
+ * Strict parser for admin reads, writes, and moves: throws when a stored
+ * `seo_meta` value is unreadable JSON or not an object, so a damaged setting
+ * can never be silently replaced with `{}`. Blank/undefined means not set yet.
+ */
+export function parseSeoMetaStrict(raw: string | undefined): SeoMetaMap {
+  if (raw === undefined || raw.trim() === '') return {};
+  const parsed: unknown = JSON.parse(raw);
+  if (!isRecord(parsed)) throw new Error('seo_meta: stored value is not an object');
   const out: SeoMetaMap = {};
   for (const [key, val] of Object.entries(parsed)) {
     const m = KEY_RE.exec(key);
@@ -73,22 +77,51 @@ export function safeSeoMeta(raw: string | undefined): SeoMetaMap {
     if (!isValidSeoTarget(kind, item)) continue;
     const entry: PageSeoMeta = {};
     if (kind === 'page') {
-      const title = cleanText(val.title, MAX_SEO_TITLE);
-      const description = cleanText(val.description, MAX_SEO_DESCRIPTION);
+      const title = cleanPlainText(val.title, MAX_SEO_TITLE);
+      const description = cleanPlainText(val.description, MAX_SEO_DESCRIPTION);
       if (title) entry.title = title;
       if (description) entry.description = description;
     }
-    const focusPhrase = cleanText(val.focusPhrase, MAX_FOCUS_PHRASE);
+    const focusPhrase = cleanPlainText(val.focusPhrase, MAX_FOCUS_PHRASE);
     if (focusPhrase) entry.focusPhrase = focusPhrase;
     if (Object.keys(entry).length > 0) out[key] = entry;
   }
   return out;
 }
 
+/** Lenient parser for public pages (ThemeLayout, /llms.txt): never throws. */
+export function safeSeoMeta(raw: string | undefined): SeoMetaMap {
+  try {
+    return parseSeoMetaStrict(raw);
+  } catch {
+    return {};
+  }
+}
+
 /** Read one item's saved SEO entry (empty object if none saved). */
 export function getSeoEntry(map: SeoMetaMap, kind: SeoKind, item: string): PageSeoMeta {
   const key = seoKey(kind, item);
   return Object.hasOwn(map, key) ? map[key] : {};
+}
+
+/** True when two SEO entries hold identical values across all fields. */
+export function sameSeoEntry(a: PageSeoMeta, b: PageSeoMeta): boolean {
+  return (a.title ?? '') === (b.title ?? '') && (a.description ?? '') === (b.description ?? '') && (a.focusPhrase ?? '') === (b.focusPhrase ?? '');
+}
+
+/** Normalize an expected-entry snapshot sent by the client for optimistic conflict checking. */
+export function parseExpectedSeoEntry(kind: SeoKind, raw: unknown): PageSeoMeta | null {
+  if (!isRecord(raw)) return null;
+  const entry: PageSeoMeta = {};
+  if (kind === 'page') {
+    const title = cleanPlainText(raw.title, MAX_SEO_TITLE);
+    const description = cleanPlainText(raw.description, MAX_SEO_DESCRIPTION);
+    if (title) entry.title = title;
+    if (description) entry.description = description;
+  }
+  const focusPhrase = cleanPlainText(raw.focusPhrase, MAX_FOCUS_PHRASE);
+  if (focusPhrase) entry.focusPhrase = focusPhrase;
+  return entry;
 }
 
 export interface SeoUpdatePatch {
@@ -99,8 +132,9 @@ export interface SeoUpdatePatch {
 
 /**
  * Apply a validated patch for one page/article to a copy of the map.
- * Main pages may update title, description and focusPhrase; campaign pages and
- * articles update focusPhrase only (their title & description live on their own rows).
+ * Only fields present (not `undefined`) in `patch` are changed; omitted fields
+ * stay as stored. Main pages may update title, description and focusPhrase;
+ * campaign pages and articles update focusPhrase only.
  */
 export function updateSeoMeta(
   current: SeoMetaMap,
@@ -118,20 +152,20 @@ export function updateSeoMeta(
   if (kind === 'page') {
     if (patch.title !== undefined) {
       if (typeof patch.title !== 'string') return { ok: false, error: 'Search title must be text.' };
-      const title = cleanText(patch.title, MAX_SEO_TITLE);
+      const title = cleanPlainText(patch.title, MAX_SEO_TITLE);
       if (title) next.title = title;
       else Reflect.deleteProperty(next, 'title');
     }
     if (patch.description !== undefined) {
       if (typeof patch.description !== 'string') return { ok: false, error: 'Search description must be text.' };
-      const description = cleanText(patch.description, MAX_SEO_DESCRIPTION);
+      const description = cleanPlainText(patch.description, MAX_SEO_DESCRIPTION);
       if (description) next.description = description;
       else Reflect.deleteProperty(next, 'description');
     }
   }
   if (patch.focusPhrase !== undefined) {
     if (typeof patch.focusPhrase !== 'string') return { ok: false, error: 'Focus phrase must be text.' };
-    const focusPhrase = cleanText(patch.focusPhrase, MAX_FOCUS_PHRASE);
+    const focusPhrase = cleanPlainText(patch.focusPhrase, MAX_FOCUS_PHRASE);
     if (focusPhrase) next.focusPhrase = focusPhrase;
     else Reflect.deleteProperty(next, 'focusPhrase');
   }
@@ -142,7 +176,7 @@ export function updateSeoMeta(
   return { ok: true, map, entry: next };
 }
 
-/** Carry a campaign page's or article's saved SEO entry across an address change. */
+/** Carry a campaign page's or article's saved SEO entry across an address change, clearing any stale destination entry. */
 export function moveSeoMeta(
   current: SeoMetaMap,
   kind: 'campaign' | 'article',
@@ -151,19 +185,31 @@ export function moveSeoMeta(
 ): { map: SeoMetaMap; changed: boolean } {
   const fromKey = seoKey(kind, fromSlug);
   const toKey = seoKey(kind, toSlug);
-  if (!Object.hasOwn(current, fromKey) || fromKey === toKey) return { map: current, changed: false };
+  if (fromKey === toKey) return { map: current, changed: false };
+  const hasFrom = Object.hasOwn(current, fromKey);
+  const hasTo = Object.hasOwn(current, toKey);
+  if (!hasFrom && !hasTo) return { map: current, changed: false };
   const map: SeoMetaMap = { ...current };
-  map[toKey] = map[fromKey];
-  Reflect.deleteProperty(map, fromKey);
+  if (hasFrom) {
+    map[toKey] = map[fromKey];
+    Reflect.deleteProperty(map, fromKey);
+  } else {
+    Reflect.deleteProperty(map, toKey);
+  }
   return { map, changed: true };
 }
 
-/** Normalize a focus phrase for case- and punctuation-insensitive comparison. */
+/**
+ * Normalize a focus phrase for case- and punctuation-insensitive comparison:
+ * strips surrounding punctuation ("Who can foster?" === "who can foster"),
+ * normalizes smart quotes and dashes, and collapses whitespace.
+ */
 export function normalizePhrase(s: string): string {
   return s
     .toLowerCase()
     .replace(/[’‘`]/g, "'")
     .replace(/[–—]/g, '-')
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
     .replace(/\s+/g, ' ')
     .trim();
 }

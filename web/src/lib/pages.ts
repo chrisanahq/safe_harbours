@@ -13,6 +13,13 @@ import type { BlockKind } from './blocks';
 
 export type { BlockKind };
 
+/** The three editable content kinds across /admin (fixed pages, campaign pages, articles). */
+export type ItemKind = 'page' | 'campaign' | 'article';
+
+export function isItemKind(v: unknown): v is ItemKind {
+  return v === 'page' || v === 'campaign' || v === 'article';
+}
+
 /** Every general-purpose block kind the composer can add (the default palette). */
 export const ALL_KINDS: BlockKind[] = [
   'hero',

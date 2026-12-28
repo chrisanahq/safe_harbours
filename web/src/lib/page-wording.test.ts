@@ -2,11 +2,10 @@
 // database with the site's own tables: the words editors can change, and the jobs,
 // articles and forms that must be there whatever is stored.
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
-// @ts-expect-error -- jsdom comes without types
-import { JSDOM } from 'jsdom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { env } from '../../test/cloudflare-workers';
 import { testDb } from '../../test/d1';
+import { readHtml as read } from '../../test/dom';
 import { saveArticleDraft } from './articles';
 import { BLOCK_SPECS, cleanBlocks, storedValues } from './blocks';
 import { getBlocksForEditing, hasUnpublishedChanges, kindAndBody, replaceBlocks, type CareersData, type ResourcesData } from './content';
@@ -20,8 +19,6 @@ import { startingBlocks } from './starting-blocks';
 import { getVersion, listVersions } from './versions';
 
 type Key = 'careers' | 'resources';
-// Not the jsdom environment: Astro draws pages in Node only.
-const read = (html: string): Document => new (JSDOM as new (html: string) => { window: { document: Document } })(html).window.document;
 type Component = Parameters<AstroContainer['renderToResponse']>[0];
 const pages = import.meta.glob<Component>('../pages/{careers,resources}.astro', { import: 'default' });
 const anyPage = import.meta.glob<Component>('../pages/[[]...slug[]].astro', { import: 'default' });

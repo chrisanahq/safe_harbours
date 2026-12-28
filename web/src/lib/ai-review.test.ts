@@ -98,11 +98,12 @@ describe('requestAiReview', () => {
     }
   });
 
-  it('posts to Anthropic Messages API and parses the structured reply', async () => {
+  it('posts a Sonnet 5.6-compatible request body (no temperature, high max_tokens, output_config.effort)', async () => {
     const calls: { url: string; init: RequestInit }[] = [];
     const fetchMock = vi.fn((url: string | URL | Request, init?: RequestInit) => {
       calls.push({ url: String(url), init: init ?? {} });
       return Promise.resolve(new Response(JSON.stringify({
+        stop_reason: 'end_turn',
         content: [{
           type: 'text',
           text: JSON.stringify({
@@ -132,6 +133,32 @@ describe('requestAiReview', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toBe('https://api.anthropic.com/v1/messages');
     expect((calls[0].init.headers as Record<string, string>)['x-api-key']).toBe('sk-ant-test');
+
+    const sent = JSON.parse(String(calls[0].init.body)) as Record<string, unknown>;
+    expect(sent.model).toBe('claude-sonnet-5-6');
+    expect(sent).not.toHaveProperty('temperature');
+    expect(sent).not.toHaveProperty('top_p');
+    expect(sent).not.toHaveProperty('top_k');
+    expect(Number(sent.max_tokens)).toBeGreaterThanOrEqual(4096);
+    expect(sent.output_config).toEqual({ effort: 'low' });
+  });
+
+  it('reports max_tokens truncation and refusals clearly', async () => {
+    const truncated = await requestAiReview({
+      apiKey: 'k',
+      input: sampleInput,
+      fetchImpl: (() => Promise.resolve(new Response(JSON.stringify({ stop_reason: 'max_tokens', content: [] }), { status: 200 }))) as typeof fetch,
+    });
+    expect(truncated.ok).toBe(false);
+    if (!truncated.ok) expect(truncated.error).toContain('cut off');
+
+    const refused = await requestAiReview({
+      apiKey: 'k',
+      input: sampleInput,
+      fetchImpl: (() => Promise.resolve(new Response(JSON.stringify({ stop_reason: 'refusal', content: [] }), { status: 200 }))) as typeof fetch,
+    });
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error).toContain('declined');
   });
 
   it('handles upstream auth failures and rate limiting gracefully', async () => {
@@ -146,6 +173,7 @@ describe('requestAiReview', () => {
 
     // Exhaust the 10-call per-minute isolate budget (1 already used above).
     const okFetch = (() => Promise.resolve(new Response(JSON.stringify({
+      stop_reason: 'end_turn',
       content: [{ type: 'text', text: JSON.stringify({ summary: 'ok', searchTips: [], aiCitationTips: [] }) }],
     }), { status: 200 }))) as typeof fetch;
     for (let i = 0; i < 9; i++) {

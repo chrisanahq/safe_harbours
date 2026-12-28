@@ -1,14 +1,15 @@
 // Server-side SEO & AI audit aggregator for /admin/seo and duplicate focus-phrase
-// lookup inside the three editors. Uses strict D1 reads so a failed load never
-// presents an empty audit or overwrites settings.
-import { listArticlesForAuditStrict } from './articles';
+// lookup inside the three editors. Uses strict D1 reads and strict seo_meta parsing
+// so a failed or unreadable read never presents an empty audit or overwrites settings.
+import { listAdminArticlesStrict, listArticlesForAuditStrict } from './articles';
+import { usesJobFeed } from './careers';
 import { getSettingsStrict, listAllMainBlocksForAuditStrict } from './content';
-import { isoDate } from './dates';
-import { listPagesForAuditStrict } from './landing-pages';
+import { isoDate, todayInOrg } from './dates';
+import { listAdminPagesStrict, listPagesForAuditStrict } from './landing-pages';
 import { resolvedMainPageMeta } from './main-page-meta';
 import { EDITABLE_PAGES } from './pages';
 import { evaluateSeo, type CheckStatus, type SeoReport } from './seo-check';
-import { findDuplicatePhrases, getSeoEntry, safeSeoMeta, SEO_META_KEY, seoKey, type PhraseOwner, type SeoKind, type SeoMetaMap } from './seo-meta';
+import { findDuplicatePhrases, getSeoEntry, parseSeoMetaStrict, SEO_META_KEY, seoKey, type PhraseOwner, type SeoKind, type SeoMetaMap } from './seo-meta';
 
 export interface OtherPhraseEntry {
   key: string;
@@ -55,15 +56,15 @@ function worstOf(a: CheckStatus, b: CheckStatus): CheckStatus {
 
 /**
  * Load all OTHER existing pages/articles that have a saved focus phrase,
- * so an editor can warn live when two pages target the same phrase.
+ * reading only lightweight page/article metadata (never full bodies).
  */
 export async function loadSeoContextStrict(excludeKey: string): Promise<{ seoMeta: SeoMetaMap; otherPhrases: OtherPhraseEntry[] }> {
   const [settings, pages, articles] = await Promise.all([
     getSettingsStrict(),
-    listPagesForAuditStrict(),
-    listArticlesForAuditStrict(),
+    listAdminPagesStrict(),
+    listAdminArticlesStrict(),
   ]);
-  const seoMeta = safeSeoMeta(settings[SEO_META_KEY]);
+  const seoMeta = parseSeoMetaStrict(settings[SEO_META_KEY]);
   const existing = new Map<string, string>();
   for (const p of MAIN_AUDIT_PAGES) existing.set(seoKey('page', p.key), p.name);
   for (const p of pages) existing.set(seoKey('campaign', p.slug), p.title || p.slug);
@@ -88,7 +89,10 @@ export async function runSiteSeoAuditStrict(): Promise<SiteAuditSummary> {
     listArticlesForAuditStrict(),
   ]);
 
-  const seoMeta = safeSeoMeta(settings[SEO_META_KEY]);
+  const seoMeta = parseSeoMetaStrict(settings[SEO_META_KEY]);
+  const today = todayInOrg();
+  const jobsFromFeed = usesJobFeed();
+  const publishedArticleSlugs = articles.filter((a) => a.published).map((a) => a.slug);
 
   // First pass: collect focus phrases and effective titles to flag site-wide duplicates.
   const phraseOwners: PhraseOwner[] = [];
@@ -149,6 +153,8 @@ export async function runSiteSeoAuditStrict(): Promise<SiteAuditSummary> {
       focusPhrase: meta.focusPhrase,
       duplicateFocusPeers: peers,
       noindex: meta.noindex,
+      published: true,
+      today,
       blocks,
     });
     rows.push({
@@ -184,6 +190,9 @@ export async function runSiteSeoAuditStrict(): Promise<SiteAuditSummary> {
       focusPhrase: entry.focusPhrase ?? '',
       duplicateFocusPeers: peers,
       noindex: p.noindex,
+      published: p.published,
+      jobsFromFeed,
+      today,
       blocks: p.blocks,
     });
     rows.push({
@@ -220,6 +229,9 @@ export async function runSiteSeoAuditStrict(): Promise<SiteAuditSummary> {
       focusPhrase: entry.focusPhrase ?? '',
       duplicateFocusPeers: peers,
       noindex: false,
+      published: a.published,
+      today,
+      publishedArticleSlugs,
       article: {
         title: a.title,
         excerpt: a.excerpt,

@@ -7,15 +7,18 @@ import {
   MAX_SEO_TITLE,
   moveSeoMeta,
   normalizePhrase,
+  parseSeoMetaStrict,
   safeSeoMeta,
   seoKey,
   updateSeoMeta,
 } from './seo-meta';
 
-describe('safeSeoMeta', () => {
-  it('returns an empty object for blank or unreadable JSON', () => {
-    expect(safeSeoMeta(undefined)).toEqual({});
-    expect(safeSeoMeta('')).toEqual({});
+describe('safeSeoMeta & parseSeoMetaStrict', () => {
+  it('returns empty for blank input, throws strictly on corrupt JSON, and falls back leniently for public reads', () => {
+    expect(parseSeoMetaStrict(undefined)).toEqual({});
+    expect(parseSeoMetaStrict('')).toEqual({});
+    expect(() => parseSeoMetaStrict('{broken')).toThrow();
+    expect(() => parseSeoMetaStrict('[]')).toThrow();
     expect(safeSeoMeta('{broken')).toEqual({});
     expect(safeSeoMeta('[]')).toEqual({});
   });
@@ -39,7 +42,7 @@ describe('safeSeoMeta', () => {
       'page:home': { title: '   ', description: '' },
       'page:menu': { title: 'dropped because menu' },
     });
-    const parsed = safeSeoMeta(raw);
+    const parsed = parseSeoMetaStrict(raw);
     expect(parsed).toEqual({
       'page:about-fostering': {
         title: 'About Fostering | Safe Harbours',
@@ -68,19 +71,15 @@ describe('safeSeoMeta', () => {
 });
 
 describe('updateSeoMeta', () => {
-  it('saves and clears main-page overrides without mutating the input map', () => {
-    const start = { 'page:home': { focusPhrase: 'foster care Ontario' } };
-    const r1 = updateSeoMeta(start, 'page', 'about-fostering', {
-      title: 'About Fostering in Ontario | Safe Harbours',
-      description: 'Learn how treatment foster care works in Ontario.',
-      focusPhrase: 'about fostering Ontario',
-    });
+  it('saves only patched fields without overwriting omitted fields or mutating input', () => {
+    const start = { 'page:about-fostering': { title: 'Original title', description: 'Original desc' } };
+    const r1 = updateSeoMeta(start, 'page', 'about-fostering', { focusPhrase: 'about fostering Ontario' });
     expect(r1.ok).toBe(true);
     if (!r1.ok) return;
-    expect(start).toEqual({ 'page:home': { focusPhrase: 'foster care Ontario' } });
+    expect(start['page:about-fostering']).toEqual({ title: 'Original title', description: 'Original desc' });
     expect(getSeoEntry(r1.map, 'page', 'about-fostering')).toEqual({
-      title: 'About Fostering in Ontario | Safe Harbours',
-      description: 'Learn how treatment foster care works in Ontario.',
+      title: 'Original title',
+      description: 'Original desc',
       focusPhrase: 'about fostering Ontario',
     });
 
@@ -109,24 +108,30 @@ describe('updateSeoMeta', () => {
 });
 
 describe('moveSeoMeta', () => {
-  it('carries focus phrase to the new slug and reports whether anything changed', () => {
+  it('carries focus phrase to the new slug and clears stale destination entries', () => {
     const start = { 'article:old-slug': { focusPhrase: 'ontario fostering' } };
     const moved = moveSeoMeta(start, 'article', 'old-slug', 'new-slug');
     expect(moved.changed).toBe(true);
     expect(moved.map).toEqual({ 'article:new-slug': { focusPhrase: 'ontario fostering' } });
-    expect(moveSeoMeta(start, 'article', 'missing', 'other').changed).toBe(false);
+
+    // Moving a page with no entry onto a slug that has a stale entry clears the stale entry.
+    const stale = { 'article:new-slug': { focusPhrase: 'old deleted page' } };
+    const cleared = moveSeoMeta(stale, 'article', 'clean-slug', 'new-slug');
+    expect(cleared.changed).toBe(true);
+    expect(cleared.map).toEqual({});
   });
 });
 
 describe('duplicate focus phrases', () => {
-  it('normalizes case, spaces, smart quotes, and dashes', () => {
-    expect(normalizePhrase('  Foster Care’s  Guide — Ontario ')).toBe("foster care's guide - ontario");
+  it('normalizes case, spaces, smart quotes, dashes, and surrounding punctuation', () => {
+    expect(normalizePhrase('  Foster Care’s  Guide — Ontario? ')).toBe("foster care's guide - ontario");
+    expect(normalizePhrase('Who can foster?')).toBe(normalizePhrase('who can foster'));
   });
 
-  it('flags peers sharing the same focus phrase and ignores unique or blank ones', () => {
+  it('flags peers sharing the same focus phrase even with differing trailing punctuation', () => {
     const dups = findDuplicatePhrases([
-      { key: seoKey('page', 'home'), label: 'Home', phrase: 'Foster Care Ontario' },
-      { key: seoKey('page', 'about-fostering'), label: 'About Fostering', phrase: 'foster  care ontario' },
+      { key: seoKey('page', 'home'), label: 'Home', phrase: 'Who can foster?' },
+      { key: seoKey('page', 'about-fostering'), label: 'About Fostering', phrase: 'who can foster' },
       { key: seoKey('article', 'unique'), label: 'Unique', phrase: 'treatment foster care' },
       { key: seoKey('page', 'contact-us'), label: 'Contact', phrase: '' },
     ]);

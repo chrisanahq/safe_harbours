@@ -5,6 +5,9 @@
 //   • the /admin/seo site-wide audit screen (SSR),
 //   • unit tests (Vitest).
 //
+// Section extraction walks BLOCK_SPECS from lib/blocks.ts (the single source
+// of truth for section types — never a second switch statement).
+//
 // Grounded in:
 //   • Yoast SEO & readability criteria (yoast.com/features/seo-analysis/)
 //   • Google Search Central structured data & AI search guidance
@@ -12,10 +15,13 @@
 //     improve AI citation rates; keyword stuffing lowers them).
 import { decodeHTML } from 'entities';
 import { site } from '../data/site';
-import { cleanDate, type KindAndBody } from './blocks';
-import { jobOf } from './job-pages';
+import { cleanHtmlText } from './article-contents';
+import { BLOCK_SPECS, cleanDate, isBlockKind, type BlockSpec, type FieldSpec, type KindAndBody } from './blocks';
+import { todayInOrg } from './dates';
+import { isClosed, jobOf, jobPostingSchema } from './job-pages';
+import { str } from './json-response';
 import { isRecord } from './plain-object';
-import { toPlainText } from './sanitize';
+import { onThisSite } from './redirect-target';
 import { normalizePhrase, SITE_DESC, type SeoKind } from './seo-meta';
 
 export type CheckStatus = 'good' | 'ok' | 'bad';
@@ -65,7 +71,9 @@ export interface SeoReport {
 export interface ExtractedContent {
   h1s: string[];
   subheadings: string[];
+  /** Paragraph-level prose used for intro-answer and paragraph-length readability checks. */
   paragraphs: string[];
+  /** All visible text in document order (headings, paragraphs, lists, tables, cards, FAQs). */
   fullText: string;
   wordCount: number;
   listItemCount: number;
@@ -78,7 +86,7 @@ export interface ExtractedContent {
   hasLocationGrounding: boolean;
   hasOrgMention: boolean;
   schemas: string[];
-  jobMissingPosted: boolean;
+  jobState: 'none' | 'open-schema' | 'missing-required' | 'closed' | 'hidden-by-feed';
 }
 
 export interface EvaluateInput {
@@ -99,6 +107,16 @@ export interface EvaluateInput {
   duplicateFocusPeers?: string[];
   /** True when `<meta robots noindex>` is emitted. */
   noindex?: boolean;
+  /** Whether a live published version currently exists (default true for fixed pages & unspecified). */
+  published?: boolean;
+  /** True when FileDrop owns /careers job listings (so locally authored job pages aren't visible). */
+  jobsFromFeed?: boolean;
+  /** Current day in Ontario ('YYYY-MM-DD') for checking closed job postings. */
+  today?: string;
+  /** Whether the public route emits BreadcrumbList JSON-LD. */
+  hasBreadcrumbs?: boolean;
+  /** Slugs of currently published articles (so unpublished related articles aren't counted as live links). */
+  publishedArticleSlugs?: string[];
   /** For fixed & campaign pages: their ordered sections. */
   blocks?: KindAndBody[];
   /** For resource articles: their metadata & HTML body. */
@@ -126,12 +144,7 @@ const LOCATION_RE = /\b(?:ontario|hamilton|toronto|mississauga|burlington|oakvil
 const ORG_RE = /\bsafe harbours\b/i;
 const NUMBER_FACT_RE = /(?:\b24\/7\b|\$\s?\d|\b\d+(?:\.\d+)?%|\b\d+\+?\s*(?:years?|hours?|days?|weeks?|months?|steps?|families|children|youth|agencies|homes|programs|minutes)\b)/i;
 
-const OWN_HOST = new URL(site.url).hostname.replace(/^www\./, '');
-
-/** Decode HTML entities and collapse markup to clean plain text. */
-export function cleanWords(html = ''): string {
-  return decodeHTML(toPlainText(html)).replace(/\s+/g, ' ').trim();
-}
+const SPECS: Record<string, BlockSpec> = BLOCK_SPECS;
 
 function wordsOf(text: string): string[] {
   const cleaned = text.replace(/[^\p{L}\p{N}'-]+/gu, ' ').trim();
@@ -145,86 +158,76 @@ function splitSentences(text: string): string[] {
     .filter((s) => wordsOf(s).length >= 3);
 }
 
-function isInternalHref(raw: string): boolean {
-  const href = raw.trim();
-  if (!href || href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('tel:')) return false;
-  if (/^\/(?!\/)/.test(href)) return true;
-  try {
-    const host = new URL(href).hostname.replace(/^www\./, '');
-    return host === OWN_HOST;
-  } catch {
-    return false;
-  }
-}
-
-function isExternalHref(raw: string): boolean {
-  const href = raw.trim();
-  if (!/^https?:\/\//i.test(href)) return false;
-  try {
-    const host = new URL(href).hostname.replace(/^www\./, '');
-    return host !== OWN_HOST;
-  } catch {
-    return false;
-  }
-}
-
+/** Classify a link using redirect-target.ts `onThisSite` (ignoring anchors/mailto/tel). */
 function recordLink(href: unknown, internal: Set<string>, external: Set<string>): void {
-  if (typeof href !== 'string') return;
-  const trimmed = href.trim();
-  if (isInternalHref(trimmed)) internal.add(trimmed);
-  else if (isExternalHref(trimmed)) external.add(trimmed);
+  const trimmed = str(href).trim();
+  if (!trimmed || trimmed.startsWith('#') || /^(?:mailto|tel|javascript):/i.test(trimmed)) return;
+  const local = onThisSite(trimmed);
+  if (local) {
+    internal.add(local.path);
+  } else if (/^https?:\/\//i.test(trimmed)) {
+    external.add(trimmed);
+  }
 }
 
-function extractFromHtml(
-  html: string,
-  out: {
-    subheadings: string[];
-    paragraphs: string[];
-    listItems: number;
-    images: { src: string; alt: string }[];
-    internal: Set<string>;
-    external: Set<string>;
-    hasQuotes: boolean;
-  },
-): void {
+interface HtmlAccumulator {
+  subheadings: string[];
+  paragraphs: string[];
+  textChunks: string[];
+  listItemCount: number;
+  images: { src: string; alt: string }[];
+  internal: Set<string>;
+  external: Set<string>;
+  hasQuotes: boolean;
+}
+
+/**
+ * Extract headings, prose paragraphs, list/table items, images, links, and ALL
+ * visible text from a rich-HTML snippet in document order.
+ */
+function extractFromHtml(html: string, acc: HtmlAccumulator): void {
   if (!html) return;
+
+  // Preserve ALL visible text (including <ul>/<ol>/<li> and <table> cells alongside <p>)!
+  const allVisible = cleanHtmlText(html);
+  if (allVisible) acc.textChunks.push(allVisible);
 
   // Subheadings inside rich text (h2-h4)
   const headingRe = /<h([2-4])(?:\s[^>]*)?>([\s\S]*?)<\/h\1>/gi;
   let m: RegExpExecArray | null;
   while ((m = headingRe.exec(html)) !== null) {
-    const t = cleanWords(m[2]);
-    if (t) out.subheadings.push(t);
+    const t = cleanHtmlText(m[2]);
+    if (t) acc.subheadings.push(t);
   }
 
   // Blockquotes
-  if (/<blockquote\b/i.test(html)) out.hasQuotes = true;
+  if (/<blockquote\b/i.test(html)) acc.hasQuotes = true;
 
   // List items & tables count as structured/scannable items
   const liMatches = html.match(/<li\b/gi);
-  if (liMatches) out.listItems += liMatches.length;
+  if (liMatches) acc.listItemCount += liMatches.length;
   const trMatches = html.match(/<tr\b/gi);
-  if (trMatches && trMatches.length >= 2) out.listItems += trMatches.length - 1;
+  if (trMatches && trMatches.length >= 2) acc.listItemCount += trMatches.length - 1;
 
-  // Paragraphs (and list items when there are no <p> tags)
+  // Paragraphs (used for opening-summary and paragraph-length readability checks)
   const paraRe = /<(?:p|blockquote)(?:\s[^>]*)?>([\s\S]*?)<\/(?:p|blockquote)>/gi;
   let foundPara = false;
   while ((m = paraRe.exec(html)) !== null) {
-    const t = cleanWords(m[1]);
+    const t = cleanHtmlText(m[1]);
     if (t) {
-      out.paragraphs.push(t);
+      acc.paragraphs.push(t);
       foundPara = true;
     }
   }
   if (!foundPara) {
-    const stripped = cleanWords(html.replace(/<h[1-6][^>]*>[\s\S]*?<\/h[1-6]>/gi, ' '));
-    if (stripped) out.paragraphs.push(stripped);
+    const withoutHeadings = cleanHtmlText(html.replace(/<h[1-6][^>]*>[\s\S]*?<\/h[1-6]>/gi, ' '));
+    if (withoutHeadings) acc.paragraphs.push(withoutHeadings);
   }
 
   // Links inside rich text
   const hrefRe = /<a\b[^>]*?\shref=(["'])(.*?)\1/gi;
   while ((m = hrefRe.exec(html)) !== null) {
-    recordLink(decodeHTML(m[2]), out.internal, out.external);
+    recordLink(decodeHTML(m[2]), acc.internal, acc.external);
   }
 
   // Inline images (articles)
@@ -233,67 +236,128 @@ function extractFromHtml(
     const attrs = m[1];
     const src = /\ssrc=(["'])(.*?)\1/i.exec(attrs)?.[2] ?? '';
     const alt = decodeHTML(/\salt=(["'])(.*?)\1/i.exec(attrs)?.[2] ?? '').trim();
-    if (src) out.images.push({ src, alt });
+    if (src) acc.images.push({ src, alt });
   }
 }
 
 function recordZigImage(v: unknown, images: { src: string; alt: string }[]): void {
   if (!isRecord(v)) return;
-  const src =
-    (typeof v.jpg === 'string' && v.jpg) ||
-    (typeof v.src === 'string' && v.src) ||
-    (typeof v.webp === 'string' && v.webp) ||
-    (typeof v.webpset === 'string' && v.webpset) ||
-    '';
+  const src = str(v.jpg) || str(v.src) || str(v.webp) || str(v.webpset);
   if (!src) return;
-  const alt = typeof v.alt === 'string' ? cleanWords(v.alt) : '';
-  images.push({ src, alt });
+  images.push({ src, alt: cleanHtmlText(str(v.alt)) });
 }
 
-function textVal(data: Record<string, unknown>, key: string): string {
-  const v = data[key];
-  return typeof v === 'string' ? cleanWords(v) : '';
+interface ExtractBlockOpts {
+  path: string;
+  pageTitle?: string;
+  hasBreadcrumbs?: boolean;
+  jobsFromFeed?: boolean;
+  today?: string;
 }
 
-function rawStr(data: Record<string, unknown>, key: string): string {
-  const v = data[key];
-  return typeof v === 'string' ? v : '';
-}
-
-/** Extract structured SEO/AI signals from a block-composed page (main or campaign). */
-export function extractFromBlocks(blocks: KindAndBody[], path: string): ExtractedContent {
+/**
+ * Walk a page's blocks using BLOCK_SPECS (lib/blocks.ts — the single list of
+ * section types) so every field on every section type is extracted automatically.
+ */
+export function extractFromBlocks(blocks: KindAndBody[], opts: ExtractBlockOpts): ExtractedContent {
   const h1s: string[] = [];
   const subheadings: string[] = [];
   const paragraphs: string[] = [];
+  const textChunks: string[] = [];
   const images: { src: string; alt: string }[] = [];
   const internal = new Set<string>();
   const external = new Set<string>();
-  const extraTextParts: string[] = [];
-  let listItemCount = 0;
   let faqCount = 0;
-  let hasQuotes = false;
-  let jobMissingPosted = false;
   const schemas = new Set<string>(['Organization']);
 
-  const htmlCollector = {
+  const acc: HtmlAccumulator = {
     subheadings,
     paragraphs,
-    listItems: 0,
+    textChunks,
+    listItemCount: 0,
     images,
     internal,
     external,
     hasQuotes: false,
   };
 
-  const addHtml = (html: string) => {
-    htmlCollector.listItems = 0;
-    htmlCollector.hasQuotes = false;
-    extractFromHtml(html, htmlCollector);
-    listItemCount += htmlCollector.listItems;
-    if (htmlCollector.hasQuotes) hasQuotes = true;
-  };
+  const job = jobOf(blocks);
+  const isJobPage = job !== null;
+
+  function walkFields(kind: string, fields: FieldSpec[], data: Record<string, unknown>): void {
+    // Pair FAQ Q&A inside a repeater item so blank Q or blank A doesn't count as an FAQ.
+    let pendingFaqQ = '';
+    let pendingFaqA = '';
+
+    for (const field of fields) {
+      const val = data[field.n];
+      if (val === undefined || val === null) continue;
+
+      if (field.t === 'repeater') {
+        if (!Array.isArray(val)) continue;
+        for (const item of val) {
+          if (!isRecord(item)) continue;
+          if (field.item?.some((sf) => sf.t !== 'image' && sf.t !== 'bgimage')) {
+            acc.listItemCount += 1;
+          }
+          walkFields(kind, field.item ?? [], item);
+        }
+        continue;
+      }
+
+      if (field.t === 'image') {
+        // ContactHero hides its image when showImage is explicitly false.
+        if (kind === 'contactHero' && data.showImage === false) continue;
+        recordZigImage(val, images);
+        continue;
+      }
+
+      if (field.t === 'url') {
+        // Embedded third-party widgets (Google Maps, Calendly) have `hosts` and aren't page links.
+        if (field.hosts) continue;
+        // CTA/button URLs only render an <a> when their label is non-empty (Cta.astro, etc.).
+        if (field.linkNeeds && !cleanHtmlText(str(data[field.linkNeeds]))) continue;
+        recordLink(val, internal, external);
+        continue;
+      }
+
+      if (field.t === 'rich') {
+        const html = str(val);
+        if (!html) continue;
+        if (field.seo === 'faq-a') {
+          pendingFaqA = cleanHtmlText(html);
+        }
+        extractFromHtml(html, acc);
+        continue;
+      }
+
+      if (field.t === 'plain' || field.t === 'text') {
+        const text = cleanHtmlText(str(val));
+        if (!text) continue;
+        textChunks.push(text);
+        if (field.seo === 'h1') {
+          // TextBlock renders <h2> on job detail pages and <h1> everywhere else (TextBlock.astro).
+          if (kind === 'textBlock' && isJobPage) subheadings.push(text);
+          else h1s.push(text);
+        } else if (field.seo === 'h2') {
+          subheadings.push(text);
+        } else if (field.seo === 'quote') {
+          acc.hasQuotes = true;
+          paragraphs.push(text);
+        } else if (field.seo === 'faq-q') {
+          pendingFaqQ = text;
+          subheadings.push(text);
+        } else if (field.t === 'text') {
+          paragraphs.push(text);
+        }
+      }
+    }
+
+    if (pendingFaqQ && pendingFaqA) faqCount += 1;
+  }
 
   for (const block of blocks) {
+    if (block.kind === 'menu') continue;
     let data: unknown;
     try {
       data = JSON.parse(block.body);
@@ -302,349 +366,129 @@ export function extractFromBlocks(blocks: KindAndBody[], path: string): Extracte
     }
     if (!isRecord(data)) continue;
 
-    switch (block.kind) {
-      case 'hero':
-      case 'heroForm': {
-        const h = textVal(data, 'heading');
-        if (h) h1s.push(h);
-        const lead = textVal(data, 'lead');
-        if (lead) extraTextParts.push(lead);
-        addHtml(rawStr(data, 'intro'));
-        break;
+    if (isBlockKind(block.kind)) {
+      const spec = SPECS[block.kind];
+      if (spec.locked) {
+        // Legacy custom section (`richSection`): extract readable HTML from `body` if present.
+        extractFromHtml(str(data.body), acc);
+      } else {
+        walkFields(block.kind, spec.fields, data);
       }
-      case 'homeHero': {
-        const h = textVal(data, 'heading');
-        if (h) h1s.push(h);
-        addHtml(rawStr(data, 'intro'));
-        const fh = textVal(data, 'featureHeading');
-        if (fh) subheadings.push(fh);
-        addHtml(rawStr(data, 'featureBody'));
-        recordZigImage(data.img, images);
-        break;
-      }
-      case 'contactHero': {
-        const h = textVal(data, 'heading');
-        if (h) h1s.push(h);
-        addHtml(rawStr(data, 'description'));
-        const addr = textVal(data, 'address');
-        if (addr) extraTextParts.push(addr);
-        if (data.showImage !== false) recordZigImage(data.img, images);
-        break;
-      }
-      case 'textBlock': {
-        const h = textVal(data, 'heading');
-        if (h) {
-          if (h1s.length === 0) h1s.push(h);
-          else subheadings.push(h);
-        }
-        addHtml(rawStr(data, 'body'));
-        break;
-      }
-      case 'heading': {
-        const h = textVal(data, 'text');
-        if (h) subheadings.push(h);
-        break;
-      }
-      case 'text': {
-        addHtml(rawStr(data, 'html'));
-        break;
-      }
-      case 'banner':
-      case 'imageText':
-      case 'imageBlock': {
-        const h = textVal(data, 'heading');
-        if (h) subheadings.push(h);
-        addHtml(rawStr(data, 'body'));
-        recordZigImage(data.img, images);
-        break;
-      }
-      case 'cta':
-      case 'introBand': {
-        const h = textVal(data, 'heading');
-        if (h) subheadings.push(h);
-        addHtml(rawStr(data, 'body'));
-        recordLink(data.href, internal, external);
-        recordZigImage(data.img, images);
-        break;
-      }
-      case 'valueCards': {
-        const h = textVal(data, 'heading');
-        if (h) subheadings.push(h);
-        if (Array.isArray(data.cards)) {
-          for (const card of data.cards) {
-            if (!isRecord(card)) continue;
-            listItemCount += 1;
-            const title = textVal(card, 'title');
-            if (title) extraTextParts.push(title);
-            addHtml(rawStr(card, 'text'));
-            recordZigImage(card.img, images);
-          }
-        }
-        break;
-      }
-      case 'steps': {
-        const h = textVal(data, 'heading');
-        if (h) subheadings.push(h);
-        if (Array.isArray(data.steps)) {
-          for (const step of data.steps) {
-            if (!isRecord(step)) continue;
-            listItemCount += 1;
-            const sh = textVal(step, 'heading');
-            if (sh) subheadings.push(sh);
-            addHtml(rawStr(step, 'body'));
-            recordZigImage(step.img, images);
-          }
-        }
-        break;
-      }
-      case 'largeList': {
-        const h = textVal(data, 'heading');
-        if (h) subheadings.push(h);
-        if (Array.isArray(data.items)) {
-          for (const item of data.items) {
-            if (!isRecord(item)) continue;
-            listItemCount += 1;
-            const t = [textVal(item, 'heading'), textVal(item, 'text')].filter(Boolean).join(': ');
-            if (t) paragraphs.push(t);
-          }
-        }
-        recordLink(data.href, internal, external);
-        break;
-      }
-      case 'reasonsBanner': {
-        const h = textVal(data, 'heading');
-        if (h) subheadings.push(h);
-        if (Array.isArray(data.reasons)) {
-          for (const r of data.reasons) {
-            if (!isRecord(r)) continue;
-            listItemCount += 1;
-            const rt = textVal(r, 'title');
-            const rx = textVal(r, 'text');
-            if (rt) subheadings.push(rt);
-            if (rx) paragraphs.push(rx);
-          }
-        }
-        break;
-      }
-      case 'columnLists': {
-        const h = textVal(data, 'heading');
-        if (h) subheadings.push(h);
-        addHtml(rawStr(data, 'intro'));
-        if (Array.isArray(data.columns)) {
-          for (const col of data.columns) {
-            if (!isRecord(col)) continue;
-            const ct = textVal(col, 'title');
-            if (ct) subheadings.push(ct);
-            addHtml(rawStr(col, 'body'));
-          }
-        }
-        addHtml(rawStr(data, 'outro'));
-        break;
-      }
-      case 'faqs': {
-        const h = textVal(data, 'heading');
-        if (h) subheadings.push(h);
-        if (Array.isArray(data.items)) {
-          for (const item of data.items) {
-            if (!isRecord(item)) continue;
-            const q = textVal(item, 'q');
-            const aHtml = rawStr(item, 'a');
-            const a = cleanWords(aHtml);
-            if (q && a) {
-              faqCount += 1;
-              listItemCount += 1;
-              subheadings.push(q);
-              addHtml(aHtml);
-            }
-          }
-        }
-        break;
-      }
-      case 'safety': {
-        addHtml(rawStr(data, 'content'));
-        if (Array.isArray(data.cards)) {
-          for (const card of data.cards) {
-            if (!isRecord(card)) continue;
-            listItemCount += 1;
-            addHtml(rawStr(card, 'text'));
-          }
-        }
-        addHtml(rawStr(data, 'important'));
-        recordZigImage(data.img, images);
-        break;
-      }
-      case 'team': {
-        const h = textVal(data, 'heading');
-        if (h) subheadings.push(h);
-        if (Array.isArray(data.members)) {
-          for (const member of data.members) {
-            if (!isRecord(member)) continue;
-            listItemCount += 1;
-            const line = [textVal(member, 'name'), textVal(member, 'role')].filter(Boolean).join(' — ');
-            if (line) extraTextParts.push(line);
-          }
-        }
-        recordLink(data.href, internal, external);
-        break;
-      }
-      case 'testimonials': {
-        if (Array.isArray(data.items)) {
-          for (const item of data.items) {
-            if (!isRecord(item)) continue;
-            const q = textVal(item, 'quote');
-            if (q) {
-              hasQuotes = true;
-              paragraphs.push(q);
-            }
-          }
-        }
-        break;
-      }
-      case 'logos': {
-        const h = textVal(data, 'heading');
-        if (h) subheadings.push(h);
-        if (Array.isArray(data.logos)) {
-          for (const logo of data.logos) {
-            if (isRecord(logo)) recordZigImage(logo.img, images);
-          }
-        }
-        break;
-      }
-      case 'eventSection': {
-        const h = textVal(data, 'heading');
-        if (h) subheadings.push(h);
-        addHtml(rawStr(data, 'body'));
-        break;
-      }
-      case 'jobApplication': {
-        const t = textVal(data, 'title');
-        if (t) h1s.push(t);
-        addHtml(rawStr(data, 'intro'));
-        const details = ['city', 'towns', 'hours', 'schedule', 'payFrom', 'payTo']
-          .map((k) => textVal(data, k))
-          .filter(Boolean)
-          .join(' ');
-        if (details) extraTextParts.push(details);
-        break;
-      }
-      case 'careers': {
-        const h = textVal(data, 'heading');
-        if (h) h1s.push(h);
-        const intro = textVal(data, 'intro');
-        if (intro) paragraphs.push(intro);
-        for (const k of ['jobsHeading', 'collegeHeading', 'whyHeading']) {
-          const sh = textVal(data, k);
-          if (sh) subheadings.push(sh);
-        }
-        addHtml(rawStr(data, 'collegeText'));
-        const whyText = textVal(data, 'whyText');
-        if (whyText) paragraphs.push(whyText);
-        recordLink(data.collegeHref, internal, external);
-        recordZigImage(data.img, images);
-        recordZigImage(data.collegeImg, images);
-        if (Array.isArray(data.points)) {
-          for (const p of data.points) {
-            if (!isRecord(p)) continue;
-            listItemCount += 1;
-            const pt = textVal(p, 'title');
-            const px = textVal(p, 'text');
-            if (pt) subheadings.push(pt);
-            if (px) paragraphs.push(px);
-          }
-        }
-        break;
-      }
-      case 'resources': {
-        const h = textVal(data, 'heading');
-        if (h) h1s.push(h);
-        const intro = textVal(data, 'intro');
-        if (intro) paragraphs.push(intro);
-        const signUp = [textVal(data, 'signUp'), textVal(data, 'signUpMore')].filter(Boolean).join(' ');
-        if (signUp) subheadings.push(signUp);
+      if (block.kind === 'resources') {
         // The Resources page always lists links to published resource articles.
         internal.add('/resources');
-        break;
       }
-      case 'richSection': {
-        addHtml(rawStr(data, 'body'));
-        break;
+    } else {
+      // Unknown / retired section kind: still collect visible text instead of scoring 0 words.
+      for (const v of Object.values(data)) {
+        if (typeof v === 'string' && !/^(?:url\(|\/)/.test(v)) extractFromHtml(v, acc);
       }
     }
   }
 
   if (faqCount > 0) schemas.add('FAQPage');
-  const job = jobOf(blocks);
-  if (job) {
-    if (cleanDate(job.posted ?? '')) schemas.add('JobPosting');
-    else jobMissingPosted = true;
-  }
-  if (path !== '/' && path.startsWith('/')) schemas.add('BreadcrumbList');
 
-  const fullText = [...h1s, ...subheadings, ...paragraphs, ...extraTextParts].join('\n\n').trim();
+  let jobState: ExtractedContent['jobState'] = 'none';
+  if (job) {
+    const today = opts.today ?? todayInOrg();
+    if (opts.jobsFromFeed) {
+      jobState = 'hidden-by-feed';
+    } else if (isClosed(job, today)) {
+      jobState = 'closed';
+    } else {
+      const posting = jobPostingSchema({
+        job,
+        pageTitle: opts.pageTitle ?? '',
+        blocks,
+        url: `${site.url}${opts.path.startsWith('/') ? opts.path : `/${opts.path}`}`,
+        today,
+        directApply: true,
+      });
+      if (posting) {
+        schemas.add('JobPosting');
+        jobState = 'open-schema';
+      } else {
+        jobState = 'missing-required';
+      }
+    }
+  }
+
+  if (opts.hasBreadcrumbs) schemas.add('BreadcrumbList');
+
+  const fullText = textChunks.join('\n\n').trim();
   return {
     h1s,
     subheadings,
     paragraphs,
     fullText,
     wordCount: wordsOf(fullText).length,
-    listItemCount,
+    listItemCount: acc.listItemCount,
     faqCount,
     images,
     internalLinks: [...internal],
     externalLinks: [...external],
-    hasQuotes,
+    hasQuotes: acc.hasQuotes,
     hasConcreteNumbers: NUMBER_FACT_RE.test(fullText),
     hasLocationGrounding: LOCATION_RE.test(fullText),
     hasOrgMention: ORG_RE.test(fullText),
     schemas: [...schemas],
-    jobMissingPosted,
+    jobState,
   };
 }
 
 /** Extract structured SEO/AI signals from a resource article. */
-export function extractFromArticle(article: NonNullable<EvaluateInput['article']>): ExtractedContent {
-  const h1s = article.title.trim() ? [cleanWords(article.title)] : [];
+export function extractFromArticle(
+  article: NonNullable<EvaluateInput['article']>,
+  publishedArticleSlugs?: string[],
+): ExtractedContent {
+  const titleText = cleanHtmlText(article.title);
+  const h1s = titleText ? [titleText] : [];
   const subheadings: string[] = [];
   const paragraphs: string[] = [];
+  const textChunks: string[] = titleText ? [titleText] : [];
   const images: { src: string; alt: string }[] = [];
   const internal = new Set<string>();
   const external = new Set<string>();
 
-  const collector = {
+  const acc: HtmlAccumulator = {
     subheadings,
     paragraphs,
-    listItems: 0,
+    textChunks,
+    listItemCount: 0,
     images,
     internal,
     external,
     hasQuotes: false,
   };
-  extractFromHtml(article.body, collector);
+  extractFromHtml(article.body, acc);
 
+  // Only count related articles that are actually published (RelatedPosts.astro hides unpublished ones).
+  const publishedSet = publishedArticleSlugs ? new Set(publishedArticleSlugs) : null;
   for (const rel of article.related) {
-    if (rel.trim()) internal.add(`/resources/${rel.trim()}`);
+    const slug = rel.trim();
+    if (!slug) continue;
+    if (publishedSet && !publishedSet.has(slug)) continue;
+    internal.add(`/resources/${slug}`);
   }
 
-  const fullText = [...h1s, ...subheadings, ...paragraphs].join('\n\n').trim();
-  const schemas = ['Organization', 'Article', 'BreadcrumbList'];
-
+  const fullText = textChunks.join('\n\n').trim();
   return {
     h1s,
     subheadings,
     paragraphs,
     fullText,
     wordCount: wordsOf(fullText).length,
-    listItemCount: collector.listItems,
+    listItemCount: acc.listItemCount,
     faqCount: 0,
     images,
     internalLinks: [...internal],
     externalLinks: [...external],
-    hasQuotes: collector.hasQuotes,
+    hasQuotes: acc.hasQuotes,
     hasConcreteNumbers: NUMBER_FACT_RE.test(fullText),
     hasLocationGrounding: LOCATION_RE.test(fullText),
     hasOrgMention: ORG_RE.test(fullText),
-    schemas,
-    jobMissingPosted: false,
+    schemas: ['Organization', 'Article', 'BreadcrumbList'],
+    jobState: 'none',
   };
 }
 
@@ -662,10 +506,14 @@ function phraseMatchesText(phrase: string, text: string): boolean {
 function countPhraseOccurrences(phrase: string, text: string): number {
   const normPhrase = normalizePhrase(phrase);
   if (!normPhrase) return 0;
+  const normText = normalizePhrase(text);
   const escaped = normPhrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const exact = normalizePhrase(text).match(new RegExp(`\\b${escaped}\\b`, 'g'));
+  // Match whole-word boundaries using Unicode letter/number lookarounds instead of `\b`,
+  // so phrases containing punctuation or symbols still match reliably.
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'gu');
+  const exact = normText.match(re);
   if (exact && exact.length > 0) return exact.length;
-  // Fall back to counting paragraphs that contain every meaningful token of the phrase.
+  // Fall back to counting text lines that contain every meaningful token of the phrase.
   const tokens = wordsOf(normPhrase).filter((w) => w.length >= 3 && !STOP_WORDS.has(w));
   if (tokens.length < 2) return 0;
   return text
@@ -694,19 +542,29 @@ function displayUrl(path: string): string {
 
 /** Run the full Search (Yoast-style) and AI Citation (GEO/AEO) evaluation. */
 export function evaluateSeo(input: EvaluateInput): SeoReport {
-  const extracted = input.kind === 'article' && input.article
-    ? extractFromArticle(input.article)
-    : extractFromBlocks(input.blocks ?? [], input.path);
+  const isThankYou = input.kind === 'page' && input.item === 'thank-you-fostering';
+  const hasBreadcrumbs = input.hasBreadcrumbs ?? (input.path !== '/' && !isThankYou);
+  const published = input.published ?? true;
 
-  const title = cleanWords(input.title);
-  const description = cleanWords(input.description);
+  const extracted = input.kind === 'article' && input.article
+    ? extractFromArticle(input.article, input.publishedArticleSlugs)
+    : extractFromBlocks(input.blocks ?? [], {
+        path: input.path,
+        pageTitle: input.title,
+        hasBreadcrumbs,
+        jobsFromFeed: input.jobsFromFeed,
+        today: input.today,
+      });
+
+  const title = cleanHtmlText(input.title);
+  const description = cleanHtmlText(input.description);
   const usingFallbackDesc = Boolean(input.usingFallbackDesc) || description === '' || description === SITE_DESC;
   const truncatedDesc = /(?:\.\.\.|…)\s*$/.test(description);
   const focusPhrase = (input.focusPhrase ?? '').trim();
   const isBrief = input.kind === 'page' && BRIEF_PAGES.has(input.item);
   const isLegal = input.kind === 'page' && LEGAL_PAGES.has(input.item);
-  const isThankYou = input.kind === 'page' && input.item === 'thank-you-fostering';
   const noindex = Boolean(input.noindex);
+  const effectiveNoindex = noindex || extracted.jobState === 'closed' || extracted.jobState === 'hidden-by-feed';
 
   const searchItems: SeoCheckItem[] = [];
   const aiItems: SeoCheckItem[] = [];
@@ -714,7 +572,33 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
   // ---- SEARCH CHECKS (Yoast-style) -----------------------------------------
 
   // 1. Visibility
-  if (noindex) {
+  if (extracted.jobState === 'hidden-by-feed') {
+    searchItems.push({
+      id: 'visibility',
+      category: 'search',
+      status: 'ok',
+      label: 'Job pages are currently served from FileDrop',
+      detail: 'Visitors can’t see locally authored job pages while FileDrop job postings are turned on.',
+    });
+  } else if (extracted.jobState === 'closed') {
+    searchItems.push({
+      id: 'visibility',
+      category: 'search',
+      status: 'ok',
+      label: 'Job posting has closed',
+      detail: 'Closed job pages answer with 410 and noindex so search engines remove expired roles.',
+    });
+  } else if (!published) {
+    searchItems.push({
+      id: 'visibility',
+      category: 'search',
+      status: 'ok',
+      label: 'Draft — not published yet',
+      detail: noindex
+        ? 'Not live yet, and “Hide this page from search engines” is ticked.'
+        : 'Not live yet. Once you click Publish changes, search engines will be able to index it.',
+    });
+  } else if (noindex) {
     searchItems.push({
       id: 'visibility',
       category: 'search',
@@ -730,7 +614,7 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
       category: 'search',
       status: 'good',
       label: 'Open to search engines',
-      detail: 'This page can be indexed by Google and other search engines once published.',
+      detail: 'Published and open for Google and other search engines to index.',
     });
   }
 
@@ -917,7 +801,7 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
     });
   }
 
-  // 7. Images & alt text
+  // 7. Images & alt text (advisory `ok` when blank, since decorative images intentionally omit alt)
   const missingAlt = extracted.images.filter((img) => !img.alt).length;
   if (input.kind === 'article' && !input.article?.heroImage && extracted.images.length === 0) {
     searchItems.push({
@@ -931,9 +815,9 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
     searchItems.push({
       id: 'images',
       category: 'search',
-      status: missingAlt === extracted.images.length ? 'bad' : 'ok',
-      label: `${missingAlt} of ${extracted.images.length} ${extracted.images.length === 1 ? 'picture lacks' : 'pictures lack'} a description`,
-      detail: 'Add alt text describing what each photo shows — it helps screen readers and image search.',
+      status: 'ok',
+      label: `${missingAlt} of ${extracted.images.length} ${extracted.images.length === 1 ? 'picture has' : 'pictures have'} no description`,
+      detail: 'Add alt text describing what each photo shows unless it is purely decorative.',
     });
   } else if (extracted.images.length > 0) {
     searchItems.push({
@@ -1010,7 +894,7 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
     }
 
     const bodyCount = countPhraseOccurrences(focusPhrase, extracted.fullText);
-    const phraseWords = Math.max(1, wordsOf(focusPhrase).length);
+    const phraseWords = Math.max(1, wordsOf(normalizePhrase(focusPhrase)).length);
     const density = extracted.wordCount >= 80 ? (bodyCount * phraseWords * 100) / extracted.wordCount : 0;
     if (bodyCount === 0) {
       searchItems.push({
@@ -1228,13 +1112,21 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
         detail: 'Author and date are set; adding a category helps group related guides.',
       });
     }
-  } else if (extracted.jobMissingPosted) {
+  } else if (extracted.jobState === 'missing-required') {
     aiItems.push({
       id: 'ai-trust',
       category: 'ai',
       status: 'bad',
-      label: 'Job posting date is blank',
-      detail: 'Set “Date posted” in the job section — Google and AI job searches skip job listings without a posting date.',
+      label: 'Job posting needs a date and description',
+      detail: 'Set “Date posted” and write a job description — Google and AI job search skip listings without both.',
+    });
+  } else if (extracted.jobState === 'closed') {
+    aiItems.push({
+      id: 'ai-trust',
+      category: 'ai',
+      status: 'ok',
+      label: 'Job applications have closed',
+      detail: 'JobPosting structured data turns off automatically once the closing date passes.',
     });
   } else if (extracted.hasOrgMention || extracted.hasLocationGrounding) {
     aiItems.push({
@@ -1261,7 +1153,7 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
       id: 'ai-schema',
       category: 'ai',
       status: 'good',
-      label: `Structured data active (${schemaList})`,
+      label: `Structured data ${published ? 'active' : 'ready'} (${schemaList})`,
       detail: 'Published automatically as machine-readable JSON-LD so Google and AI systems read key facts reliably.',
     });
   } else {
@@ -1277,7 +1169,33 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
   }
 
   // 7. AI crawler & index access
-  if (noindex) {
+  if (extracted.jobState === 'hidden-by-feed') {
+    aiItems.push({
+      id: 'ai-crawlers',
+      category: 'ai',
+      status: 'ok',
+      label: 'Replaced by FileDrop job listings',
+      detail: 'Excluded from /sitemap.xml and /llms.txt while FileDrop supplies the site’s open jobs.',
+    });
+  } else if (extracted.jobState === 'closed') {
+    aiItems.push({
+      id: 'ai-crawlers',
+      category: 'ai',
+      status: 'ok',
+      label: 'Closed job left out of AI & search indexes',
+      detail: 'Closed postings drop out of /sitemap.xml and /llms.txt automatically.',
+    });
+  } else if (!published) {
+    aiItems.push({
+      id: 'ai-crawlers',
+      category: 'ai',
+      status: effectiveNoindex ? 'bad' : 'ok',
+      label: effectiveNoindex ? 'Draft & hidden from AI search indexes' : 'Draft — not in /sitemap.xml or /llms.txt yet',
+      detail: effectiveNoindex
+        ? 'Not published yet, and “Hide from search engines” is ticked.'
+        : 'Once published, this server-rendered page will appear in /sitemap.xml and /llms.txt for AI crawlers.',
+    });
+  } else if (effectiveNoindex) {
     aiItems.push({
       id: 'ai-crawlers',
       category: 'ai',
@@ -1293,14 +1211,14 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
       category: 'ai',
       status: 'ok',
       label: 'Reachable by AI bots, but off the Resources list',
-      detail: 'Included in /sitemap.xml and /llms.txt once published, but “Place in the list” is blank so visitors won’t see it on /resources.',
+      detail: 'Included in /sitemap.xml and /llms.txt, but “Place in the list” is blank so visitors won’t see it on /resources.',
     });
   } else {
     aiItems.push({
       id: 'ai-crawlers',
       category: 'ai',
       status: 'good',
-      label: 'Open to AI bots & indexed',
+      label: 'Open to AI bots & eligible for indexing',
       detail: 'Server-rendered HTML welcomed in robots.txt (ChatGPT, Perplexity, Claude, Google) and listed in /sitemap.xml and /llms.txt.',
     });
   }

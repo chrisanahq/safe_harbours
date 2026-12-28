@@ -5,7 +5,6 @@
 // WordPress (db/seed-articles.sql), `<h2 id="…">` with WordPress's own id.
 import { decodeHTML } from 'entities';
 import { pictureImg } from './picture';
-import { toPlainText } from './sanitize';
 
 export interface Heading {
   id: string;
@@ -14,6 +13,22 @@ export interface Heading {
 
 const H2 = /<h2(\s[^>]*)?>([\s\S]*?)<\/h2>/g;
 const OWN_ID = /\sid="([^"]*)"/;
+// Block-level tags & line breaks separate words; inline tags (<a>, <strong>, <sup>…)
+// are dropped without inserting stray spaces before punctuation ("contact page, 10th").
+const BLOCK_TAG = /<\/?(?:address|article|aside|blockquote|br|dd|div|dl|dt|figcaption|figure|footer|h[1-6]|header|hr|li|main|nav|ol|p|pre|section|table|tbody|td|tfoot|th|thead|tr|ul)(?:\s[^<>]*)?\/?>/gi;
+const ANY_TAG = /<!--[\s\S]*?-->|<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>/gi;
+
+/**
+ * Strip HTML to readable plain text with entities decoded. Block boundaries and
+ * `<br>` become spaces; inline tags disappear without introducing spaces before
+ * punctuation. Shared by article headings, word counts, JSON-LD, and SEO checks.
+ */
+export function cleanHtmlText(html = ''): string {
+  return decodeHTML(html.replace(BLOCK_TAG, ' ').replace(ANY_TAG, ''))
+    .replace(/\u00a0/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 /**
  * A heading's id, made as WordPress makes them, so links to its articles' sections
@@ -29,18 +44,12 @@ export function headingId(text: string): string {
 // must not take them.
 const PAGE_IDS = ['content', 'consent', 'consent-accept', 'consent-decline', 'blog-toc-title', 'nl-name', 'nl-email'];
 
-/** A heading's words: tags dropped (a line break is a space), entities read, spaces collapsed. "10<sup>th</sup>" reads "10th". */
-const headingText = (inner: string) =>
-  decodeHTML(inner.replace(/<br\b[^>]*>/gi, ' ').replace(/<[^>]*>/g, ''))
-    .replace(/\s+/g, ' ')
-    .trim();
-
 /** The body with an id on every section heading, and the headings in order, for the Contents list. */
 export function withContents(body: string): { body: string; headings: Heading[] } {
   const headings: Heading[] = [];
   const used = new Set<string>(PAGE_IDS);
   const out = body.replace(H2, (whole, attrs: string | undefined, inner: string) => {
-    const text = headingText(inner);
+    const text = cleanHtmlText(inner);
     if (!text) return whole;
     // A heading that has its own id (WordPress's) keeps it.
     const own = OWN_ID.exec(attrs ?? '')?.[1];
@@ -62,10 +71,15 @@ export function withContents(body: string): { body: string; headings: Heading[] 
 /** Words read in a minute, a common figure for reading on screen. */
 const WORDS_PER_MINUTE = 200;
 
+/** Total readable words in an HTML body (shared by readingMinutes and Article JSON-LD). */
+export function wordCount(body: string): number {
+  const text = cleanHtmlText(body);
+  return text ? text.split(/\s+/).length : 0;
+}
+
 /** Minutes to read the body, at least 1. */
 export function readingMinutes(body: string): number {
-  const words = decodeHTML(toPlainText(body)).split(/\s+/).filter(Boolean).length;
-  return Math.max(1, Math.round(words / WORDS_PER_MINUTE));
+  return Math.max(1, Math.round(wordCount(body) / WORDS_PER_MINUTE));
 }
 
 const IMG = /<img\b([^>]*)>/g;

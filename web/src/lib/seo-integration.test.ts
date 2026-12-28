@@ -2,26 +2,27 @@
 //   • main-page SEO overrides from settings.seo_meta render in ThemeLayout
 //   • Our Impact no longer borrows Our Story's WordPress description
 //   • FAQPage, Article, and BreadcrumbList JSON-LD + per-article OG tags emit on real pages
-//   • site-wide audit runs over real D1 tables and detects duplicates
-//   • changing an article/campaign address carries over its saved focus phrase
+//   • closed job pages do not emit FAQPage JSON-LD for hidden questions
+//   • atomic CAS seo_meta saves reject stale tabs (409) and keep concurrent saves to other pages
+//   • strict audit readers throw on unreadable stored JSON instead of scoring empty
+//   • address changes carry focus phrases and clear stale destination entries
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
-// @ts-expect-error -- jsdom comes without types
-import { JSDOM } from 'jsdom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { env } from '../../test/cloudflare-workers';
 import { testDb } from '../../test/d1';
+import { readHtml as read } from '../../test/dom';
 import { saveArticleDraft } from './articles';
-import { getSettingsStrict, replaceBlocks, setSettings } from './content';
-import { savePageDraft } from './landing-pages';
+import { clearSeoMetaKeyStatement, getSettingsStrict, replaceBlocks, saveSeoMetaAtomic, setSettings } from './content';
+import { listPagesForAuditStrict, savePageDraft } from './landing-pages';
 import { changeAddress } from './page-actions';
 import { publishDraft } from './publish';
 import { runSiteSeoAuditStrict } from './seo-audit';
 import { safeSeoMeta, SEO_META_KEY } from './seo-meta';
 
-const read = (html: string): Document => new (JSDOM as new (html: string) => { window: { document: Document } })(html).window.document;
 type Component = Parameters<AstroContainer['renderToResponse']>[0];
 const fixedPages = import.meta.glob<Component>('../pages/{about-fostering,our-impact}.astro', { import: 'default' });
 const articleRoute = import.meta.glob<Component>('../pages/resources/[[]slug[]].astro', { import: 'default' });
+const careerRoute = import.meta.glob<Component>('../pages/careers/[[]slug[]].astro', { import: 'default' });
 
 let db: ReturnType<typeof testDb>;
 beforeEach(() => {
@@ -117,10 +118,95 @@ describe('public SEO & AI signals on rendered pages', () => {
     expect(articleLd?.datePublished).toBe('2026-03-03');
     expect(schemas.some((s) => s['@type'] === 'BreadcrumbList')).toBe(true);
   });
+
+  it('does not emit FAQPage JSON-LD on closed job pages', async () => {
+    await savePageDraft({
+      slug: 'old-cook',
+      title: 'Old Cook',
+      description: 'Closed role.',
+      blocks: [
+        { kind: 'jobApplication', body: JSON.stringify({ title: 'Cook', city: 'Hamilton', posted: '2025-01-01', closes: '2025-01-02', intro: '<p>Cook</p>' }) },
+        { kind: 'faqs', body: JSON.stringify({ heading: 'FAQ', items: [{ q: 'Hidden question?', a: '<p>Hidden answer.</p>' }] }) },
+      ],
+      noindex: false,
+      inNav: false,
+    });
+    await publishDraft('campaign', 'old-cook', '');
+
+    const [loadCareer] = Object.values(careerRoute);
+    const container = await AstroContainer.create();
+    const res = await container.renderToResponse(await loadCareer(), {
+      request: new Request('https://www.safeharbours.ca/careers/old-cook'),
+      params: { slug: 'old-cook' },
+    });
+    const doc = read(await res.text());
+    const types = jsonLdBlocks(doc).map((s) => s['@type']);
+    expect(types).not.toContain('FAQPage');
+    expect(types).not.toContain('JobPosting');
+  });
 });
 
-describe('site-wide audit & address moves', () => {
-  it('audits all main pages, campaign pages, and articles and detects shared focus phrases', async () => {
+describe('atomic SEO saves, strict audit, and address moves', () => {
+  it('prevents stale-tab overwrites (409) and preserves concurrent saves to different pages', async () => {
+    const first = await saveSeoMetaAtomic({
+      kind: 'page',
+      item: 'home',
+      patch: { title: 'Home Title A' },
+      expected: {},
+    });
+    expect(first.ok).toBe(true);
+
+    // Concurrent save to another page succeeds without erasing Home.
+    const second = await saveSeoMetaAtomic({
+      kind: 'page',
+      item: 'careers',
+      patch: { title: 'Careers Title B' },
+      expected: {},
+    });
+    expect(second.ok).toBe(true);
+
+    // Stale tab expecting `{}` for Home is rejected with 409, leaving Home untouched.
+    const stale = await saveSeoMetaAtomic({
+      kind: 'page',
+      item: 'home',
+      patch: { focusPhrase: 'fostering' },
+      expected: {},
+    });
+    expect(stale.ok).toBe(false);
+    if (!stale.ok) expect(stale.status).toBe(409);
+
+    const stored = safeSeoMeta((await getSettingsStrict())[SEO_META_KEY]);
+    expect(stored).toEqual({
+      'page:home': { title: 'Home Title A' },
+      'page:careers': { title: 'Careers Title B' },
+    });
+
+    // Clearing one stale key removes only that key and leaves other pages intact.
+    const staleEntry = await saveSeoMetaAtomic({
+      kind: 'campaign',
+      item: 'old-deleted',
+      patch: { focusPhrase: 'old leftover' },
+      expected: {},
+    });
+    expect(staleEntry.ok).toBe(true);
+    await clearSeoMetaKeyStatement('campaign', 'old-deleted').run();
+    expect(safeSeoMeta((await getSettingsStrict())[SEO_META_KEY])).toEqual({
+      'page:home': { title: 'Home Title A' },
+      'page:careers': { title: 'Careers Title B' },
+    });
+  });
+
+  it('throws strictly on unreadable campaign blocks or corrupt seo_meta', async () => {
+    db.sqlite.exec("INSERT INTO pages (slug, state, title, description, blocks, noindex, in_nav, updated_at) VALUES ('bad', 'draft', 'Bad', '', '{}', 1, 0, '')");
+    await expect(listPagesForAuditStrict()).rejects.toThrow();
+    db.sqlite.exec("DELETE FROM pages WHERE slug = 'bad'");
+
+    await setSettings({ [SEO_META_KEY]: '{broken-json' });
+    await expect(runSiteSeoAuditStrict()).rejects.toThrow();
+    await expect(saveSeoMetaAtomic({ kind: 'page', item: 'home', patch: { title: 'x' } })).rejects.toThrow();
+  });
+
+  it('audits all main pages, campaign pages, and articles and atomically moves/clears seo_meta on address change', async () => {
     await savePageDraft({
       slug: 'spring-foster',
       title: 'Spring Fostering',
@@ -147,20 +233,22 @@ describe('site-wide audit & address moves', () => {
       [SEO_META_KEY]: JSON.stringify({
         'campaign:spring-foster': { focusPhrase: 'foster in Ontario' },
         'article:spring-guide': { focusPhrase: 'Foster in Ontario' },
+        'article:spring-guide-2026': { focusPhrase: 'stale leftover' },
       }),
     });
 
     const audit = await runSiteSeoAuditStrict();
-    expect(audit.total).toBeGreaterThanOrEqual(16); // 14 main pages + 1 campaign + 1 article
+    expect(audit.total).toBeGreaterThanOrEqual(16);
     expect(audit.duplicateFocusCount).toBe(2);
     const camp = audit.rows.find((r) => r.key === 'campaign:spring-foster');
     expect(camp?.duplicateFocusPeers).toEqual(['Spring Guide']);
 
-    // Changing the article's address carries its saved focus phrase along.
+    // Changing the article's address moves its focus phrase and overwrites any stale entry at the destination.
     const moved = await changeAddress('article', 'spring-guide', 'spring-guide-2026');
     expect(moved.ok).toBe(true);
     const stored = safeSeoMeta((await getSettingsStrict())[SEO_META_KEY]);
     expect(stored['article:spring-guide']).toBeUndefined();
     expect(stored['article:spring-guide-2026']).toEqual({ focusPhrase: 'Foster in Ontario' });
+    expect(stored['campaign:spring-foster']).toEqual({ focusPhrase: 'foster in Ontario' });
   });
 });

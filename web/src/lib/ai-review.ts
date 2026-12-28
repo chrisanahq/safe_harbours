@@ -4,9 +4,9 @@
 // submissions, visitor details, or secrets. Nothing is stored in D1.
 //
 // Pure fetch module (no cloudflare:workers imports) so it can be unit-tested cleanly.
+import { isItemKind, type ItemKind } from './pages';
 import { isRecord } from './plain-object';
-import { toPlainText } from './sanitize';
-import type { SeoKind } from './seo-meta';
+import { cleanPlainText } from './seo-meta';
 
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
 const ANTHROPIC_VERSION = '2023-06-01';
@@ -17,7 +17,11 @@ export const DEFAULT_AI_REVIEW_MODEL = 'claude-sonnet-5-6';
 const MODEL_RE = /^[a-z0-9][a-z0-9._:-]{2,79}$/i;
 const MAX_TEXT_CHARS = 12_000;
 const MAX_HEADINGS = 40;
-const TIMEOUT_MS = 25_000;
+// Claude Sonnet 5.6 runs adaptive thinking counted inside max_tokens and forbids
+// non-default temperature/top_p/top_k (400 Bad Request if sent).
+const MAX_TOKENS = 8192;
+const EFFORT = 'low';
+const TIMEOUT_MS = 45_000;
 
 // Soft per-isolate guard against accidental rapid double-clicks or runaway loops.
 const RATE_WINDOW_MS = 60_000;
@@ -38,7 +42,7 @@ export function allowAiReviewCall(now = Date.now()): boolean {
 }
 
 export interface AiReviewInput {
-  kind: SeoKind;
+  kind: ItemKind;
   path: string;
   title: string;
   description: string;
@@ -67,23 +71,20 @@ export type AiReviewOutcome =
 /** Validate and normalize the incoming request body from /api/admin/seo/ai-review. */
 export function parseAiReviewInput(raw: unknown): { ok: true; input: AiReviewInput } | { ok: false; error: string } {
   if (!isRecord(raw)) return { ok: false, error: 'Invalid request body.' };
-  const kind = raw.kind;
-  if (kind !== 'page' && kind !== 'campaign' && kind !== 'article') {
+  if (!isItemKind(raw.kind)) {
     return { ok: false, error: 'Page type must be page, campaign, or article.' };
   }
-  const str = (v: unknown, max: number) => (typeof v === 'string' ? toPlainText(v).slice(0, max).trim() : '');
   const path = typeof raw.path === 'string' ? raw.path.trim().slice(0, 200) : '/';
-  const title = str(raw.title, 200);
-  const description = str(raw.description, 400);
-  const focusPhrase = str(raw.focusPhrase, 120);
+  const title = cleanPlainText(raw.title, 200);
+  const description = cleanPlainText(raw.description, 400);
+  const focusPhrase = cleanPlainText(raw.focusPhrase, 120);
   // Keep line breaks in plainText so Claude sees paragraph boundaries.
   const plainText = typeof raw.plainText === 'string'
     ? raw.plainText.replace(/\r\n?/g, '\n').trim().slice(0, MAX_TEXT_CHARS)
     : '';
   const headings = Array.isArray(raw.headings)
     ? raw.headings
-        .filter((h): h is string => typeof h === 'string')
-        .map((h) => toPlainText(h).slice(0, 180).trim())
+        .map((h) => cleanPlainText(h, 180))
         .filter(Boolean)
         .slice(0, MAX_HEADINGS)
     : [];
@@ -95,7 +96,7 @@ export function parseAiReviewInput(raw: unknown): { ok: true; input: AiReviewInp
   if (!title && !plainText) {
     return { ok: false, error: 'Add a title or some page text before asking AI to review.' };
   }
-  return { ok: true, input: { kind, path, title, description, focusPhrase, plainText, headings, faqCount, noindex } };
+  return { ok: true, input: { kind: raw.kind, path, title, description, focusPhrase, plainText, headings, faqCount, noindex } };
 }
 
 /** Pick the model name, falling back to DEFAULT_AI_REVIEW_MODEL if blank or invalid. */
@@ -144,8 +145,7 @@ function buildUserPrompt(input: AiReviewInput): string {
 function cleanList(v: unknown, maxItems: number, maxLen: number): string[] {
   if (!Array.isArray(v)) return [];
   return v
-    .filter((item): item is string => typeof item === 'string')
-    .map((item) => toPlainText(item).slice(0, maxLen).trim())
+    .map((item) => cleanPlainText(item, maxLen))
     .filter(Boolean)
     .slice(0, maxItems);
 }
@@ -166,13 +166,12 @@ export function parseAiReviewResponse(text: string, model: string): AiReviewResu
   }
   if (!isRecord(parsed)) return null;
 
-  const clean = (v: unknown, max: number) => (typeof v === 'string' ? toPlainText(v).slice(0, max).trim() : '');
-  const summary = clean(parsed.summary, 600);
+  const summary = cleanPlainText(parsed.summary, 600);
   const searchTips = cleanList(parsed.searchTips, 6, 350);
   const aiCitationTips = cleanList(parsed.aiCitationTips, 6, 350);
-  const suggestedTitle = clean(parsed.suggestedTitle, 120);
-  const suggestedDescription = clean(parsed.suggestedDescription, 240);
-  const suggestedLeadAnswer = clean(parsed.suggestedLeadAnswer, 700);
+  const suggestedTitle = cleanPlainText(parsed.suggestedTitle, 120);
+  const suggestedDescription = cleanPlainText(parsed.suggestedDescription, 240);
+  const suggestedLeadAnswer = cleanPlainText(parsed.suggestedLeadAnswer, 700);
   const suggestedQuestions = cleanList(parsed.suggestedQuestions, 6, 200);
 
   if (!summary && searchTips.length === 0 && aiCitationTips.length === 0) return null;
@@ -225,10 +224,11 @@ export async function requestAiReview(opts: {
         'anthropic-version': ANTHROPIC_VERSION,
         'content-type': 'application/json',
       },
+      // Omit `temperature` (modern Claude 5.6 rejects non-default sampling params with 400).
       body: JSON.stringify({
         model,
-        max_tokens: 1200,
-        temperature: 0.3,
+        max_tokens: MAX_TOKENS,
+        output_config: { effort: EFFORT },
         system: SYSTEM_PROMPT,
         messages: [{ role: 'user', content: buildUserPrompt(opts.input) }],
       }),
@@ -279,6 +279,24 @@ export async function requestAiReview(opts: {
       status: 502,
       configured: true,
       error: 'The AI review service returned an unreadable response. Please try again.',
+    };
+  }
+
+  const stopReason = isRecord(body) && typeof body.stop_reason === 'string' ? body.stop_reason : '';
+  if (stopReason === 'refusal') {
+    return {
+      ok: false,
+      status: 502,
+      configured: true,
+      error: 'The AI service declined to review this page’s text.',
+    };
+  }
+  if (stopReason === 'max_tokens') {
+    return {
+      ok: false,
+      status: 502,
+      configured: true,
+      error: 'The AI review was cut off before finishing. Please try again.',
     };
   }
 

@@ -1,6 +1,8 @@
 import type { APIRoute } from 'astro';
 import { editorOf, isAuthed } from '../../../lib/admin';
-import { saveArticleDraft, getArticleStrict, firstIndexOrder, uniqueSlug, slugify, type Article } from '../../../lib/articles';
+import { articleStatement, saveArticleDraft, getArticleStrict, firstIndexOrder, uniqueSlug, slugify, type Article } from '../../../lib/articles';
+import { clearSeoMetaKeyStatement } from '../../../lib/content';
+import { requireDb } from '../../../lib/db';
 import { sanitizeArticle, toPlainText, sanitizeUrl } from '../../../lib/sanitize';
 import { changedElsewhere, deleteItem, newStamp } from '../../../lib/history';
 import { flushItem } from '../../../lib/cache';
@@ -60,7 +62,7 @@ export const POST: APIRoute = async ({ request }) => {
       // First in the list, as a new post is in WordPress. Left blank, a published
       // article would not be on the Resources page at all.
       const indexOrder = await firstIndexOrder();
-      await saveArticleDraft({
+      const fresh: Article = {
         slug,
         title,
         heroImage: '',
@@ -73,7 +75,9 @@ export const POST: APIRoute = async ({ request }) => {
         indexOrder,
         featured: false,
         body: '<p></p>',
-      });
+      };
+      // Clear any stale focus phrase left behind by a previously deleted article at this slug.
+      await requireDb().batch([articleStatement('draft', fresh), clearSeoMetaKeyStatement('article', slug)]);
       return json({ ok: true, slug });
     } catch (err) {
       console.error('admin/articles: create failed', err);

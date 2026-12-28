@@ -74,6 +74,8 @@ const live = all.some((a) => a.slug === slug && a.published);
         item={slug}
         path={`/resources/${slug}`}
         focusPhrase={seoEntry.focusPhrase ?? ''}
+        published={live}
+        publishedArticleSlugs={all.filter((a) => a.published).map((a) => a.slug)}
         otherPhrases={otherPhrases}
       />
 

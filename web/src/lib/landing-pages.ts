@@ -213,7 +213,8 @@ export interface AuditPage extends Page {
 
 /**
  * Every campaign page for the /admin/seo audit (draft when one exists, else published).
- * Strict: throws on a failed read so the audit screen shows notLoaded instead of opening empty.
+ * Strict: throws on a failed read OR unreadable stored blocks JSON so the audit
+ * screen shows notLoaded instead of scoring a broken page as empty.
  */
 export async function listPagesForAuditStrict(): Promise<AuditPage[]> {
   const d = requireDb();
@@ -223,24 +224,13 @@ export async function listPagesForAuditStrict(): Promise<AuditPage[]> {
     .all<Row & { state: string }>();
   const map = new Map<string, AuditPage>();
   for (const r of results) {
-    let blocks: PageBlock[];
-    try {
-      blocks = parseBlocks(r.blocks);
-    } catch {
-      blocks = [];
-    }
+    const page = toPage(r);
     const prev = map.get(r.slug);
-    const job = r.blocks.includes(JOB_SECTION);
     map.set(r.slug, {
-      slug: r.slug,
-      title: r.title,
-      description: r.description,
-      blocks,
-      noindex: r.noindex === 1,
-      inNav: r.in_nav === 1,
+      ...page,
       published: (prev?.published ?? false) || r.state === 'published',
       hasDraft: (prev?.hasDraft ?? false) || r.state === 'draft',
-      job,
+      job: r.blocks.includes(JOB_SECTION),
     });
   }
   return [...map.values()].sort((a, b) => a.slug.localeCompare(b.slug));

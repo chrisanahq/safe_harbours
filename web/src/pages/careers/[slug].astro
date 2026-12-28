@@ -43,7 +43,7 @@ const posting = page && job && !preview && !closed && jobPostingSchema({
   title={page?.title || 'Careers | Safe Harbours'}
   description={closed ? closedNotice : page?.description}
   noindex={preview || closed || unavailable || page?.noindex}
-  blocks={page?.blocks}
+  blocks={page && job && !closed ? page.blocks : undefined}
   breadcrumbs={[
     { name: 'Home', path: '/' },
     { name: 'Careers', path: '/careers' },

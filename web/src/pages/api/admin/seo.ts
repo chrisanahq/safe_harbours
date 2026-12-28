@@ -1,52 +1,48 @@
 // Save per-page SEO overrides (main-page search title & description) and focus
-// phrases in the existing `settings` table (`seo_meta` JSON). Strict read before
-// write so a failed read can never wipe other pages' SEO settings.
+// phrases in the existing `settings` table (`seo_meta` JSON).
+// Uses atomic compare-and-swap (saveSeoMetaAtomic) so concurrent saves to other
+// pages never overwrite each other and stale tabs fail cleanly with 409.
 import type { APIRoute } from 'astro';
 import { isAuthed } from '../../../lib/admin';
 import { flushPublicPages } from '../../../lib/cache';
-import { getSettingsStrict, setSettings } from '../../../lib/content';
-import { json } from '../../../lib/json-response';
-import { findPage } from '../../../lib/pages';
-import { isRecord } from '../../../lib/plain-object';
-import { isSeoKind, safeSeoMeta, SEO_META_KEY, updateSeoMeta } from '../../../lib/seo-meta';
+import { saveSeoMetaAtomic } from '../../../lib/content';
+import { json, readJsonObject } from '../../../lib/json-response';
+import { findPage, isItemKind } from '../../../lib/pages';
+import { parseExpectedSeoEntry } from '../../../lib/seo-meta';
 
 export const prerender = false;
 
 export const POST: APIRoute = async ({ request }) => {
   if (!(await isAuthed(request))) return json({ ok: false, error: 'Unauthorized' }, 401);
 
-  let payload: unknown;
-  try {
-    payload = await request.json();
-  } catch {
-    return json({ ok: false, error: 'Invalid JSON' }, 400);
-  }
-  if (!isRecord(payload) || !isSeoKind(payload.kind) || typeof payload.item !== 'string') {
+  const payload = await readJsonObject(request);
+  if (!payload || !isItemKind(payload.kind) || typeof payload.item !== 'string') {
     return json({ ok: false, error: 'Page type and identifier are required.' }, 400);
   }
 
-  let settings: Record<string, string>;
-  try {
-    settings = await getSettingsStrict();
-  } catch (err) {
-    console.error('admin/seo: read failed', err);
-    return json({ ok: false, error: 'Could not read current SEO settings. Please try again.' }, 500);
+  const expected = payload.expected !== undefined ? parseExpectedSeoEntry(payload.kind, payload.expected) : undefined;
+  if (payload.expected !== undefined && expected === null) {
+    return json({ ok: false, error: 'Invalid expected SEO state.' }, 400);
   }
 
-  const current = safeSeoMeta(settings[SEO_META_KEY]);
-  const updated = updateSeoMeta(current, payload.kind, payload.item, {
-    title: payload.title,
-    description: payload.description,
-    focusPhrase: payload.focusPhrase,
-  });
-  if (!updated.ok) return json({ ok: false, error: updated.error }, 400);
-
+  let outcome: Awaited<ReturnType<typeof saveSeoMetaAtomic>>;
   try {
-    await setSettings({ [SEO_META_KEY]: JSON.stringify(updated.map) });
+    outcome = await saveSeoMetaAtomic({
+      kind: payload.kind,
+      item: payload.item,
+      patch: {
+        title: payload.title,
+        description: payload.description,
+        focusPhrase: payload.focusPhrase,
+      },
+      expected,
+    });
   } catch (err) {
     console.error('admin/seo: save failed', err);
     return json({ ok: false, error: 'Could not save SEO settings. Please try again.' }, 500);
   }
+
+  if (!outcome.ok) return json({ ok: false, error: outcome.error }, outcome.status);
 
   // Best-effort edge-cache flush when a fixed main page's live title/description changes.
   if (payload.kind === 'page' && (payload.title !== undefined || payload.description !== undefined)) {
@@ -56,5 +52,5 @@ export const POST: APIRoute = async ({ request }) => {
     }
   }
 
-  return json({ ok: true, entry: updated.entry });
+  return json({ ok: true, entry: outcome.entry });
 };

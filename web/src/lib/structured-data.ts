@@ -5,11 +5,11 @@
 //   https://developers.google.com/search/docs/appearance/structured-data/article
 //   https://developers.google.com/search/docs/appearance/structured-data/faqpage
 //   https://developers.google.com/search/docs/appearance/structured-data/breadcrumb
-import { decodeHTML } from 'entities';
 import { site } from '../data/site';
+import { cleanHtmlText } from './article-contents';
 import { cleanDate, type KindAndBody } from './blocks';
+import { str } from './json-response';
 import { isRecord } from './plain-object';
-import { toPlainText } from './sanitize';
 
 const ORIGIN = site.url.replace(/\/$/, '');
 
@@ -54,11 +54,6 @@ export function organizationSchema(description: string): Record<string, unknown>
   };
 }
 
-function cleanSchemaText(htmlOrText: unknown): string {
-  if (typeof htmlOrText !== 'string') return '';
-  return decodeHTML(toPlainText(htmlOrText)).replace(/\s+/g, ' ').trim();
-}
-
 /**
  * FAQPage JSON-LD extracted from all `faqs` blocks on a page.
  * Returns null when the page has no complete question/answer pairs.
@@ -76,8 +71,8 @@ export function faqPageSchema(blocks: KindAndBody[]): Record<string, unknown> | 
     if (!isRecord(parsed) || !Array.isArray(parsed.items)) continue;
     for (const item of parsed.items) {
       if (!isRecord(item)) continue;
-      const q = cleanSchemaText(item.q);
-      const a = cleanSchemaText(item.a);
+      const q = cleanHtmlText(str(item.q));
+      const a = cleanHtmlText(str(item.a));
       if (!q || !a) continue;
       entities.push({
         '@type': 'Question',
@@ -114,18 +109,19 @@ export function articleSchema(input: ArticleSchemaInput): Record<string, unknown
   const url = `${ORIGIN}/resources/${encodeURIComponent(input.slug)}`;
   const published = cleanDate(input.datePublished);
   const modified = input.dateModified ? cleanDate(input.dateModified) : '';
-  const authorName = cleanSchemaText(input.author);
+  const authorName = cleanHtmlText(input.author);
   const isOrgAuthor = !authorName || /^safe harbours\b/i.test(authorName);
   const author = isOrgAuthor
     ? { '@type': 'Organization', '@id': ORG_ID, name: authorName || site.name, url: site.url }
     : { '@type': 'Person', name: authorName };
-  const category = cleanSchemaText(input.category);
+  const category = cleanHtmlText(input.category);
+  const desc = cleanHtmlText(input.description);
 
   return {
     '@context': 'https://schema.org',
     '@type': 'Article',
-    headline: cleanSchemaText(input.title),
-    ...(cleanSchemaText(input.description) ? { description: cleanSchemaText(input.description) } : {}),
+    headline: cleanHtmlText(input.title),
+    ...(desc ? { description: desc } : {}),
     url,
     mainEntityOfPage: { '@type': 'WebPage', '@id': url },
     image: resolveAbsoluteImage(input.image),
@@ -157,7 +153,7 @@ export interface BreadcrumbItem {
  */
 export function breadcrumbSchema(items: BreadcrumbItem[]): Record<string, unknown> | null {
   const clean = items
-    .map((item) => ({ name: cleanSchemaText(item.name), path: item.path?.trim() }))
+    .map((item) => ({ name: cleanHtmlText(item.name), path: item.path?.trim() }))
     .filter((item) => item.name.length > 0);
   if (clean.length < 2) return null;
   return {

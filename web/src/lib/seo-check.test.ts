@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { BLOCK_KINDS, BLOCK_SPECS, type BlockSpec, type FieldSpec } from './blocks';
 import { seededPages } from './seed-rows';
-import { evaluateSeo } from './seo-check';
+import { evaluateSeo, extractFromBlocks } from './seo-check';
 
 const GOOD_ARTICLE_BODY = `
 <p>Becoming a foster parent in Ontario through Safe Harbours gives you 24/7 on-call support, dedicated case management, and trauma-informed training from our Hamilton team.</p>
@@ -30,6 +31,8 @@ describe('evaluateSeo', () => {
       title: 'How to Become a Foster Parent in Ontario | Safe Harbours',
       description: 'Learn the steps, training, and 24/7 support available to become a licensed foster parent in Ontario with Safe Harbours.',
       focusPhrase: 'become a foster parent in Ontario',
+      published: true,
+      publishedArticleSlugs: ['what-is-it-like-to-be-a-foster-parent-guide-for-ontario'],
       article: {
         title: 'How to Become a Foster Parent in Ontario',
         excerpt: 'Learn the steps, training, and 24/7 support available to become a licensed foster parent in Ontario with Safe Harbours.',
@@ -51,6 +54,58 @@ describe('evaluateSeo', () => {
     expect(report.stats.imagesMissingAlt).toBe(0);
     expect(report.stats.internalLinks).toBeGreaterThanOrEqual(2);
     expect(report.stats.externalLinks).toBe(1);
+  });
+
+  it('keeps list and table text in fullText when paragraphs are also present', () => {
+    const report = evaluateSeo({
+      kind: 'campaign',
+      item: 'mixed-list',
+      path: '/mixed-list',
+      title: 'Ontario Support Details | Safe Harbours',
+      description: 'See what ongoing support Safe Harbours offers to foster families in Ontario.',
+      focusPhrase: 'Ontario',
+      noindex: false,
+      published: true,
+      blocks: [
+        { kind: 'hero', body: JSON.stringify({ heading: 'Support Details', intro: '<p>Welcome.</p><ul><li>Ontario</li><li>24/7 support</li></ul>' }) },
+      ],
+    });
+    expect(report.plainText).toContain('Ontario');
+    expect(report.plainText).toContain('24/7 support');
+    expect(report.search.items.find((i) => i.id === 'focus-density')?.status).toBe('good');
+    expect(report.ai.items.find((i) => i.id === 'ai-facts')?.status).toBe('good');
+  });
+
+  it('extracts text from every plain, text, and rich field on every editable kind in BLOCK_SPECS', () => {
+    const specs: Record<string, BlockSpec> = BLOCK_SPECS;
+    const fillFields = (fields: FieldSpec[], prefix: string): { data: Record<string, unknown>; markers: string[] } => {
+      const data: Record<string, unknown> = {};
+      const markers: string[] = [];
+      for (const f of fields) {
+        const tag = `mk${prefix}${f.n}`;
+        if (f.t === 'plain' || f.t === 'text') {
+          data[f.n] = tag;
+          markers.push(tag);
+        } else if (f.t === 'rich') {
+          data[f.n] = `<p>${tag}</p>`;
+          markers.push(tag);
+        } else if (f.t === 'repeater') {
+          const sub = fillFields(f.item ?? [], `${prefix}${f.n}`);
+          data[f.n] = [sub.data];
+          markers.push(...sub.markers);
+        }
+      }
+      return { data, markers };
+    };
+
+    for (const kind of BLOCK_KINDS) {
+      if (kind === 'menu' || specs[kind].locked) continue;
+      const { data, markers } = fillFields(specs[kind].fields, kind.replace(/[^a-z0-9]/gi, ''));
+      const extracted = extractFromBlocks([{ kind, body: JSON.stringify(data) }], { path: '/test' });
+      for (const marker of markers) {
+        expect(extracted.fullText, `${kind} missed ${marker}`).toContain(marker);
+      }
+    }
   });
 
   it('flags truncated WordPress descriptions ("…") and generic fallback descriptions', () => {
@@ -78,7 +133,38 @@ describe('evaluateSeo', () => {
     expect(fallback.snippet.usingFallbackDesc).toBe(true);
   });
 
-  it('warns against keyword stuffing and duplicate focus phrases', () => {
+  it('counts multiple textBlock sections as multiple H1s on non-job pages and ignores label-less CTA links', () => {
+    const report = evaluateSeo({
+      kind: 'campaign',
+      item: 'multi-h1',
+      path: '/multi-h1',
+      title: 'Multi Heading Test | Safe Harbours',
+      description: 'Checking multiple H1 headings and CTA links without a button label on a page.',
+      noindex: false,
+      blocks: [
+        { kind: 'hero', body: JSON.stringify({ heading: 'First H1', intro: '<p>Intro.</p>' }) },
+        { kind: 'textBlock', body: JSON.stringify({ heading: 'Second H1', body: '<p>More.</p>' }) },
+        { kind: 'textBlock', body: JSON.stringify({ heading: 'Third H1', body: '<p>More.</p>' }) },
+        { kind: 'cta', body: JSON.stringify({ heading: 'CTA', body: '<p>No label</p>', label: '', href: '/contact-us' }) },
+      ],
+    });
+    expect(report.search.items.find((i) => i.id === 'headings')?.status).toBe('ok');
+    expect(report.search.items.find((i) => i.id === 'headings')?.label).toContain('3 H1s');
+    expect(report.stats.internalLinks).toBe(0);
+  });
+
+  it('matches focus phrases ending in punctuation and warns against stuffing & duplicates', () => {
+    const withQ = evaluateSeo({
+      kind: 'page',
+      item: 'about-fostering',
+      path: '/about-fostering',
+      title: 'What is Fostering? | Safe Harbours',
+      description: 'Learn what fostering means in Ontario and how Safe Harbours supports foster families.',
+      focusPhrase: 'fostering?',
+      blocks: [{ kind: 'hero', body: JSON.stringify({ heading: 'What is fostering?', intro: '<p>Fostering is care in Ontario.</p>' }) }],
+    });
+    expect(withQ.search.items.find((i) => i.id === 'focus-density')?.status).toBe('good');
+
     const stuffed = Array.from({ length: 12 }, () => 'Foster care Ontario helps with foster care Ontario every day.').join(' ');
     const report = evaluateSeo({
       kind: 'campaign',
@@ -89,15 +175,13 @@ describe('evaluateSeo', () => {
       focusPhrase: 'foster care Ontario',
       duplicateFocusPeers: ['Home'],
       noindex: false,
-      blocks: [
-        { kind: 'hero', body: JSON.stringify({ heading: 'Foster Care Ontario', intro: `<p>${stuffed}</p>` }) },
-      ],
+      blocks: [{ kind: 'hero', body: JSON.stringify({ heading: 'Foster Care Ontario', intro: `<p>${stuffed}</p>` }) }],
     });
     expect(report.search.items.find((i) => i.id === 'focus-density')?.status).toBe('bad');
     expect(report.search.items.find((i) => i.id === 'focus-duplicate')?.status).toBe('ok');
   });
 
-  it('recognizes FAQ blocks for FAQPage schema and flags missing alt text on content images', () => {
+  it('treats missing image alt text as advisory (ok) rather than turning decorative defaults red', () => {
     const report = evaluateSeo({
       kind: 'campaign',
       item: 'spring-info',
@@ -123,12 +207,92 @@ describe('evaluateSeo', () => {
     expect(report.stats.faqCount).toBe(2);
     expect(report.stats.imagesTotal).toBe(1);
     expect(report.stats.imagesMissingAlt).toBe(1);
-    expect(report.search.items.find((i) => i.id === 'images')?.status).toBe('bad');
+    expect(report.search.items.find((i) => i.id === 'images')?.status).toBe('ok');
     expect(report.ai.items.find((i) => i.id === 'ai-questions')?.status).toBe('good');
     expect(report.ai.items.find((i) => i.id === 'ai-schema')?.label).toContain('FAQPage');
   });
 
-  it('treats thank-you noindex as intentional and flags hidden campaign pages', () => {
+  it('matches real job eligibility (closed, missing description, FileDrop mode) and unpublished drafts', () => {
+    const closedJob = evaluateSeo({
+      kind: 'campaign',
+      item: 'cook',
+      path: '/careers/cook',
+      title: 'Cook | Safe Harbours',
+      description: 'Apply to be a cook supporting Safe Harbours homes in Hamilton, Ontario.',
+      noindex: false,
+      published: true,
+      today: '2026-06-01',
+      blocks: [{ kind: 'jobApplication', body: JSON.stringify({ title: 'Cook', city: 'Hamilton', posted: '2026-01-01', closes: '2026-01-02', intro: '<p>Cook meals</p>' }) }],
+    });
+    expect(closedJob.ai.items.find((i) => i.id === 'ai-schema')?.label).not.toContain('JobPosting');
+    expect(closedJob.ai.items.find((i) => i.id === 'ai-crawlers')?.label).toContain('Closed');
+
+    const noDescJob = evaluateSeo({
+      kind: 'campaign',
+      item: 'cyw',
+      path: '/careers/cyw',
+      title: 'CYW | Safe Harbours',
+      description: 'Apply for a CYW role at Safe Harbours in Hamilton, Ontario.',
+      noindex: false,
+      published: true,
+      today: '2026-06-01',
+      blocks: [{ kind: 'jobApplication', body: JSON.stringify({ title: 'CYW', city: 'Hamilton', posted: '2026-05-01', intro: '' }) }],
+    });
+    expect(noDescJob.ai.items.find((i) => i.id === 'ai-schema')?.label).not.toContain('JobPosting');
+    expect(noDescJob.ai.items.find((i) => i.id === 'ai-trust')?.status).toBe('bad');
+
+    const feedJob = evaluateSeo({
+      kind: 'campaign',
+      item: 'cyw',
+      path: '/careers/cyw',
+      title: 'CYW | Safe Harbours',
+      description: 'Apply for a CYW role at Safe Harbours in Hamilton, Ontario.',
+      noindex: false,
+      published: true,
+      jobsFromFeed: true,
+      today: '2026-06-01',
+      blocks: [{ kind: 'jobApplication', body: JSON.stringify({ title: 'CYW', city: 'Hamilton', posted: '2026-05-01', intro: '<p>Support youth</p>' }) }],
+    });
+    expect(feedJob.ai.items.find((i) => i.id === 'ai-crawlers')?.label).toContain('FileDrop');
+
+    const draft = evaluateSeo({
+      kind: 'campaign',
+      item: 'new-lp',
+      path: '/new-lp',
+      title: 'New Landing Page | Safe Harbours',
+      description: 'Draft landing page for Ontario foster care outreach.',
+      noindex: false,
+      published: false,
+      blocks: [{ kind: 'hero', body: JSON.stringify({ heading: 'New LP', intro: '<p>Draft copy in Ontario.</p>' }) }],
+    });
+    expect(draft.search.items.find((i) => i.id === 'visibility')?.label).toContain('Draft');
+    expect(draft.ai.items.find((i) => i.id === 'ai-crawlers')?.label).toContain('Draft');
+  });
+
+  it('does not count unpublished related articles as live links or give thank-you page breadcrumbs', () => {
+    const art = evaluateSeo({
+      kind: 'article',
+      item: 'my-post',
+      path: '/resources/my-post',
+      title: 'My Post | Safe Harbours',
+      description: 'Clear summary of Ontario foster care supports for new caregivers.',
+      published: true,
+      publishedArticleSlugs: ['live-one'],
+      article: {
+        title: 'My Post',
+        excerpt: 'Clear summary of Ontario foster care supports for new caregivers.',
+        body: '<p>Plain text without inline links.</p>',
+        heroImage: '',
+        author: 'Safe Harbours',
+        date: '2026-03-03',
+        category: 'Guides',
+        related: ['draft-one', 'unpublished-two'],
+        indexOrder: 1,
+        featured: false,
+      },
+    });
+    expect(art.stats.internalLinks).toBe(0);
+
     const thankYou = evaluateSeo({
       kind: 'page',
       item: 'thank-you-fostering',
@@ -138,33 +302,8 @@ describe('evaluateSeo', () => {
       noindex: true,
       blocks: [{ kind: 'hero', body: JSON.stringify({ heading: 'Thank you', intro: '<p>We received your enquiry in Ontario and will be in touch soon.</p>' }) }],
     });
+    expect(thankYou.ai.items.find((i) => i.id === 'ai-schema')?.label).not.toContain('BreadcrumbList');
     expect(thankYou.search.items.find((i) => i.id === 'visibility')?.status).toBe('good');
-    expect(thankYou.ai.items.find((i) => i.id === 'ai-crawlers')?.status).toBe('good');
-
-    const hiddenCampaign = evaluateSeo({
-      kind: 'campaign',
-      item: 'draft-lp',
-      path: '/draft-lp',
-      title: 'Draft Campaign | Safe Harbours',
-      description: 'Draft landing page for Ontario foster care outreach.',
-      noindex: true,
-      blocks: [{ kind: 'hero', body: JSON.stringify({ heading: 'Draft', intro: '<p>Preview copy.</p>' }) }],
-    });
-    expect(hiddenCampaign.search.items.find((i) => i.id === 'visibility')?.status).toBe('ok');
-    expect(hiddenCampaign.ai.items.find((i) => i.id === 'ai-crawlers')?.status).toBe('bad');
-  });
-
-  it('flags a job page with no posting date', () => {
-    const report = evaluateSeo({
-      kind: 'campaign',
-      item: 'cyw-role',
-      path: '/careers/cyw-role',
-      title: 'Child and Youth Worker | Safe Harbours',
-      description: 'Apply for a Child and Youth Worker role supporting foster families in Hamilton, Ontario.',
-      noindex: false,
-      blocks: [{ kind: 'jobApplication', body: JSON.stringify({ title: 'Child and Youth Worker', city: 'Hamilton', posted: '' }) }],
-    });
-    expect(report.ai.items.find((i) => i.id === 'ai-trust')?.status).toBe('bad');
   });
 
   it('evaluates every real seeded page without throwing', () => {

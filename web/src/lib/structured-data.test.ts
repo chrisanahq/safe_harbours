@@ -31,7 +31,7 @@ describe('organizationSchema', () => {
 });
 
 describe('faqPageSchema', () => {
-  it('builds FAQPage JSON-LD with plain-text answers and skips incomplete items', () => {
+  it('builds clean FAQPage JSON-LD without stray spaces around inline tags and skips incomplete items', () => {
     const blocks = [
       { kind: 'hero', body: JSON.stringify({ heading: 'About' }) },
       {
@@ -39,7 +39,10 @@ describe('faqPageSchema', () => {
         body: JSON.stringify({
           heading: 'Questions',
           items: [
-            { q: 'Who can foster in Ontario?', a: '<p>Adults over <strong>21</strong> who complete SAFE training &amp; checks.</p>' },
+            {
+              q: 'Who can foster in Ontario?',
+              a: '<p>Read our <a href="/contact-us">contact page</a>, or call <strong>905-555-0100</strong>. On the 10<sup>th</sup>.</p><p>SAFE training &amp; checks apply.</p>',
+            },
             { q: 'Blank answer?', a: '<p>   </p>' },
             { q: '', a: '<p>Missing question</p>' },
           ],
@@ -56,7 +59,7 @@ describe('faqPageSchema', () => {
           name: 'Who can foster in Ontario?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Adults over 21 who complete SAFE training & checks.',
+            text: 'Read our contact page, or call 905-555-0100. On the 10th. SAFE training & checks apply.',
           },
         },
       ],

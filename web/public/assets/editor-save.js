@@ -177,13 +177,21 @@
     retryBtn.addEventListener('click', () => { hide(); void retry(); });
 
     // --- leaving -----------------------------------------------------------------
+    const extraSavers = [];
+    window.shRegisterSaver = (saver) => { extraSavers.push(saver); };
     const waiting = () => !stopped && saved !== rev;
+    const anyWaiting = () => waiting() || extraSavers.some((s) => s.waiting());
+    const flushAll = async () => {
+      const main = waiting() ? flush() : Promise.resolve(running ?? true);
+      const [mainOk, ...extraOk] = await Promise.all([main, ...extraSavers.map((s) => s.flush())]);
+      return mainOk && extraOk.every(Boolean);
+    };
     // A link in the editor's own chrome: finish the save, then go. If it can't be
     // saved, stay, with the reason on screen.
     document.addEventListener('click', (e) => {
       const a = e.target.closest && e.target.closest('a[href]');
       // Not a link in the text being edited: a click there only moves the cursor.
-      if (!a || a.closest('.rt-editor') || !waiting() || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      if (!a || a.closest('.rt-editor') || !anyWaiting() || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
       // The draft in its own tab: open the tab now, while the click allows it, and
       // show the draft once it holds the last words. Other new tabs are unaffected.
       if (a.target) {
@@ -191,14 +199,14 @@
         if (!tab) return;
         e.preventDefault();
         tab.opener = null;
-        void flush().then(() => { tab.location.href = a.href; });
+        void flushAll().then(() => { tab.location.href = a.href; });
         return;
       }
       e.preventDefault();
-      void flush().then((ok) => { if (ok) window.location.assign(a.href); });
+      void flushAll().then((ok) => { if (ok) window.location.assign(a.href); });
     });
     window.addEventListener('beforeunload', (e) => {
-      if (waiting()) e.preventDefault();
+      if (anyWaiting()) e.preventDefault();
     });
     window.addEventListener('pagehide', () => {
       if (!waiting() || failed) return;
@@ -211,11 +219,20 @@
       clearTimeout(timer);
       stopped = true;
       if (running) await running;
-      return () => { stopped = refused; if (waiting()) void flush(); };
+      const resumeExtras = await Promise.all(extraSavers.map((s) => s.stop()));
+      return () => {
+        stopped = refused;
+        if (waiting()) void flush();
+        for (const r of resumeExtras) r();
+      };
     };
 
-    /** Save now whatever is waiting. */
-    const saveNow = () => (refused || waiting() ? flush() : Promise.resolve(running ?? true));
+    /** Save now whatever is waiting (including registered side panels such as SEO). */
+    const saveNow = async () => {
+      const main = refused || waiting() ? flush() : Promise.resolve(running ?? true);
+      const [mainOk, ...extraOk] = await Promise.all([main, ...extraSavers.map((s) => s.flush())]);
+      return mainOk && extraOk.every(Boolean);
+    };
     /** What this editor is looking at, to send with a request that replaces the draft. */
     const seen = () => ({ base, mine: unanswered });
     /**

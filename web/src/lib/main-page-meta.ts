@@ -1,21 +1,28 @@
-// Default search title and description for each fixed main page, combining the
-// page's built-in title (seo-meta.ts) with the mirrored WordPress metadata
-// (_mirror/<key>.meta.json). Shared by ThemeLayout, the main-page editor, and
-// the /admin/seo overview so what editors see matches what visitors receive.
+// Per-page mirrored WordPress theme settings (_mirror/<name>.meta.json) and
+// default/resolved SEO metadata for fixed main pages. Loaded once here so
+// ThemeLayout, the main-page editor, and /admin/seo share one source of truth.
 import { site } from '../data/site';
 import { getSeoEntry, MAIN_PAGE_DEFAULTS, SITE_DESC, type SeoMetaMap } from './seo-meta';
 
-interface MirrorMeta {
+export interface MirrorMeta {
   title?: string;
   description?: string;
+  styles: string[];
+  bodyClass?: string;
+  script: string;
 }
 
 const mirrorMetas = import.meta.glob('../../_mirror/*.meta.json', { import: 'default', eager: true }) as Record<string, MirrorMeta>;
 
+/** The mirrored theme settings for `_mirror/<name>.meta.json`, or undefined. */
+export function mirrorMeta(name: string): MirrorMeta | undefined {
+  return mirrorMetas[`../../_mirror/${name}.meta.json`];
+}
+
 /** The built-in fallback title and description for a fixed main page (before any /admin override). */
 export function mainPageFallback(pageKey: string): { title: string; description: string; noindex: boolean } {
   const def = Object.hasOwn(MAIN_PAGE_DEFAULTS, pageKey) ? MAIN_PAGE_DEFAULTS[pageKey] : undefined;
-  const mirror = mirrorMetas[`../../_mirror/${pageKey}.meta.json`];
+  const mirror = mirrorMeta(pageKey);
   const title = def?.title ?? mirror?.title ?? site.name;
   // Only a page with its own _mirror/<pageKey>.meta.json inherits that description;
   // pages like `our-impact` have none and must not copy `our-story`'s description.

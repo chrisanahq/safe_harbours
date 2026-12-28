@@ -4,8 +4,9 @@
 // deleted, and when it is to go live later. Table:
 // db/versions-schema.sql. What restoring and deleting mean is in lib/history.ts.
 import { requireDb } from './db';
+import { isItemKind, type ItemKind } from './pages';
 
-export type ItemKind = 'page' | 'campaign' | 'article';
+export { isItemKind, type ItemKind };
 export type Reason = 'published' | 'draft' | 'deleted';
 
 /** How many copies of one page are kept, by why they were made. */

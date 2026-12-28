@@ -21,7 +21,7 @@ import { ver } from '../lib/asset-version';
 import { jsonForScript } from '../lib/script-json';
 import type { KindAndBody } from '../lib/blocks';
 import { safeSeoMeta, SEO_META_KEY, SITE_DESC } from '../lib/seo-meta';
-import { resolvedMainPageMeta } from '../lib/main-page-meta';
+import { mirrorMeta, resolvedMainPageMeta } from '../lib/main-page-meta';
 import { breadcrumbSchema, faqPageSchema, organizationSchema, resolveAbsoluteImage, type BreadcrumbItem } from '../lib/structured-data';
 
 // Site-wide settings (Google tag ids) from D1, read on each render, so a change
@@ -48,17 +48,6 @@ const pixels = counted ? safeMarketingPixels(settings.marketing_pixels) : {};
 // by the API handlers, not needed client-side.
 const formConversions = safeFormConversions(settings.form_conversions);
 
-// Per-page settings captured from the WordPress theme: description, body class
-// and stylesheet list. Loaded at build time (the Workers runtime has no node:fs).
-interface MirrorMeta {
-  title?: string;
-  description?: string;
-  styles: string[];
-  bodyClass?: string;
-  script: string;
-}
-const metas = import.meta.glob('../../_mirror/*.meta.json', { import: 'default', eager: true }) as Record<string, MirrorMeta>;
-
 interface Props {
   name: string;            // which _mirror/<name>.meta.json to use, e.g. "home"
   pageKey?: string;        // fixed main-page key (applies saved /admin SEO overrides)
@@ -77,7 +66,7 @@ interface Props {
 }
 const { name, pageKey, title, description, noindex, blocks, breadcrumbs, schemas = [], ogType = 'website', ogImage, publishedTime, modifiedTime } = Astro.props;
 
-const meta = metas[`../../_mirror/${name}.meta.json`];
+const meta = mirrorMeta(name);
 if (!meta) {
   throw new Error(`ThemeLayout: no page settings found for "${name}". Expected _mirror/${name}.meta.json.`);
 }

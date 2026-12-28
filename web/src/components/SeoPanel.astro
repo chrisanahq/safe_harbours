@@ -6,9 +6,10 @@
 // editableMeta=true), sorted plain-English checks, and the optional "Ask AI to
 // review" button powered by Anthropic Claude.
 import type { KindAndBody } from '../lib/blocks';
+import { todayInOrg } from '../lib/dates';
 import type { OtherPhraseEntry } from '../lib/seo-audit';
 import { DEFAULT_AI_REVIEW_MODEL, resolveAiModel } from '../lib/ai-review';
-import { MAX_FOCUS_PHRASE, MAX_SEO_DESCRIPTION, MAX_SEO_TITLE, type SeoKind } from '../lib/seo-meta';
+import { MAX_FOCUS_PHRASE, MAX_SEO_DESCRIPTION, MAX_SEO_TITLE, type PageSeoMeta, type SeoKind } from '../lib/seo-meta';
 import { jsonForScript } from '../lib/script-json';
 import { workerSetting } from '../lib/worker-env';
 
@@ -24,6 +25,9 @@ interface Props {
   customDescription?: string;
   focusPhrase?: string;
   noindex?: boolean;
+  published?: boolean;
+  jobsFromFeed?: boolean;
+  publishedArticleSlugs?: string[];
   otherPhrases: OtherPhraseEntry[];
   initialBlocks?: KindAndBody[];
 }
@@ -39,12 +43,21 @@ const {
   customDescription = '',
   focusPhrase = '',
   noindex = false,
+  published = true,
+  jobsFromFeed = false,
+  publishedArticleSlugs,
   otherPhrases,
   initialBlocks,
 } = Astro.props;
 
 const aiConfigured = workerSetting('ANTHROPIC_API_KEY') !== '';
 const aiModel = resolveAiModel(workerSetting('AI_REVIEW_MODEL')) || DEFAULT_AI_REVIEW_MODEL;
+
+const savedEntry: PageSeoMeta = {
+  ...(editableMeta && customTitle ? { title: customTitle } : {}),
+  ...(editableMeta && customDescription ? { description: customDescription } : {}),
+  ...(focusPhrase ? { focusPhrase } : {}),
+};
 
 const config = {
   kind,
@@ -53,7 +66,12 @@ const config = {
   editableMeta,
   defaultTitle,
   defaultDescription,
+  savedEntry,
   noindex,
+  published,
+  jobsFromFeed,
+  today: todayInOrg(),
+  ...(publishedArticleSlugs ? { publishedArticleSlugs } : {}),
   otherPhrases,
   aiConfigured,
   aiModel,
