@@ -140,6 +140,8 @@
 .pictures__side .mini { display: block; font-weight: 600; font-size: 0.78rem; color: var(--muted); margin: 0.6rem 0 0.25rem; }
 .pictures__side .field { width: 100%; font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 0.55rem 0.65rem; background: #fff; resize: vertical; }
 .pictures__hint, .pictures__used { font-size: 0.85rem; margin: 0.35rem 0 0.75rem; }
+/* The buttons stay in sight while the words above them scroll. */
+.pictures__side .pictures__do { position: sticky; bottom: -0.25rem; padding: 0.5rem 0; background: var(--panel); }
 
 /* A picture between two paragraphs, in the article text box */
 .rt-editor .rt-picture { margin: 1rem 0; cursor: pointer; }
@@ -149,7 +151,8 @@
 @media (width <= 720px) {
   .pictures__body { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
   .pictures__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); min-height: 0; max-height: 13.5rem; }
-  .pictures__side { max-height: none; }
+  .pictures__side { max-height: none; overflow: visible; }
+  .pictures__side .pictures__do { bottom: 0; }
   .pictures__big { max-height: 8rem; }
 }
 .pane--edit .confirm { display: flex; gap: 0.5rem; align-items: center; font-size: 0.85rem; color: var(--danger); font-weight: 600; }

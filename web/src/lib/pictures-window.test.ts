@@ -183,6 +183,8 @@ describe('the library in the window', () => {
     uses = { on: [], old: 0 };
     document.querySelectorAll<HTMLButtonElement>('.pictures__one')[2].click();
     await settle();
+    // Not "not used": the site's own screens may show it.
+    expect(q('.pictures__used').textContent).toBe('Came with the website, so it can’t be deleted.');
     expect(() => button('Delete')).toThrow();
   });
 });

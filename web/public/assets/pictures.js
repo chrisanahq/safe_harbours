@@ -78,7 +78,8 @@
     const r = await window.shRequest(`${API}?${new URLSearchParams({ uses: p.src })}`);
     if (picked !== p || !r.ok) return;
     const { on, old } = r.data;
-    used.textContent = on.length ? `Used on: ${on.join(', ')}` : 'Not used on any page or article.';
+    // The site's own screens (the Resources list, Careers, the author card) show some of what came with it.
+    used.textContent = on.length ? `Used on: ${on.join(', ')}` : p.uploaded ? 'Not used on any page or article.' : 'Came with the website, so it can’t be deleted.';
     // What came with the site can't be deleted, nor what is in use.
     if (!p.uploaded || on.length) return;
     const del = el('button', { type: 'button', className: 'btn btn--quiet', textContent: 'Delete' });
