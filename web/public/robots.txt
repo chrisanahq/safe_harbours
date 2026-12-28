@@ -2,7 +2,7 @@ User-agent: *
 Allow: /
 Disallow: /api/
 
-# AI / LLM crawlers are explicitly welcome (content is public marketing info).
+# AI / LLM search & citation crawlers are explicitly welcome (content is public marketing info).
 User-agent: GPTBot
 Allow: /
 User-agent: OAI-SearchBot
@@ -11,9 +11,13 @@ User-agent: ChatGPT-User
 Allow: /
 User-agent: ClaudeBot
 Allow: /
-User-agent: Claude-Web
+User-agent: Claude-SearchBot
+Allow: /
+User-agent: Claude-User
 Allow: /
 User-agent: PerplexityBot
+Allow: /
+User-agent: Perplexity-User
 Allow: /
 User-agent: Google-Extended
 Allow: /

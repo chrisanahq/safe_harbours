@@ -7,6 +7,6 @@ import { isAuthed } from '../lib/admin';
 const preview = Astro.url.searchParams.get('preview') === '1' && await isAuthed(Astro.request);
 const blocks = await getBlocksForView('home', 'main', preview);
 ---
-<ThemeLayout name="home" title="Foster Care Agency in Ontario | Safe Harbours">
+<ThemeLayout name="home" pageKey="home" title="Foster Care Agency in Ontario | Safe Harbours" blocks={blocks}>
   {blocks.map((b, i) => <BlockRenderer block={b} index={i} />)}
 </ThemeLayout>

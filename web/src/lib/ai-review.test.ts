@@ -1,0 +1,158 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  DEFAULT_AI_REVIEW_MODEL,
+  parseAiReviewInput,
+  parseAiReviewResponse,
+  requestAiReview,
+  resetAiRateLimit,
+  resolveAiModel,
+} from './ai-review';
+
+beforeEach(() => {
+  resetAiRateLimit();
+});
+
+describe('parseAiReviewInput', () => {
+  it('validates and caps input cleanly', () => {
+    expect(parseAiReviewInput(null).ok).toBe(false);
+    expect(parseAiReviewInput({ kind: 'bogus', title: 'Hi' }).ok).toBe(false);
+    expect(parseAiReviewInput({ kind: 'page', title: '', plainText: '' }).ok).toBe(false);
+
+    const parsed = parseAiReviewInput({
+      kind: 'article',
+      path: '/resources/guide',
+      title: '<b>Guide</b>',
+      description: 'Summary',
+      focusPhrase: 'foster care',
+      plainText: 'x'.repeat(20_000),
+      headings: ['H1', '<h2>Sub</h2>', 42],
+      faqCount: 3,
+      noindex: false,
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.input.title).toBe('Guide');
+    expect(parsed.input.plainText.length).toBe(12_000);
+    expect(parsed.input.headings).toEqual(['H1', 'Sub']);
+  });
+});
+
+describe('resolveAiModel', () => {
+  it('defaults to claude-sonnet-5-6 and accepts valid model IDs', () => {
+    expect(resolveAiModel('')).toBe(DEFAULT_AI_REVIEW_MODEL);
+    expect(resolveAiModel('claude-haiku-5-5')).toBe('claude-haiku-5-5');
+    expect(resolveAiModel('bad model with spaces!')).toBe(DEFAULT_AI_REVIEW_MODEL);
+  });
+});
+
+describe('parseAiReviewResponse', () => {
+  it('parses fenced JSON and strips any accidental HTML tags', () => {
+    const reply = '```json\n' + JSON.stringify({
+      summary: 'Strong base, needs a clearer opening.',
+      searchTips: ['Add <b>Ontario</b> to the title.'],
+      aiCitationTips: ['Lead with a 2-sentence definition.'],
+      suggestedTitle: 'About Fostering in Ontario | Safe Harbours',
+      suggestedDescription: 'Learn how treatment foster care works in Ontario with 24/7 support from Safe Harbours.',
+      suggestedLeadAnswer: 'Safe Harbours provides treatment foster care in Ontario with 24/7 support.',
+      suggestedQuestions: ['How long does foster parent training take in Ontario?'],
+    }) + '\n```';
+
+    const parsed = parseAiReviewResponse(reply, 'claude-sonnet-5-6');
+    expect(parsed).toEqual({
+      summary: 'Strong base, needs a clearer opening.',
+      searchTips: ['Add Ontario to the title.'],
+      aiCitationTips: ['Lead with a 2-sentence definition.'],
+      suggestedTitle: 'About Fostering in Ontario | Safe Harbours',
+      suggestedDescription: 'Learn how treatment foster care works in Ontario with 24/7 support from Safe Harbours.',
+      suggestedLeadAnswer: 'Safe Harbours provides treatment foster care in Ontario with 24/7 support.',
+      suggestedQuestions: ['How long does foster parent training take in Ontario?'],
+      model: 'claude-sonnet-5-6',
+    });
+  });
+
+  it('returns null on unreadable text', () => {
+    expect(parseAiReviewResponse('Not JSON at all', 'claude-sonnet-5-6')).toBeNull();
+    expect(parseAiReviewResponse('{}', 'claude-sonnet-5-6')).toBeNull();
+  });
+});
+
+describe('requestAiReview', () => {
+  const sampleInput = {
+    kind: 'page' as const,
+    path: '/about-fostering',
+    title: 'About Fostering | Safe Harbours',
+    description: '',
+    focusPhrase: 'foster care Ontario',
+    plainText: 'Safe Harbours supports foster families across Ontario.',
+    headings: ['About Fostering'],
+    faqCount: 4,
+    noindex: false,
+  };
+
+  it('answers 503 configured:false when ANTHROPIC_API_KEY is missing', async () => {
+    const res = await requestAiReview({ apiKey: '', input: sampleInput });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.status).toBe(503);
+      expect(res.configured).toBe(false);
+    }
+  });
+
+  it('posts to Anthropic Messages API and parses the structured reply', async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const fetchMock = vi.fn((url: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(url), init: init ?? {} });
+      return Promise.resolve(new Response(JSON.stringify({
+        content: [{
+          type: 'text',
+          text: JSON.stringify({
+            summary: 'Solid page.',
+            searchTips: ['Write a custom description.'],
+            aiCitationTips: ['Add concrete Ontario steps.'],
+            suggestedTitle: 'About Fostering in Ontario | Safe Harbours',
+            suggestedDescription: 'Discover how treatment foster care works in Ontario with training and 24/7 support from Safe Harbours.',
+            suggestedLeadAnswer: 'Safe Harbours is an Ontario treatment foster care agency supporting families 24/7.',
+            suggestedQuestions: ['Who can become a foster parent in Ontario?'],
+          }),
+        }],
+      }), { status: 200 }));
+    });
+
+    const outcome = await requestAiReview({
+      apiKey: 'sk-ant-test',
+      model: 'claude-sonnet-5-6',
+      input: sampleInput,
+      fetchImpl: fetchMock as typeof fetch,
+    });
+    expect(outcome.ok).toBe(true);
+    if (outcome.ok) {
+      expect(outcome.review.summary).toBe('Solid page.');
+      expect(outcome.review.model).toBe('claude-sonnet-5-6');
+    }
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe('https://api.anthropic.com/v1/messages');
+    expect((calls[0].init.headers as Record<string, string>)['x-api-key']).toBe('sk-ant-test');
+  });
+
+  it('handles upstream auth failures and rate limiting gracefully', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const unauthorized = await requestAiReview({
+      apiKey: 'bad-key',
+      input: sampleInput,
+      fetchImpl: (() => Promise.resolve(new Response('nope', { status: 401 }))) as typeof fetch,
+    });
+    expect(unauthorized.ok).toBe(false);
+    if (!unauthorized.ok) expect(unauthorized.error).toContain('API key');
+
+    // Exhaust the 10-call per-minute isolate budget (1 already used above).
+    const okFetch = (() => Promise.resolve(new Response(JSON.stringify({
+      content: [{ type: 'text', text: JSON.stringify({ summary: 'ok', searchTips: [], aiCitationTips: [] }) }],
+    }), { status: 200 }))) as typeof fetch;
+    for (let i = 0; i < 9; i++) {
+      await requestAiReview({ apiKey: 'k', input: sampleInput, fetchImpl: okFetch });
+    }
+    const limited = await requestAiReview({ apiKey: 'k', input: sampleInput, fetchImpl: okFetch });
+    expect(limited.ok).toBe(false);
+    if (!limited.ok) expect(limited.status).toBe(429);
+  });
+});

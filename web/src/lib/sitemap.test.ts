@@ -60,4 +60,17 @@ describe('the sitemap', () => {
     const xml = sitemapXml({ staticFiles: [], campaignPages: [], articles: [{ slug: `a&b<c>"d'`, date: new Date('2026-01-01') }] });
     expect(locs(xml)).toEqual([`${ORIGIN}/resources/a&amp;b&lt;c&gt;&quot;d&apos;`]);
   });
+
+  it('includes valid lastmod dates on campaign pages and skips invalid ones', () => {
+    const xml = sitemapXml({
+      staticFiles: [],
+      campaignPages: [
+        { slug: 'spring-drive', job: false, lastmod: '2026-04-12' },
+        { slug: 'bad-date', job: false, lastmod: 'not-a-date' },
+      ],
+      articles: [],
+    });
+    expect(xml).toContain(`<loc>${ORIGIN}/spring-drive</loc><lastmod>2026-04-12</lastmod>`);
+    expect(xml).toContain(`<loc>${ORIGIN}/bad-date</loc></url>`);
+  });
 });

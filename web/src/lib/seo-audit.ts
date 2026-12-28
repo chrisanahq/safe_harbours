@@ -1,0 +1,273 @@
+// Server-side SEO & AI audit aggregator for /admin/seo and duplicate focus-phrase
+// lookup inside the three editors. Uses strict D1 reads so a failed load never
+// presents an empty audit or overwrites settings.
+import { listArticlesForAuditStrict } from './articles';
+import { getSettingsStrict, listAllMainBlocksForAuditStrict } from './content';
+import { isoDate } from './dates';
+import { listPagesForAuditStrict } from './landing-pages';
+import { resolvedMainPageMeta } from './main-page-meta';
+import { EDITABLE_PAGES } from './pages';
+import { evaluateSeo, type CheckStatus, type SeoReport } from './seo-check';
+import { findDuplicatePhrases, getSeoEntry, safeSeoMeta, SEO_META_KEY, seoKey, type PhraseOwner, type SeoKind, type SeoMetaMap } from './seo-meta';
+
+export interface OtherPhraseEntry {
+  key: string;
+  label: string;
+  phrase: string;
+}
+
+export interface AuditRow {
+  kind: SeoKind;
+  item: string;
+  key: string;
+  name: string;
+  path: string;
+  editHref: string;
+  published: boolean;
+  noindex: boolean;
+  job: boolean;
+  focusPhrase: string;
+  duplicateFocusPeers: string[];
+  duplicateTitlePeers: string[];
+  report: SeoReport;
+  worst: CheckStatus;
+}
+
+export interface SiteAuditSummary {
+  total: number;
+  bad: number;
+  ok: number;
+  good: number;
+  missingDescriptions: number;
+  missingAltPages: number;
+  duplicateFocusCount: number;
+  duplicateTitleCount: number;
+  rows: AuditRow[];
+}
+
+const MAIN_AUDIT_PAGES = EDITABLE_PAGES.filter((p) => p.key !== 'menu');
+
+function worstOf(a: CheckStatus, b: CheckStatus): CheckStatus {
+  if (a === 'bad' || b === 'bad') return 'bad';
+  if (a === 'ok' || b === 'ok') return 'ok';
+  return 'good';
+}
+
+/**
+ * Load all OTHER existing pages/articles that have a saved focus phrase,
+ * so an editor can warn live when two pages target the same phrase.
+ */
+export async function loadSeoContextStrict(excludeKey: string): Promise<{ seoMeta: SeoMetaMap; otherPhrases: OtherPhraseEntry[] }> {
+  const [settings, pages, articles] = await Promise.all([
+    getSettingsStrict(),
+    listPagesForAuditStrict(),
+    listArticlesForAuditStrict(),
+  ]);
+  const seoMeta = safeSeoMeta(settings[SEO_META_KEY]);
+  const existing = new Map<string, string>();
+  for (const p of MAIN_AUDIT_PAGES) existing.set(seoKey('page', p.key), p.name);
+  for (const p of pages) existing.set(seoKey('campaign', p.slug), p.title || p.slug);
+  for (const a of articles) existing.set(seoKey('article', a.slug), a.title || a.slug);
+
+  const otherPhrases: OtherPhraseEntry[] = [];
+  for (const [key, label] of existing) {
+    if (key === excludeKey) continue;
+    const phrase = Object.hasOwn(seoMeta, key) ? (seoMeta[key].focusPhrase ?? '') : '';
+    if (phrase) otherPhrases.push({ key, label, phrase });
+  }
+  return { seoMeta, otherPhrases };
+}
+
+/** Run the full Search & AI audit across all fixed pages, campaign pages, and articles. */
+export async function runSiteSeoAuditStrict(): Promise<SiteAuditSummary> {
+  const mainKeys = MAIN_AUDIT_PAGES.map((p) => p.key);
+  const [settings, mainBlocks, campaignPages, articles] = await Promise.all([
+    getSettingsStrict(),
+    listAllMainBlocksForAuditStrict(mainKeys),
+    listPagesForAuditStrict(),
+    listArticlesForAuditStrict(),
+  ]);
+
+  const seoMeta = safeSeoMeta(settings[SEO_META_KEY]);
+
+  // First pass: collect focus phrases and effective titles to flag site-wide duplicates.
+  const phraseOwners: PhraseOwner[] = [];
+  const titleGroups = new Map<string, { key: string; label: string }[]>();
+
+  const recordTitle = (key: string, label: string, title: string) => {
+    const norm = title.trim().toLowerCase();
+    if (!norm) return;
+    const list = titleGroups.get(norm) ?? [];
+    list.push({ key, label });
+    titleGroups.set(norm, list);
+  };
+
+  for (const p of MAIN_AUDIT_PAGES) {
+    const key = seoKey('page', p.key);
+    const meta = resolvedMainPageMeta(p.key, seoMeta);
+    if (meta.focusPhrase) phraseOwners.push({ key, label: p.name, phrase: meta.focusPhrase });
+    recordTitle(key, p.name, meta.title);
+  }
+  for (const p of campaignPages) {
+    const key = seoKey('campaign', p.slug);
+    const entry = getSeoEntry(seoMeta, 'campaign', p.slug);
+    const label = p.title || p.slug;
+    if (entry.focusPhrase) phraseOwners.push({ key, label, phrase: entry.focusPhrase });
+    recordTitle(key, label, p.title || 'Safe Harbours');
+  }
+  for (const a of articles) {
+    const key = seoKey('article', a.slug);
+    const entry = getSeoEntry(seoMeta, 'article', a.slug);
+    const label = a.title || a.slug;
+    if (entry.focusPhrase) phraseOwners.push({ key, label, phrase: entry.focusPhrase });
+    recordTitle(key, label, `${a.title} | Safe Harbours`);
+  }
+
+  const dupPhrases = findDuplicatePhrases(phraseOwners);
+  const dupTitles = new Map<string, string[]>();
+  for (const group of titleGroups.values()) {
+    if (group.length < 2) continue;
+    for (const member of group) {
+      dupTitles.set(member.key, group.filter((o) => o.key !== member.key).map((o) => o.label));
+    }
+  }
+
+  const rows: AuditRow[] = [];
+
+  for (const p of MAIN_AUDIT_PAGES) {
+    const key = seoKey('page', p.key);
+    const meta = resolvedMainPageMeta(p.key, seoMeta);
+    const blocks = mainBlocks.get(p.key) ?? [];
+    const peers = (dupPhrases.get(key) ?? []).map((x) => x.label);
+    const report = evaluateSeo({
+      kind: 'page',
+      item: p.key,
+      path: p.path,
+      title: meta.title,
+      description: meta.description,
+      usingFallbackDesc: meta.usingSiteFallbackDesc,
+      focusPhrase: meta.focusPhrase,
+      duplicateFocusPeers: peers,
+      noindex: meta.noindex,
+      blocks,
+    });
+    rows.push({
+      kind: 'page',
+      item: p.key,
+      key,
+      name: p.name,
+      path: p.path,
+      editHref: `/admin/edit/${p.key}`,
+      published: true,
+      noindex: meta.noindex,
+      job: false,
+      focusPhrase: meta.focusPhrase,
+      duplicateFocusPeers: peers,
+      duplicateTitlePeers: dupTitles.get(key) ?? [],
+      report,
+      worst: worstOf(report.search.status, report.ai.status),
+    });
+  }
+
+  for (const p of campaignPages) {
+    const key = seoKey('campaign', p.slug);
+    const entry = getSeoEntry(seoMeta, 'campaign', p.slug);
+    const path = p.job ? `/careers/${p.slug}` : `/${p.slug}`;
+    const peers = (dupPhrases.get(key) ?? []).map((x) => x.label);
+    const report = evaluateSeo({
+      kind: 'campaign',
+      item: p.slug,
+      path,
+      title: p.title,
+      description: p.description,
+      usingFallbackDesc: p.description.trim() === '',
+      focusPhrase: entry.focusPhrase ?? '',
+      duplicateFocusPeers: peers,
+      noindex: p.noindex,
+      blocks: p.blocks,
+    });
+    rows.push({
+      kind: 'campaign',
+      item: p.slug,
+      key,
+      name: p.title || p.slug,
+      path,
+      editHref: `/admin/pages/${p.slug}`,
+      published: p.published,
+      noindex: p.noindex,
+      job: p.job,
+      focusPhrase: entry.focusPhrase ?? '',
+      duplicateFocusPeers: peers,
+      duplicateTitlePeers: dupTitles.get(key) ?? [],
+      report,
+      worst: worstOf(report.search.status, report.ai.status),
+    });
+  }
+
+  for (const a of articles) {
+    const key = seoKey('article', a.slug);
+    const entry = getSeoEntry(seoMeta, 'article', a.slug);
+    const path = `/resources/${a.slug}`;
+    const peers = (dupPhrases.get(key) ?? []).map((x) => x.label);
+    const dateStr = isoDate(a.date);
+    const report = evaluateSeo({
+      kind: 'article',
+      item: a.slug,
+      path,
+      title: a.title ? `${a.title} | Safe Harbours` : '',
+      description: a.excerpt,
+      usingFallbackDesc: a.excerpt.trim() === '',
+      focusPhrase: entry.focusPhrase ?? '',
+      duplicateFocusPeers: peers,
+      noindex: false,
+      article: {
+        title: a.title,
+        excerpt: a.excerpt,
+        body: a.body,
+        heroImage: a.heroImage,
+        author: a.author,
+        date: dateStr,
+        category: a.category,
+        related: a.related,
+        indexOrder: a.indexOrder,
+        featured: a.featured,
+      },
+    });
+    rows.push({
+      kind: 'article',
+      item: a.slug,
+      key,
+      name: a.title || a.slug,
+      path,
+      editHref: `/admin/articles/${a.slug}`,
+      published: a.published,
+      noindex: false,
+      job: false,
+      focusPhrase: entry.focusPhrase ?? '',
+      duplicateFocusPeers: peers,
+      duplicateTitlePeers: dupTitles.get(key) ?? [],
+      report,
+      worst: worstOf(report.search.status, report.ai.status),
+    });
+  }
+
+  const bad = rows.filter((r) => r.worst === 'bad').length;
+  const ok = rows.filter((r) => r.worst === 'ok').length;
+  const good = rows.filter((r) => r.worst === 'good').length;
+  const missingDescriptions = rows.filter((r) => r.report.snippet.usingFallbackDesc || r.report.snippet.truncated).length;
+  const missingAltPages = rows.filter((r) => r.report.stats.imagesMissingAlt > 0).length;
+  const duplicateFocusCount = rows.filter((r) => r.duplicateFocusPeers.length > 0).length;
+  const duplicateTitleCount = rows.filter((r) => r.duplicateTitlePeers.length > 0).length;
+
+  return {
+    total: rows.length,
+    bad,
+    ok,
+    good,
+    missingDescriptions,
+    missingAltPages,
+    duplicateFocusCount,
+    duplicateTitleCount,
+    rows,
+  };
+}

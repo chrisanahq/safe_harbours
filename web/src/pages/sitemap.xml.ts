@@ -35,7 +35,7 @@ export const GET: APIRoute = async () => {
     listIndexablePublishedPages(), listArticles(), feed ? jobPages().catch(() => null) : [],
   ]);
   const campaignPages = feed
-    ? [...pages.filter((p) => !p.job), ...openings(jobs ?? [], todayInOrg()).map(({ slug }) => ({ slug, job: true }))]
+    ? [...pages.filter((p) => !p.job), ...openings(jobs ?? [], todayInOrg()).map(({ slug, posted }) => ({ slug, job: true, lastmod: posted || undefined }))]
     : pages;
   return new Response(sitemapXml({ staticFiles: STATIC_PAGE_FILES, campaignPages, articles, feed }), {
     headers: {

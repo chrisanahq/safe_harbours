@@ -8,7 +8,8 @@ import { isAuthed } from '../lib/admin';
 import { getSectionForView } from '../lib/content';
 
 const preview = Astro.url.searchParams.get('preview') === '1' && await isAuthed(Astro.request);
+const section = await getSectionForView('resources', preview);
 ---
-<ThemeLayout name="resources" title="Resources | Safe Harbours">
-  <BlockRenderer block={await getSectionForView('resources', preview)} index={0} />
+<ThemeLayout name="resources" pageKey="resources" title="Resources | Safe Harbours" blocks={[section]} breadcrumbs={[{ name: 'Home', path: '/' }, { name: 'Resources', path: '/resources' }]}>
+  <BlockRenderer block={section} index={0} />
 </ThemeLayout>

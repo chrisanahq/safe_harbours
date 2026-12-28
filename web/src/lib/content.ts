@@ -425,6 +425,33 @@ export async function replaceBlocks(page: string, slot: string, blocks: { kind: 
 /** Blocks as they are kept and compared: their type and data, without the row's own details. */
 export const kindAndBody = (blocks: Block[]) => blocks.map((b) => ({ kind: b.kind, body: b.body }));
 
+/**
+ * Blocks for every fixed page (slot = 'main') for the /admin/seo audit: draft if
+ * one exists for a page, else published, else startingBlocks(page). Strict: throws
+ * on a failed read.
+ */
+export async function listAllMainBlocksForAuditStrict(pageKeys: string[]): Promise<Map<string, Block[]>> {
+  const d = requireDb();
+  const { results } = await d
+    .prepare("SELECT id, page, slot, kind, body, position, state FROM content_blocks WHERE slot = 'main' ORDER BY position ASC")
+    .all<Block & { state: State }>();
+  const drafts = new Map<string, Block[]>();
+  const published = new Map<string, Block[]>();
+  for (const r of results) {
+    const target = r.state === 'draft' ? drafts : published;
+    const list = target.get(r.page) ?? [];
+    list.push({ id: r.id, page: r.page, slot: r.slot, kind: r.kind, body: r.body, position: r.position });
+    target.set(r.page, list);
+  }
+  const out = new Map<string, Block[]>();
+  for (const key of pageKeys) {
+    const dRows = drafts.get(key);
+    const pRows = published.get(key);
+    out.set(key, dRows?.length ? dRows : pRows?.length ? pRows : startingRows(key, 'main'));
+  }
+  return out;
+}
+
 /** True if the draft differs from the published version (there's something to publish). */
 export async function hasUnpublishedChanges(page: string, slot: string): Promise<boolean> {
   const [draft, published] = await Promise.all([getBlocks(page, slot, 'draft'), getBlocks(page, slot, 'published')]);

@@ -15,6 +15,7 @@ import { findPage } from './pages';
 import { onThisSite, OWN_NAME } from './redirect-target';
 import { invalidateRedirectCache, listRedirectsStrict, redirectStatement, removeRedirectStatement } from './redirects';
 import { isSlugSegment, isValidCampaignSlug, normalizeSlug } from './reserved-slugs';
+import { moveSeoMeta, safeSeoMeta, SEO_META_KEY } from './seo-meta';
 import { dropWaiting, isWaiting, keepFirstStatement, listVersions, moveVersions, moveWaiting, onlyIfUnchanged, RESTAMP, stampsOf, TABLE, type ItemKind } from './versions';
 
 /** A page's own addresses, and the older ones that still lead to it. */
@@ -168,9 +169,11 @@ export async function changeAddress(kind: Movable, item: string, typed: string, 
   const hasJob = kind === 'campaign' && [now.draft, now.live].some((s) => s && jobOf((s.body as Page).blocks));
   const left = wasLive ? [...moves].filter(([old]) => (hasJob || !old.startsWith('/careers/')) && !chosen.has(old)) : [];
 
-  const conversions = safeFormConversions((await getSettingsStrict())[CONVERSIONS]);
+  const settings = await getSettingsStrict();
+  const conversions = safeFormConversions(settings[CONVERSIONS]);
   const forms = Object.values(conversions).filter((c) => c.thankYou && follows(c.thankYou) !== null);
   for (const c of forms) c.thankYou = follows(c.thankYou ?? '') ?? c.thankYou;
+  const seoMoved = moveSeoMeta(safeSeoMeta(settings[SEO_META_KEY]), kind, item, to);
 
   const d = requireDb();
   const { from, where } = TABLE[kind];
@@ -184,6 +187,7 @@ export async function changeAddress(kind: Movable, item: string, typed: string, 
     ...left.map(([old, next]) => redirectStatement(old, next, 301)),
     ...(await moveInMenu(new Map([...moves].filter(([old]) => !chosen.has(old))))),
     ...(forms.length ? [settingStatement(CONVERSIONS, JSON.stringify(conversions))] : []),
+    ...(seoMoved.changed ? [settingStatement(SEO_META_KEY, JSON.stringify(seoMoved.map))] : []),
     // "Related articles" hold bare addresses, which no redirect carries.
     ...(kind === 'article' ? moveRelated(item, to) : []),
   ]);

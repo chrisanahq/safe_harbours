@@ -169,22 +169,81 @@ export async function listAdminPagesStrict(): Promise<AdminPage[]> {
 
 /**
  * The live campaign pages that search engines may list, for the sitemap, and
- * whether each is a job page (served under /careers). Reads the published rows
- * only: a draft's "hide from search" setting is not live until it is published.
- * Empty on any error, so the sitemap never fails.
+ * whether each is a job page (served under /careers), plus last-modified day.
+ * Reads the published rows only: a draft's "hide from search" setting is not
+ * live until it is published. Empty on any error, so the sitemap never fails.
  */
-export async function listIndexablePublishedPages(): Promise<{ slug: string; job: boolean }[]> {
+export async function listIndexablePublishedPages(): Promise<{ slug: string; job: boolean; lastmod?: string }[]> {
   const d = db();
   if (!d) return [];
   try {
     const { results } = await d
-      .prepare("SELECT slug, instr(blocks, ?) > 0 AS job FROM pages WHERE state = 'published' AND noindex = 0 ORDER BY slug")
+      .prepare("SELECT slug, instr(blocks, ?) > 0 AS job, updated_at FROM pages WHERE state = 'published' AND noindex = 0 ORDER BY slug")
       .bind(JOB_SECTION)
-      .all<{ slug: string; job: number }>();
-    return results.map((r) => ({ slug: r.slug, job: r.job === 1 }));
+      .all<{ slug: string; job: number; updated_at: string }>();
+    return results.map((r) => ({ slug: r.slug, job: r.job === 1, lastmod: r.updated_at.slice(0, 10) || undefined }));
   } catch {
     return [];
   }
+}
+
+/**
+ * Live, search-visible non-job campaign pages for /llms.txt.
+ * Empty on any error, so /llms.txt never fails.
+ */
+export async function listIndexableCampaignSummaries(): Promise<Pick<Page, 'slug' | 'title' | 'description' | 'noindex'>[]> {
+  const d = db();
+  if (!d) return [];
+  try {
+    const { results } = await d
+      .prepare("SELECT slug, title, description, noindex FROM pages WHERE state = 'published' AND noindex = 0 AND instr(blocks, ?) = 0 ORDER BY slug")
+      .bind(JOB_SECTION)
+      .all<{ slug: string; title: string; description: string; noindex: number }>();
+    return results.map((r) => ({ slug: r.slug, title: r.title, description: r.description, noindex: r.noindex === 1 }));
+  } catch {
+    return [];
+  }
+}
+
+export interface AuditPage extends Page {
+  published: boolean;
+  hasDraft: boolean;
+  job: boolean;
+}
+
+/**
+ * Every campaign page for the /admin/seo audit (draft when one exists, else published).
+ * Strict: throws on a failed read so the audit screen shows notLoaded instead of opening empty.
+ */
+export async function listPagesForAuditStrict(): Promise<AuditPage[]> {
+  const d = requireDb();
+  // 'published' before 'draft' so a draft overrides published fields while keeping `published: true`.
+  const { results } = await d
+    .prepare(`SELECT ${COLS}, state FROM pages ORDER BY state DESC`)
+    .all<Row & { state: string }>();
+  const map = new Map<string, AuditPage>();
+  for (const r of results) {
+    let blocks: PageBlock[];
+    try {
+      blocks = parseBlocks(r.blocks);
+    } catch {
+      blocks = [];
+    }
+    const prev = map.get(r.slug);
+    const job = r.blocks.includes(JOB_SECTION);
+    map.set(r.slug, {
+      slug: r.slug,
+      title: r.title,
+      description: r.description,
+      blocks,
+      noindex: r.noindex === 1,
+      inNav: r.in_nav === 1,
+      published: (prev?.published ?? false) || r.state === 'published',
+      hasDraft: (prev?.hasDraft ?? false) || r.state === 'draft',
+      job,
+    });
+  }
+  return [...map.values()].sort((a, b) => a.slug.localeCompare(b.slug));
 }
 
 /** A broken listing read must not tell applicants there are no jobs. */

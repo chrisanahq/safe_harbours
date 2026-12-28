@@ -12,18 +12,18 @@ const origin = site.url.replace(/\/$/, '');
 const a = site.address;
 
 // The fixed pages, in the order a visitor would want them, each with one line on what it holds.
-const MAIN_PAGES: [name: string, path: string, about: string][] = [
-  ['Home', '/', 'Become a foster parent in Ontario — training, on-call support, and case management.'],
-  ['About Fostering', '/about-fostering', 'What foster care is, trauma-informed care, and common questions.'],
-  ['Become a Foster Parent', '/become-a-foster-parent', 'The application process, requirements, and how Safe Harbours supports caregivers.'],
-  ['Book an Appointment', '/book-an-appointment', 'Book a time to talk with the team about fostering.'],
-  ['Our Story', '/our-story', "The agency's founding, purpose, values, and team."],
-  ['Our Impact', '/our-impact', "Stories, numbers, and outcomes from the agency's work."],
-  ['Program Description', '/program-description', 'The treatment foster care program model, services, and staffing.'],
-  ['Complaints', '/program-description/complaints', 'The complaints policy and process.'],
-  ['Careers', '/careers', 'Working at Safe Harbours and current openings.'],
-  ['Resources', '/resources', 'Guides and articles on fostering in Ontario.'],
-  ['Contact Us', '/contact-us', 'Phone, email, address, and a contact form.'],
+const MAIN_PAGES: [key: string, name: string, path: string, about: string][] = [
+  ['home', 'Home', '/', 'Become a foster parent in Ontario — training, on-call support, and case management.'],
+  ['about-fostering', 'About Fostering', '/about-fostering', 'What foster care is, trauma-informed care, and common questions.'],
+  ['become-a-foster-parent', 'Become a Foster Parent', '/become-a-foster-parent', 'The application process, requirements, and how Safe Harbours supports caregivers.'],
+  ['book-an-appointment', 'Book an Appointment', '/book-an-appointment', 'Book a time to talk with the team about fostering.'],
+  ['our-story', 'Our Story', '/our-story', "The agency's founding, purpose, values, and team."],
+  ['our-impact', 'Our Impact', '/our-impact', "Stories, numbers, and outcomes from the agency's work."],
+  ['program-description', 'Program Description', '/program-description', 'The treatment foster care program model, services, and staffing.'],
+  ['complaints', 'Complaints', '/program-description/complaints', 'The complaints policy and process.'],
+  ['careers', 'Careers', '/careers', 'Working at Safe Harbours and current openings.'],
+  ['resources', 'Resources', '/resources', 'Guides and articles on fostering in Ontario.'],
+  ['contact-us', 'Contact Us', '/contact-us', 'Phone, email, address, and a contact form.'],
 ];
 
 /**
@@ -43,14 +43,19 @@ export interface LlmsInput {
   articles: Pick<Article, 'slug' | 'title' | 'excerpt'>[];
   /** Published job pages; closed ones and ones hidden from search engines are left out here. */
   jobPages: Pick<Page, 'slug' | 'title' | 'blocks' | 'noindex'>[];
+  /** Published non-job campaign pages that are open to search engines. */
+  campaignPages?: Pick<Page, 'slug' | 'title' | 'description' | 'noindex'>[];
+  /** Optional custom descriptions for fixed main pages, keyed by page key (from settings.seo_meta). */
+  mainDescriptions?: Record<string, string>;
   /** Today in the office's time zone ('YYYY-MM-DD'), to leave out closed jobs. */
   today: string;
   feed?: boolean;
 }
 
-export function llmsTxt({ articles, jobPages, today, feed }: LlmsInput): string {
+export function llmsTxt({ articles, jobPages, campaignPages = [], mainDescriptions = {}, today, feed }: LlmsInput): string {
   // As in the sitemap: a job page hidden from search engines stays out of this list too.
   const jobs = openings(jobPages.filter((p) => !p.noindex && (feed ? isSlugSegment(p.slug) : !isReservedSlug(p.slug))), today);
+  const campaigns = campaignPages.filter((p) => !p.noindex && !isReservedSlug(p.slug));
 
   const lines = [
     `# ${site.name}`,
@@ -61,8 +66,18 @@ export function llmsTxt({ articles, jobPages, today, feed }: LlmsInput): string 
     '',
     '## Main pages',
     '',
-    ...MAIN_PAGES.map(([name, path, about]) => llmsItem(name, path === '/' ? `${origin}/` : `${origin}${path}`, about)),
+    ...MAIN_PAGES.map(([key, name, path, about]) =>
+      llmsItem(name, path === '/' ? `${origin}/` : `${origin}${path}`, (Object.hasOwn(mainDescriptions, key) && mainDescriptions[key]) || about),
+    ),
   ];
+  if (campaigns.length > 0) {
+    lines.push(
+      '',
+      '## Additional pages',
+      '',
+      ...campaigns.map((p) => llmsItem(p.title, `${origin}/${encodeURIComponent(p.slug)}`, p.description, p.slug)),
+    );
+  }
   if (jobs.length > 0) {
     lines.push('', '## Current openings', '', ...jobs.map((j) => llmsItem(j.title, `${origin}/careers/${encodeURIComponent(j.slug)}`, j.location, j.slug)));
   }

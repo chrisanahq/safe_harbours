@@ -72,6 +72,25 @@ describe('llms.txt', () => {
     const txt = llmsTxt({ articles: [article('x', 'Two\nlines', 'An excerpt\nwith a break\r\nand a tab\t.')], jobPages: [], today: TODAY });
     expect(txt).toContain(`- [Two lines](${ORIGIN}/resources/x): An excerpt with a break and a tab .`);
   });
+
+  it('includes indexable non-job campaign pages and custom main-page descriptions', () => {
+    const txt = llmsTxt({
+      articles: [],
+      jobPages: [],
+      campaignPages: [
+        { slug: 'hamilton-foster', title: 'Foster in Hamilton', description: 'Local info for Hamilton families.', noindex: false },
+        { slug: 'private-lp', title: 'Hidden', description: 'Private', noindex: true },
+        { slug: 'admin', title: 'Reserved', description: 'Nope', noindex: false },
+      ],
+      mainDescriptions: { 'about-fostering': 'Custom description for About Fostering.' },
+      today: TODAY,
+    });
+    expect(headings(txt)).toContain('## Additional pages');
+    expect(txt).toContain(`- [Foster in Hamilton](${ORIGIN}/hamilton-foster): Local info for Hamilton families.`);
+    expect(txt).not.toContain('private-lp');
+    expect(txt).not.toContain(`${ORIGIN}/admin`);
+    expect(txt).toContain(`- [About Fostering](${ORIGIN}/about-fostering): Custom description for About Fostering.`);
+  });
 });
 
 describe('an llms.txt list line', () => {

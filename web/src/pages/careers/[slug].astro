@@ -13,7 +13,6 @@ import { isClosed, JOB_KIND, jobOf, jobPostingSchema, jobTitle } from '../../lib
 import { getPageForView } from '../../lib/landing-pages';
 import { isReservedSlug, isSlugSegment } from '../../lib/reserved-slugs';
 import { isProbe } from '../../lib/not-found';
-import { jsonForScript } from '../../lib/script-json';
 
 const slug = Astro.params.slug ?? '';
 if (isProbe(slug)) return new Response('Not found', { status: 404 });
@@ -39,9 +38,19 @@ const posting = page && job && !preview && !closed && jobPostingSchema({
   today, directApply: fileDropTakesApplications() && !paused,
 });
 ---
-<ThemeLayout name="landing" title={page?.title || 'Careers | Safe Harbours'} description={closed ? closedNotice : page?.description}
-  noindex={preview || closed || unavailable || page?.noindex}>
-  {posting && <script type="application/ld+json" set:html={jsonForScript(posting)} is:inline />}
+<ThemeLayout
+  name="landing"
+  title={page?.title || 'Careers | Safe Harbours'}
+  description={closed ? closedNotice : page?.description}
+  noindex={preview || closed || unavailable || page?.noindex}
+  blocks={page?.blocks}
+  breadcrumbs={[
+    { name: 'Home', path: '/' },
+    { name: 'Careers', path: '/careers' },
+    { name: job ? jobTitle(job, page?.title ?? slug) : (page?.title || slug), path: `/careers/${slug}` },
+  ]}
+  schemas={posting ? [posting] : []}
+>
   {page && job && !closed ? (
       <JobApplication {...job} title={jobTitle(job, page.title)} index={index} paused={paused}>
         {page.blocks.map((b, i) => b.kind !== JOB_KIND && <BlockRenderer block={b} index={i} jobDetail />)}

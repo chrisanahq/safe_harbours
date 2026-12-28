@@ -9,7 +9,10 @@ import ResourceArticle from '../../components/ResourceArticle.astro';
 import { getArticleForView } from '../../lib/articles';
 import { readingMinutes, withContents, withPictures } from '../../lib/article-contents';
 import { isAuthed } from '../../lib/admin';
+import { isoDate } from '../../lib/dates';
 import { isProbe } from '../../lib/not-found';
+import { cleanWords } from '../../lib/seo-check';
+import { articleSchema } from '../../lib/structured-data';
 
 const { slug } = Astro.params;
 // A bot probing for files gets a plain answer, before anything is looked up (lib/not-found.ts).
@@ -19,8 +22,33 @@ const article = slug ? await getArticleForView(slug, preview) : null;
 if (!article) return Astro.rewrite('/404');
 // Each section heading gets an id, for the Contents list beside the article.
 const { body, headings } = withContents(article.body);
+const publishedDate = isoDate(article.date);
+const wordCount = cleanWords(article.body).split(/\s+/).filter(Boolean).length;
+const schema = articleSchema({
+  slug: article.slug,
+  title: article.title,
+  description: article.excerpt,
+  author: article.author,
+  datePublished: publishedDate,
+  image: article.heroImage || article.thumbnail,
+  category: article.category,
+  wordCount,
+});
 ---
-<ThemeLayout name="resources" title={`${article.title} | Safe Harbours`} description={article.excerpt}>
+<ThemeLayout
+  name="resources"
+  title={`${article.title} | Safe Harbours`}
+  description={article.excerpt}
+  ogType="article"
+  ogImage={article.heroImage || article.thumbnail}
+  publishedTime={publishedDate || undefined}
+  breadcrumbs={[
+    { name: 'Home', path: '/' },
+    { name: 'Resources', path: '/resources' },
+    { name: article.title, path: `/resources/${article.slug}` },
+  ]}
+  schemas={[schema]}
+>
   <ResourceArticle
     slug={article.slug}
     title={article.title}

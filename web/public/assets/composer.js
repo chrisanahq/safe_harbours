@@ -219,6 +219,7 @@
     return body;
   }
   const collect = () => cards().map((li) => ({ kind: li.dataset.kind, body: li.dataset.raw ?? JSON.stringify(dataOf(li)) }));
+  window.shCollectBlocks = collect;
 
   // ---- The page in the preview --------------------------------------------------
   // Which part of the page each part of the form is: a section's card, a list item,

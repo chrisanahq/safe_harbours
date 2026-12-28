@@ -11,6 +11,6 @@ import { isAuthed } from '../lib/admin';
 const preview = Astro.url.searchParams.get('preview') === '1' && await isAuthed(Astro.request);
 const blocks = await getBlocksForView('privacy-policy', 'main', preview);
 ---
-<ThemeLayout name="privacy-policy" title="Privacy Policy | Safe Harbours">
+<ThemeLayout name="privacy-policy" pageKey="privacy-policy" title="Privacy Policy | Safe Harbours" blocks={blocks} breadcrumbs={[{ name: 'Home', path: '/' }, { name: 'Privacy Policy', path: '/privacy-policy' }]}>
   {blocks.map((b, i) => <BlockRenderer block={b} index={i} />)}
 </ThemeLayout>

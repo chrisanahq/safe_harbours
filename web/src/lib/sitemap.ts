@@ -4,6 +4,7 @@
 import { escapeUTF8 } from 'entities';
 import { site } from '../data/site';
 import type { Article } from './articles';
+import { cleanDate } from './blocks';
 import { isoDate } from './dates';
 import { isReservedSlug, isSlugSegment } from './reserved-slugs';
 
@@ -28,13 +29,13 @@ export interface SitemapInput {
   /** The page files under src/pages, as Vite's glob names them. */
   staticFiles: string[];
   /** Published pages not hidden from search engines; a job page lives under /careers. */
-  campaignPages: { slug: string; job: boolean }[];
+  campaignPages: { slug: string; job: boolean; lastmod?: string }[];
   feed?: boolean;
   articles: Pick<Article, 'slug' | 'date'>[];
 }
 
 export function sitemapXml({ staticFiles, campaignPages, articles, feed }: SitemapInput): string {
-  // lastmod is left out when an article's date is invalid (isoDate gives '').
+  // lastmod is left out when a date is invalid (isoDate / cleanDate gives '').
   const entries: { loc: string; lastmod?: string }[] = [
     ...staticFiles
       .map(staticPagePath)
@@ -44,7 +45,7 @@ export function sitemapXml({ staticFiles, campaignPages, articles, feed }: Sitem
     // one too, so the sitemap must never list an address that would not be found.
     ...campaignPages
       .filter((p) => feed && p.job ? isSlugSegment(p.slug) : !isReservedSlug(p.slug))
-      .map((p) => ({ loc: p.job ? `${origin}/careers/${p.slug}` : `${origin}/${p.slug}` })),
+      .map((p) => ({ loc: p.job ? `${origin}/careers/${p.slug}` : `${origin}/${p.slug}`, lastmod: p.lastmod ? cleanDate(p.lastmod) : '' })),
     ...articles.map((a) => ({ loc: `${origin}/resources/${a.slug}`, lastmod: isoDate(a.date) })),
   ];
 

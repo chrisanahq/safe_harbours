@@ -15,6 +15,6 @@ const preview = Astro.url.searchParams.get('preview') === '1' && await isAuthed(
 const [section, pages] = await Promise.all([getSectionForView('careers', preview), jobPages().catch(() => null)]);
 if (!pages) Astro.response.status = 503;
 ---
-<ThemeLayout name="careers" title="Careers | Safe Harbours">
+<ThemeLayout name="careers" pageKey="careers" title="Careers | Safe Harbours" blocks={[section]} breadcrumbs={[{ name: 'Home', path: '/' }, { name: 'Careers', path: '/careers' }]}>
   <BlockRenderer block={section} index={0} jobs={pages ? openings(pages, todayInOrg()) : null} />
 </ThemeLayout>
