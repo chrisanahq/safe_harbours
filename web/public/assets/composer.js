@@ -104,6 +104,7 @@
   // carries — 'data-field' for a block's own fields, 'data-subfield' for a field
   // nested inside a repeater item (so the two never collide when we collect).
   function fieldHtml(f, v, attr = 'data-field') {
+    if (f.part) return `<h2 class="part">${f.part}</h2>${fieldHtml({ ...f, part: undefined }, v, attr)}`;
     // data-words: what the box holds is shown on the page as it is (paint).
     if (f.t === 'plain' || f.t === 'url') return `<label class="mini">${f.l}</label><input class="field" ${f.t === 'plain' ? 'data-words' : f.hosts ? '' : 'list="site-addresses"'} ${attr}="${f.n}" value="${esc(v)}">`;
     if (f.t === 'text') return `<label class="mini">${f.l}</label><textarea class="field" rows="3" data-words ${attr}="${f.n}">${esc(v)}</textarea>`;

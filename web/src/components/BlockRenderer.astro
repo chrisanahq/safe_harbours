@@ -28,6 +28,8 @@ import ReasonsBanner from './ReasonsBanner.astro';
 import IntroBand from './IntroBand.astro';
 import JobApplication from './JobApplication.astro';
 import MenuList from './MenuList.astro';
+import Careers from './Careers.astro';
+import ResourcesIndex from './ResourcesIndex.astro';
 import type {
   Hero as HeroData,
   ZigRow,
@@ -52,16 +54,19 @@ import type {
   ColumnListsData,
   ReasonsBannerData,
   IntroBandData,
+  CareersData,
+  ResourcesData,
 } from '../lib/content';
-import { jobOf } from '../lib/job-pages';
+import { jobOf, type Opening } from '../lib/job-pages';
 import { menuIn } from '../lib/menu';
 
 interface Props {
   block: { kind: string; body: string };
   index: number;
   jobDetail?: boolean;
+  jobs?: Opening[] | null; // the Careers page's openings (Careers.astro)
 }
-const { block, index, jobDetail } = Astro.props;
+const { block, index, jobDetail, jobs } = Astro.props;
 
 function parse<T>(s: string): T | null {
   try {
@@ -98,6 +103,8 @@ const reasonsBanner = block.kind === 'reasonsBanner' ? parse<ReasonsBannerData>(
 const introBand = block.kind === 'introBand' ? parse<IntroBandData>(block.body) : null;
 // Only its text values are kept (lib/job-pages.ts).
 const jobApplication = block.kind === 'jobApplication' ? jobOf([block]) : null;
+const careers = block.kind === 'careers' ? parse<CareersData>(block.body) : null;
+const resources = block.kind === 'resources' ? parse<ResourcesData>(block.body) : null;
 const menu = block.kind === 'menu' ? menuIn([block]) : null;
 ---
 <div class="cms-block-wrap" data-cms-block={index}>
@@ -205,6 +212,10 @@ const menu = block.kind === 'menu' ? menuIn([block]) : null;
       bg={introBand.bg}
     />
   )}
+  {careers && <Careers {...careers} jobs={jobs} />}
+
+  {resources && <ResourcesIndex {...resources} />}
+
   {jobApplication && <JobApplication {...jobApplication} index={index} />}
 </div>
 

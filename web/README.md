@@ -26,8 +26,6 @@ stored in the database** that an editor can change. What is left of the copy:
   page carries the theme's body class. Those are load-bearing.
 - **Per-page settings** in `_mirror/<name>.meta.json`: meta description, body
   class, stylesheet list.
-- **The careers page's marketing sections**, still captured markup
-  (`_mirror/careers.main.html`), sliced and re-ordered by `src/pages/careers.astro`.
 
 Everything else under `_mirror/`, the markdown copies of the articles and the
 one-off conversion scripts were removed in December 2026.
@@ -49,7 +47,7 @@ one-off conversion scripts were removed in December 2026.
 web/
 ├── astro.config.mjs        every page opts out of prerendering; see §4
 ├── wrangler.jsonc          the DB and MEDIA bindings
-├── _mirror/                per-page settings + the careers markup (§1)
+├── _mirror/                per-page settings (§1)
 ├── db/                     table definitions, seed content, seed script (db/README.md)
 ├── import/                 brings the articles over from WordPress as drafts (db/README.md)
 ├── public/
@@ -84,9 +82,9 @@ request (and then cached at the edge, §7).
    header, footer, tags and the consent banner. Its `name` prop selects the
    `_mirror/<name>.meta.json` settings.
 
-Exceptions: `careers.astro` (captured markup plus a "Current Openings" block),
-`resources.astro` and `resources/[slug].astro` (articles from the `articles`
-table; an article shows its author, reading time and a "Contents" list,
+Exceptions: `careers.astro` and `resources.astro` (one fixed section each, drawn
+with the openings or the articles in it; `../docs/cms.md`), `resources/[slug].astro`
+(an article from the `articles` table; it shows its author, reading time and a "Contents" list,
 `lib/article-contents.ts`), `[...slug].astro` and `careers/[slug].astro`
 (campaign and job pages from the `pages` table), `feed.ts`, `sitemap.xml.ts`
 and `llms.txt.ts` (the articles as an RSS feed at `/feed`, the sitemap, and the
@@ -96,8 +94,8 @@ send a person there with `Astro.rewrite('/404')`, and `lib/not-found.ts` keeps
 bots probing for files on a plain answer).
 
 **A fresh database renders pages without their content.** Almost all page copy is
-in D1 (the careers page's marketing sections and a few fixed pieces of page
-furniture are in code); see `db/README.md` for seeding.
+in D1 (the menu and the Careers and Resources pages start from the words in
+`lib/starting-blocks.ts`, and a few fixed pieces of page furniture are in code); see `db/README.md` for seeding.
 
 The section types are listed once, in `src/lib/blocks.ts`. `../docs/cms.md` explains
 the list and how saving and publishing use it.
@@ -323,7 +321,8 @@ runs `.github/workflows/deploy.yml`: `npm ci --ignore-scripts`,
 
 ## 10. Careers
 
-`/careers` is the captured marketing markup with a "Current Openings" block
+`/careers` is one section whose words and pictures editors change
+(`components/Careers.astro`), around a "Current openings" block
 (`components/CareersOpenings.astro`) that lists the open job pages, newest
 first, or, with none open, asks people to email a résumé.
 

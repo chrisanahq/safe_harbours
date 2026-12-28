@@ -1,21 +1,26 @@
 ---
+// The openings on the Careers page (Careers.astro says what `jobs` can be). Editors
+// change its heading, and what it says with no openings; the email address is ours.
 import { site } from '../data/site';
+import type { CareersData } from '../lib/content';
 import type { Opening } from '../lib/job-pages';
 
-interface Props { jobs: Opening[] | null }
-const { jobs } = Astro.props;
+type Props = CareersData & { jobs?: Opening[] | null };
+const { jobs, jobsHeading = '', noJobs = '', noJobsLink = '', noJobsAfter = '' } = Astro.props;
 ---
 <div class="jobs-board">
-  <h2 id="openings" class="jobs-board__heading">Current openings</h2>
-  {!jobs ? (
+  <h2 id="openings" class="jobs-board__heading" data-cms-field="jobsHeading">{jobsHeading}</h2>
+  {jobs === undefined ? (
+    <div class="notice"><p>The openings are listed here.</p></div>
+  ) : !jobs ? (
     <div class="notice">
       <p>We couldn’t load the openings. Please try again in a moment.</p>
       <a href="/careers">Try again</a> or <a href={`mailto:${site.recruitmentEmail}`}>contact our recruitment team</a>.
     </div>
   ) : jobs.length === 0 ? (
     <div class="notice">
-      <p>There are no open positions right now. Check back soon or
-        <a href={`mailto:${site.recruitmentEmail}`}> email us your résumé</a> for future opportunities.
+      <p>
+        <span data-cms-field="noJobs">{noJobs}</span> <a href={`mailto:${site.recruitmentEmail}`} data-cms-field={noJobsLink ? 'noJobsLink' : undefined}>{noJobsLink || site.recruitmentEmail}</a>{/^[.,;:!?]/.test(noJobsAfter) ? '' : ' '}<span data-cms-field="noJobsAfter">{noJobsAfter}</span>
       </p>
     </div>
   ) : (

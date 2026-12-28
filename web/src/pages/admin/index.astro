@@ -1,6 +1,5 @@
 ---
-// The landing screen: pick a page to edit. Shows every page so nothing looks
-// "missing" — ones we haven't wired yet are marked "coming soon".
+// The landing screen: pick a page to edit.
 export const prerender = false;
 
 import AdminLayout from '../../layouts/AdminLayout.astro';
@@ -10,16 +9,10 @@ import { usesJobFeed } from '../../lib/careers';
 
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
 
-// Pages that cannot be edited here yet (shown greyed so the list feels complete).
-// The careers page's own text is fixed in code; its openings come from FileDrop, or
-// are job pages, which are campaign pages (lib/careers.ts).
+// Where the jobs on the Careers page come from (lib/careers.ts).
 const JOBS = usesJobFeed()
   ? 'Its jobs come from FileDrop: post and change them there.'
-  : 'Jobs are campaign pages: add a “Job details and application form” section.';
-const MANAGED_ELSEWHERE = [
-  { name: 'Careers', where: `Its text is fixed for now. ${JOBS}` },
-  { name: 'Resources page', where: 'Its heading and introduction are fixed for now. The articles on it are under “Resources” at the top.' },
-];
+  : 'Its jobs are campaign pages with a “Job details and application form” section.';
 ---
 <AdminLayout title="Pages" active="pages">
   <main class="wrap">
@@ -38,7 +31,7 @@ const MANAGED_ELSEWHERE = [
           <a class="page" href={`/admin/edit/${p.key}`}>
             <span class="page__name">{p.name}</span>
             <span class="page__path muted">{p.path}</span>
-            <span class="page__blurb muted">{p.blurb}</span>
+            <span class="page__blurb muted">{p.key === 'careers' ? `${p.blurb} ${JOBS}` : p.blurb}</span>
             <span class="page__go" aria-hidden="true">Edit →</span>
           </a>
         </li>
@@ -55,18 +48,6 @@ const MANAGED_ELSEWHERE = [
         </a>
       </li>
     </ul>
-
-    <h2 class="grouphead">Not editable here yet</h2>
-    <ul class="pages" role="list">
-      {MANAGED_ELSEWHERE.map((p) => (
-        <li>
-          <div class="page page--soon" aria-disabled="true">
-            <span class="page__name">{p.name}</span>
-            <span class="page__blurb muted">{p.where}</span>
-          </div>
-        </li>
-      ))}
-    </ul>
   </main>
 
   <style>
@@ -82,8 +63,7 @@ const MANAGED_ELSEWHERE = [
     .page { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.2rem 1rem;
       padding: 1rem 1.25rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
       text-decoration: none; color: inherit; box-shadow: var(--shadow); transition: border-color 0.15s ease, transform 0.15s ease; }
-    a.page:hover { border-color: var(--brand); transform: translateY(-1px); }
-    .page--soon { opacity: 0.6; box-shadow: none; }
+    .page:hover { border-color: var(--brand); transform: translateY(-1px); }
     .page__name { grid-column: 1; font-family: Montserrat, sans-serif; font-weight: 600; font-size: 1.05rem; }
     .page__path { grid-column: 1; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.76rem; }
     .page__blurb { grid-column: 1; font-size: 0.9rem; margin-top: 0.15rem; }
