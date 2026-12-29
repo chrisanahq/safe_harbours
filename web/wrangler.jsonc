@@ -8,6 +8,9 @@
   // live it is to be served from its own domain only, which keeps a duplicate
   // copy of the site (and an admin surface) off a second hostname.
   "workers_dev": false,
+  // Nor each uploaded version at an address of its own there. Left out, wrangler keeps
+  // whatever the dashboard says; written here, every deploy turns it off.
+  "preview_urls": false,
   // The site's one database: pages, articles, redirects, settings. (Its name
   // dates from the retired job board.) Accessed in SSR via `import { env } from 'cloudflare:workers'` → env.DB.
   "d1_databases": [
