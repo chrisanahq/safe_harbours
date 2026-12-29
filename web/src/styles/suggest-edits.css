@@ -12,7 +12,7 @@
 .editor.is-reviewing { grid-template-columns: 27.5rem minmax(0, 1fr); }
 .is-reviewing .pane--edit { padding: 0; overflow: hidden; }
 .is-reviewing .pane--edit > :not(.rv), .is-reviewing .preview__bar > :not(.rv-bar) { display: none; }
-.rv-bar [hidden] { display: none !important; }
+.rv-bar [hidden] { visibility: hidden; } /* keeps its place, so the page below doesn't jump */
 .rv-bar { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 
 .rv { display: flex; flex-direction: column; height: 100%; }

@@ -35,13 +35,20 @@ flowchart LR
   text in the box an editor would type in, so cleaning, saving and publishing are the box's own.
 - **What it may not touch** has `fixed` in `lib/blocks.ts`: names, quotes, contact details,
   button words, the facts of a job. Links, pictures and tables are never editable. An edit
-  that loses or adds a link is dropped. Privacy, Terms and Complaints don't offer the button.
+  that loses, adds or swaps a link is dropped, and so is one that changes an e-mail address or
+  a phone number. Privacy, Terms and Complaints don't offer the button.
 - **New facts:** the server compares numbers (digits and words) with the page's own text, and
   Claude names anything else it added. Either one marks the edit "Check this".
 - **"Accept the rest"** leaves what needs a look of its own: "Check this", new questions, and
   the search title and description of a main page, which have no draft and go live in a minute.
 - **A text that changed after Claude read it** is not overwritten: the edit says that it no
-  longer fits.
+  longer fits. Of two texts that read the same neither can be edited, so that the wrong one
+  never is (`findRun`). Undo is gone once someone has changed the accepted words.
+- **Someone's own work comes first.** The review opens by itself only when nobody is typing and
+  no window is open; otherwise it waits behind **Continue**. While someone writes their own
+  wording nothing else can be decided, and it is kept when they go back to the form.
+- **What the end of the review says** comes from the editor's own labels (saving, not saved,
+  unpublished), not from what was clicked.
 - One edit is one paragraph, heading or list item, however long the text box is.
 
 ## Parts
