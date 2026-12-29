@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { newNumber, parseAiEditsInput, readAiEdits, requestAiEdits, resetAiRateLimit, type AiEditsInput } from './ai-edits';
+import { newName, newNumber, newPlace, parseAiEditsInput, readAiEdits, requestAiEdits, resetAiRateLimit, type AiEditsInput } from './ai-edits';
 
 beforeEach(() => { resetAiRateLimit(); });
 
@@ -101,7 +101,7 @@ describe('Claude’s answer', () => {
 
   it('marks a number that the page doesn’t have, and what Claude says it added', () => {
     expect(readEdits(edit('s0.heading', 'Fostering, with 30 hours of training'))?.[0].check).toContain('“30 hours” isn’t anywhere on this page');
-    expect(readEdits(edit('s0.heading', 'Fostering in Hamilton', '"in Hamilton"'))?.[0].check).toContain('isn’t on the page yet: “in Hamilton”');
+    expect(readEdits(edit('s0.heading', 'Fostering for every family', '"for every family"'))?.[0].check).toContain('isn’t on the page yet: “for every family”');
     for (const none of ['', 'None', 'none.', 'N/A']) expect(readEdits(edit('s0.heading', 'Fostering for 2 years', none))?.[0].check).toBe('');
   });
 
@@ -114,6 +114,34 @@ describe('Claude’s answer', () => {
   it('is null when it isn’t an answer', () => {
     for (const odd of [null, 'x', [], {}, { edits: 'x' }]) expect(readAiEdits(odd, input, 'm')).toBeNull();
   });
+});
+
+describe('a town or a name that the page doesn’t have', () => {
+  const heading = (words: string, notes = '') => readAiEdits(answer([edit('s0.heading', words)]), input, 'm', notes)?.edits[0].check;
+
+  it('is marked by the site itself, whatever Claude says, also when the notes name the town', () => {
+    for (const notes of ['', 'Our office is in Hamilton.']) {
+      expect(heading('Fostering in Hamilton, Ontario', notes)).toBe('“Hamilton” isn’t on this page. Accept it only if this page should name it.');
+    }
+    expect(heading('Become a Foster Parent in Kawartha Lakes')).toContain('“Kawartha Lakes”');
+    expect(heading('Fostering in Ontario with Safe Harbours')).toBe('');
+  });
+
+  it('is fine when the page, or for anything but a town the notes, already have it', () => {
+    expect(newPlace('Homes in Hamilton and Niagara', 'We work in Hamilton.')).toBe('Niagara');
+    expect(newPlace('Homes in Hamilton', 'Our HAMILTON office')).toBe('');
+    expect(heading('We work with the Children’s Aid Society')).toContain('“Children’s Aid Society”');
+    expect(heading('We work with the Children’s Aid Society', 'Children’s Aid Societies place children with us. Say Society.')).toBe('');
+    expect(heading('We offer 30 hours of training', 'Training is 30 hours.')).toBe('');
+  });
+
+  it.each([
+    ['We meet you. Then Vulnerable Sector checks follow', 'we check', 'Vulnerable Sector'],
+    ['Ask us. Families often do', 'x', ''], // starts a sentence
+    ['How to Become a Foster Parent Today', 'x', ''], // a title in capitals
+    ['I’m glad, and I think Ontario helps', 'x', ''],
+    ['Our worker’s name is Dana', 'dana is here', ''],
+  ])('%s / %s → %s', (after, known, found) => { expect(newName(after, known)).toBe(found); });
 });
 
 describe('newNumber', () => {
@@ -139,7 +167,7 @@ describe('newNumber', () => {
 describe('asking Claude', () => {
   const reply = (body: unknown, status = 200): typeof fetch => () => Promise.resolve(new Response(JSON.stringify(body), { status }));
   const said = (value: unknown, stop_reason = 'end_turn') => reply({ stop_reason, content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) }] });
-  const ask = (fetchImpl: typeof fetch, model?: string) => requestAiEdits({ apiKey: 'k', input, fetchImpl, ...(model ? { model } : {}) });
+  const ask = (fetchImpl: typeof fetch, model?: string) => requestAiEdits({ apiKey: 'k', input, context: { notes: 'Our office is in Hamilton.\nSay Ontario.', outline: '- /careers: Careers | Safe Harbours.' }, fetchImpl, ...(model ? { model } : {}) });
 
   it('sends the page’s texts, the set form of the answer, and nothing the newer models refuse', async () => {
     const sent: { url: string; body: Record<string, unknown> }[] = [];
@@ -154,8 +182,9 @@ describe('asking Claude', () => {
     expect(content).toContain('[s1.items0.quote] Quote (keep)');
     expect(content).toContain('- Wording is very general.');
     // The owner, 2026-12-29: "our agency isn't limited to just Hamilton, Ontario. That's just where our office is."
-    expect(body.system).toContain('isn\'t limited to Hamilton');
-    expect(body.system).not.toMatch(/agency in Hamilton/);
+    expect(body.system).not.toContain('Hamilton');
+    expect(content).toContain('The agency\'s notes:\n- Our office is in Hamilton.\n- Say Ontario.');
+    expect(content).toContain('The site\'s other pages:\n- /careers: Careers | Safe Harbours.');
     // Every object of the schema names all its parts and allows no others, as the API asks.
     const objects = (s: unknown): Record<string, unknown>[] => (s && typeof s === 'object' ? [...('properties' in s ? [s as Record<string, unknown>] : []), ...Object.values(s).flatMap(objects)] : []);
     const all = objects((body.output_config as { format: { schema: unknown } }).format.schema);

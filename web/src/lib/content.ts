@@ -345,6 +345,25 @@ export async function setSettings(entries: Record<string, string>): Promise<void
 }
 
 /**
+ * Change one setting from what it holds now, so that two changes at the same moment both
+ * count. `change` gets the stored value (undefined: never set) and gives the new one, or
+ * null to leave it. Resolves to the value stored afterwards, or null when it was left.
+ */
+export async function changeSetting(k: string, change: (now: string | undefined) => string | null): Promise<string | null> {
+  const d = requireDb();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const row = await d.prepare('SELECT v FROM settings WHERE k = ?').bind(k).first<{ v: string }>();
+    const next = change(row?.v);
+    if (next === null || next === row?.v) return next;
+    const res = row === null
+      ? await d.prepare('INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)').bind(k, next).run()
+      : await d.prepare('UPDATE settings SET v = ? WHERE k = ? AND v = ?').bind(next, k, row.v).run();
+    if (res.meta.changes === 1) return next;
+  }
+  throw new Error(`setting ${k}: changed elsewhere at each try`);
+}
+
+/**
  * Atomically update one page/article's entry inside `settings.seo_meta` using
  * optimistic compare-and-swap on the whole setting value:
  *   • throws if the stored JSON is unreadable (strict-read rule),

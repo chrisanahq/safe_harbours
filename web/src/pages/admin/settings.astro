@@ -8,6 +8,7 @@ export const prerender = false;
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../lib/admin';
 import { AI_MODEL_KEY, resolveAiModel } from '../../lib/ai-models';
+import { notesToEdit } from '../../lib/ai-notes';
 import { getSettingsStrict } from '../../lib/content';
 import { notLoaded } from '../../lib/admin-load-error';
 import { safeMarketingPixels, PIXEL_DEFS } from '../../lib/pixel-ids';
@@ -113,7 +114,7 @@ const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_
     <section class="cols part" aria-labelledby="part-ai">
       <div class="about">
         <h2 id="part-ai">Suggest edits</h2>
-        <p>Which Claude model suggests new wording when someone clicks “Suggest edits” in an editor.</p>
+        <p>Which Claude model suggests new wording when someone clicks “Suggest edits” in an editor, and what it should know.</p>
         <p>
           Haiku costs the least and is the quickest. Sonnet is a good balance. Opus and Fable are the most careful and
           cost the most. <a href="https://claude.com/pricing#api" target="_blank" rel="noopener">See the prices</a>
@@ -132,6 +133,13 @@ const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_
           <p class="off">“Suggest edits” is off. <a href="/admin/seo#auto-title">How to turn it on</a></p>
         )}
         <button type="button" class="btn btn--ghost again" id="ai-again" hidden>Try again</button>
+        {aiConfigured && (
+          <label class="labelled notes">
+            <span>What Claude should know about Safe Harbours</span>
+            <textarea class="field" id="ai-notes" rows="4">{notesToEdit(settings)}</textarea>
+            <span class="hint">One fact or rule on each line. Claude follows these on every page. “Remember it” in an editor adds a line here.</span>
+          </label>
+        )}
       </div>
     </section>
   </main>
@@ -158,6 +166,8 @@ const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_
     .form h3 { grid-column: 1 / -1; margin-bottom: -0.35rem; font-family: inherit; font-size: 0.95rem; font-weight: 600; letter-spacing: 0; }
     .off { grid-column: 1 / -1; margin: 0; }
     .again { place-self: center start; }
+    .notes { grid-column: 1 / -1; }
+    .notes textarea { min-height: 7rem; line-height: 1.55; resize: vertical; field-sizing: content; }
 
     @media (width <= 960px) {
       .part { gap: 1rem; }
@@ -174,6 +184,10 @@ const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_
     const errEl = document.getElementById('err');
     const ai = document.getElementById('ai-model'); // not there while "Suggest edits" is off
     let aiPicked = ''; // sent only when picked here, so another tab's pick is not put back
+    const notes = document.getElementById('ai-notes'); // the same
+    let notesTyped = false; // changed here since the last save started
+    // What may be stored: the list as last known, and each one sent since without an answer.
+    let notesWas = notes ? [notes.value] : [];
     // One save at a time, because the server keeps whichever arrives last. What changes
     // while one runs goes with the next, and "saved" waits for that one.
     let timer;
@@ -241,12 +255,29 @@ const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_
         unsaved = true;
         aiPicked ||= picked; // goes with the next save, unless there is a newer pick
       }
+      if (notesTyped) {
+        notesTyped = false;
+        const text = notes.value;
+        const was = notesWas;
+        notesWas = [...was, text];
+        const r = await window.shRequest('/api/admin/seo/ai-notes', { json: { text, was } });
+        // The answer is the list as it is kept, for instance without empty lines.
+        if (r.ok) notesWas = [r.data.notes];
+        else {
+          if (!r.offline) notesWas = was;
+          unsaved = notesTyped = true;
+          error ||= r.error;
+        }
+        notes.setAttribute('aria-invalid', String(!r.ok));
+      }
       setState(unsaved ? 'dirty' : 'saved');
       showErr(error, invalid);
     }
     document.querySelectorAll('input[data-key], input[data-pixel], input[data-form-event], input[data-form-thanks]').forEach((el) => {
       el.addEventListener('input', () => changed(700));
     });
+
+    notes?.addEventListener('input', () => { notesTyped = true; changed(900); });
 
     // The models to choose from, as Anthropic lists them now.
     const note = document.getElementById('ai-note');

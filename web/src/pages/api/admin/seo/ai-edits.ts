@@ -2,11 +2,9 @@
 // answers with new wording for some of them. Stores nothing.
 import type { APIRoute } from 'astro';
 import { isAuthed } from '../../../../lib/admin';
+import { CONTEXT_FAILED, loadAiContext } from '../../../../lib/ai-context';
 import { parseAiEditsInput, requestAiEdits } from '../../../../lib/ai-edits';
-import { AI_MODEL_KEY, resolveAiModel } from '../../../../lib/ai-models';
-import { getSettingsStrict } from '../../../../lib/content';
 import { json, readJsonObject } from '../../../../lib/json-response';
-import { workerSetting } from '../../../../lib/worker-env';
 
 export const prerender = false;
 
@@ -19,16 +17,15 @@ export const POST: APIRoute = async ({ request }) => {
   const parsed = parseAiEditsInput(raw);
   if (!parsed.ok) return json({ ok: false, error: parsed.error }, 400);
 
-  // The one picked in Settings; AI_REVIEW_MODEL (a Worker setting) counts until one is.
-  let model: string;
+  let added: Awaited<ReturnType<typeof loadAiContext>>;
   try {
-    model = resolveAiModel((await getSettingsStrict())[AI_MODEL_KEY], workerSetting('AI_REVIEW_MODEL'));
+    added = await loadAiContext(parsed.input.path);
   } catch (err) {
-    console.error('admin/seo/ai-edits: settings read failed', err);
-    return json({ ok: false, error: 'The settings couldn’t be read just now, so nothing was sent. Please try again.' }, 503);
+    console.error('admin/seo/ai-edits: read failed', err);
+    return json({ ok: false, error: CONTEXT_FAILED }, 503);
   }
 
-  const outcome = await requestAiEdits({ apiKey: workerSetting('ANTHROPIC_API_KEY'), model, input: parsed.input });
+  const outcome = await requestAiEdits({ ...added, input: parsed.input });
   if (!outcome.ok) return json({ ok: false, configured: outcome.configured, error: outcome.error }, outcome.status);
   return json({ ok: true, result: outcome.result });
 };

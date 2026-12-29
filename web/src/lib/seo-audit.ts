@@ -349,3 +349,17 @@ export async function runSiteSeoAuditStrict(): Promise<SiteAuditSummary> {
     rows,
   };
 }
+
+const OUTLINE_HEADINGS = 12;
+
+/** The site's other public pages, one line each, so that Claude knows what is covered where. */
+export function siteOutline(rows: Pick<AuditRow, 'path' | 'published' | 'noindex' | 'report'>[], exceptPath: string): string {
+  return rows
+    .filter((r) => r.published && !r.noindex && r.path !== exceptPath)
+    .map(({ path, report: { snippet, headings } }) => {
+      const about = snippet.usingFallbackDesc ? '' : ` ${snippet.description}`;
+      const parts = headings.slice(1, OUTLINE_HEADINGS + 1).join('; ');
+      return `- ${path}: ${snippet.title}.${about}${parts ? ` Headings: ${parts}` : ''}`;
+    })
+    .join('\n');
+}

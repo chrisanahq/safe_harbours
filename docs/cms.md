@@ -23,7 +23,7 @@ already in the repo.
 | Resources | `/admin/articles`, `/admin/articles/<slug>` | Blog/resource articles |
 | Search & AI | `/admin/seo` | Site-wide SEO & AI-citation overview; live panel also inside each page & article editor |
 | Redirects | `/admin/redirects` | Old→new same-origin redirects |
-| Settings | `/admin/settings` | Google tag IDs, marketing pixels, form conversions, the Claude model for “Suggest edits” |
+| Settings | `/admin/settings` | Google tag IDs, marketing pixels, form conversions, the Claude model for “Suggest edits” and what it should know |
 
 Pages, campaign pages and articles are **draft → publish**: edits autosave to a private `draft`; the public
 site reads `published`; **Publish** copies draft→published and flushes the edge
@@ -40,7 +40,7 @@ just moved can still show at its old address for up to a minute, from the cache.
 
 | Table | Holds | Schema |
 |---|---|---|
-| `settings` | key/value: `ga4_id`, `gtm_id`, `marketing_pixels` (JSON), `form_conversions` (JSON), `seo_meta` (JSON) | `db/content-schema.sql` |
+| `settings` | key/value: `ga4_id`, `gtm_id`, `marketing_pixels` (JSON), `form_conversions` (JSON), `seo_meta` (JSON), `ai_review_model`, `ai_notes` (what Claude should know, one line each) | `db/content-schema.sql` |
 | `content_blocks` | fixed-page blocks, one row per (page, slot, position, state) | `db/content-schema.sql` |
 | `articles` | resource articles, one row per (slug, state) | `db/content-schema.sql` |
 | `pages` | campaign/landing pages, one row per (slug, state); whole page (metadata + `blocks` JSON) in the row | `db/pages-schema.sql` |
@@ -73,8 +73,8 @@ description.
 | The formatted text box | `lib/rich-text-client.ts` (Lexical; undo, links, dividing lines), `lib/word-paste.ts` |
 | Admin shell / editors | `layouts/AdminLayout.astro`, `pages/admin/**` |
 | Search & AI evaluation and structured data | `lib/seo-check.ts`, `lib/seo-meta.ts`, `lib/main-page-meta.ts`, `lib/seo-audit.ts`, `lib/structured-data.ts`, `components/SeoPanel.astro`, `lib/seo-panel-client.ts`, `styles/seo-status.css`, `pages/admin/seo/index.astro`, `pages/api/admin/seo.ts` |
-| “Suggest edits”: Claude's new wording for a page, as tracked changes to accept, change or discard (rules: [plans/suggest-edits.md](plans/suggest-edits.md)) | `lib/ai-edits.ts`, `lib/ai-models.ts`, `pages/api/admin/seo/ai-edits.ts`, `pages/api/admin/seo/ai-models.ts`, `lib/suggest-texts.ts`, `lib/suggest-edits-client.ts`, `styles/suggest-edits.css` (tests: `lib/ai-edits.test.ts`, `lib/suggest-texts.test.ts`, `lib/suggest-edits-client.test.ts`) |
-| Write endpoints | `pages/api/admin/{blocks,publish,settings,seo,seo/ai-edits,upload,pages,pages/publish,redirects,articles,articles/publish,versions,page-actions,later}.ts` (plus `login.ts` and `logout.ts` for the local password sign-in) |
+| “Suggest edits”: Claude's new wording for a page, as tracked changes to accept, change or discard (rules: [plans/suggest-edits.md](plans/suggest-edits.md)) | `lib/ai-edits.ts`, `lib/ai-talk.ts`, `lib/ai-notes.ts`, `lib/ai-context.ts`, `lib/ai-models.ts`, `pages/api/admin/seo/{ai-edits,ai-talk,ai-notes,ai-models}.ts`, `lib/suggest-texts.ts`, `lib/suggest-edits-client.ts`, `styles/suggest-edits.css` (tests: `lib/ai-edits.test.ts`, `lib/suggest-texts.test.ts`, `lib/suggest-edits-client.test.ts`) |
+| Write endpoints | `pages/api/admin/{blocks,publish,settings,seo,seo/ai-edits,seo/ai-talk,seo/ai-notes,upload,pages,pages/publish,redirects,articles,articles/publish,versions,page-actions,later}.ts` (plus `login.ts` and `logout.ts` for the local password sign-in) |
 | Tag / pixel / conversion injection | `layouts/ThemeLayout.astro` |
 | Consent gating | `components/ConsentBanner.astro` (Google Consent Mode v2 + a `sh-consent-granted` event) |
 | Edge cache + flush | `middleware.ts`, `lib/cache.ts`, `lib/cache-key.ts` |
