@@ -94,9 +94,9 @@ const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_
         </p>
       </div>
       <div class="card">
-        {FORMS.map((f) => (
-          <div class="boxes form" role="group" aria-labelledby={`form-${f.key}`}>
-            <h3 id={`form-${f.key}`}>{f.label}</h3>
+        {FORMS.map((f, i) => (
+          <div class="boxes form" role="group" aria-labelledby={`form-${i}`}>
+            <h3 id={`form-${i}`}>{f.label}</h3>
             <label class="labelled">
               <span class="muted">Event name</span>
               <input class="field" data-form-event={f.key} value={formConv[f.key]?.event ?? ''} placeholder={f.defaultEvent} autocomplete="off" />

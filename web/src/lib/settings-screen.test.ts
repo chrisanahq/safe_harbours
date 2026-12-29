@@ -8,6 +8,7 @@ import { testDb } from '../../test/d1';
 import { openPage } from '../../test/dom';
 import { AI_MODEL_KEY } from './ai-models';
 import { setSettings } from './content';
+import { FORMS } from './form-conversions';
 import { readWeb } from './seed-rows';
 
 type Component = Parameters<AstroContainer['renderToResponse']>[0];
@@ -71,6 +72,12 @@ async function openSettings(stored = 'model-c', lists: Answer[] = [{ ok: true, m
 }
 
 describe('the Settings screen', () => {
+  it('names each group of boxes for a screen reader', async () => {
+    const { win } = await openSettings();
+    const names = [...win.document.querySelectorAll('[role="group"]')].map((g) => win.document.getElementById(g.getAttribute('aria-labelledby') ?? '')?.textContent);
+    expect(names).toEqual(FORMS.map((f) => f.label));
+  });
+
   it('sends one save at a time, so the last pick is the one that is kept', async () => {
     const s = await openSettings();
     s.pick('model-a');

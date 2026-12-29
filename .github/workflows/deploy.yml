@@ -65,9 +65,9 @@ jobs:
       #
       # This log is public. When a setting was changed in the Cloudflare dashboard,
       # wrangler prints what differs, with the value of every setting stored there as
-      # Text instead of Secret: a key was exposed that way on 2026-12-28. So the lines
-      # of that list ("- NAME: value") keep the name and lose the value. `shell: bash`
-      # makes a failed deploy fail the step, although its output goes through sed.
+      # Text instead of Secret: a key was exposed that way on 2026-12-28. So that list
+      # keeps the names and loses the values. `shell: bash` makes a failed deploy fail
+      # the step, although its output goes through sed.
       - name: Deploy to Cloudflare Workers
         shell: bash
         working-directory: web
