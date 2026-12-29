@@ -1075,7 +1075,7 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
   } else if (extracted.hasLocationGrounding || hasEvidence) {
     const missing = extracted.hasLocationGrounding
       ? 'specific figures, timelines, quotes, or official Ontario links'
-      : 'clear Ontario/local context (such as Ontario, Hamilton, or provincial regulations)';
+      : 'clear Ontario context (such as the province’s name or its regulations)';
     aiItems.push({
       id: 'ai-facts',
       category: 'ai',
