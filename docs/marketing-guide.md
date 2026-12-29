@@ -217,6 +217,10 @@ analytics / Google Tag Manager (so you can count it as a conversion), and which
 > conversion in Google Tag Manager — fire your conversion tag on a visit to that
 > page.
 
+**The AI review:** at the bottom of **Settings**, **Claude model** sets which model reads a
+page when you click **Review this page** in an editor. The list comes from Anthropic, so new
+models show up by themselves. Haiku costs the least; Opus and Fable cost the most.
+
 ---
 
 ## 6. Resources (blog articles)

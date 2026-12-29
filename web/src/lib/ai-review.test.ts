@@ -1,11 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  DEFAULT_AI_REVIEW_MODEL,
   parseAiReviewInput,
   parseAiReviewResponse,
   requestAiReview,
   resetAiRateLimit,
-  resolveAiModel,
 } from './ai-review';
 
 beforeEach(() => {
@@ -34,14 +32,6 @@ describe('parseAiReviewInput', () => {
     expect(parsed.input.title).toBe('Guide');
     expect(parsed.input.plainText.length).toBe(12_000);
     expect(parsed.input.headings).toEqual(['H1', 'Sub']);
-  });
-});
-
-describe('resolveAiModel', () => {
-  it('defaults to claude-sonnet-5-6 and accepts valid model IDs', () => {
-    expect(resolveAiModel('')).toBe(DEFAULT_AI_REVIEW_MODEL);
-    expect(resolveAiModel('claude-haiku-5-5')).toBe('claude-haiku-5-5');
-    expect(resolveAiModel('bad model with spaces!')).toBe(DEFAULT_AI_REVIEW_MODEL);
   });
 });
 
@@ -147,7 +137,9 @@ describe('requestAiReview', () => {
     expect(Number(sent.max_tokens)).toBeGreaterThanOrEqual(4096);
     expect(sent.output_config).toEqual({ effort: 'low' });
 
-    // Non-effort override models (e.g. Haiku) omit output_config.
+    // Every model the menu offers takes the low effort; the two older ones without it don't get it.
+    await requestAiReview({ apiKey: 'sk-ant-test', model: 'claude-haiku-5-5', input: sampleInput, fetchImpl: fetchMock });
+    expect(JSON.parse(calls.pop()?.body ?? '{}')).toMatchObject({ output_config: { effort: 'low' } });
     await requestAiReview({
       apiKey: 'sk-ant-test',
       model: 'claude-haiku-4-5',
@@ -176,6 +168,20 @@ describe('requestAiReview', () => {
     if (!refused.ok) expect(refused.error).toContain('declined');
   });
 
+  it('says what to do when trying again would not help', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const answers = (status: number): typeof fetch => () => Promise.resolve(new Response('{}', { status }));
+    const cases: [typeof fetch, string][] = [
+      [answers(402), 'Billing'],
+      [answers(400), 'another model under Settings'],
+      [() => Promise.reject(new DOMException('slow', 'TimeoutError')), 'quicker model'],
+      [() => Promise.reject(new TypeError('offline')), 'Couldn’t reach'],
+    ];
+    for (const [fetchImpl, words] of cases) {
+      expect(await requestAiReview({ apiKey: 'k', input: sampleInput, fetchImpl })).toMatchObject({ ok: false, status: 502, error: expect.stringContaining(words) as string });
+    }
+  });
+
   it('handles upstream auth failures and rate limiting gracefully', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const unauthorized = await requestAiReview({
@@ -185,13 +191,16 @@ describe('requestAiReview', () => {
     });
     expect(unauthorized.ok).toBe(false);
     if (!unauthorized.ok) expect(unauthorized.error).toContain('API key');
+    const gone = await requestAiReview({ apiKey: 'k', input: sampleInput, fetchImpl: () => Promise.resolve(new Response('{}', { status: 404 })) });
+    if (!gone.ok) expect(gone.error).toContain('Settings');
+    expect(gone.ok).toBe(false);
 
-    // Exhaust the 10-call per-minute isolate budget (1 already used above).
+    // Exhaust the 10-call per-minute isolate budget (2 already used above).
     const okFetch: typeof fetch = () => Promise.resolve(new Response(JSON.stringify({
       stop_reason: 'end_turn',
       content: [{ type: 'text', text: JSON.stringify({ summary: 'ok', searchTips: [], aiCitationTips: [] }) }],
     }), { status: 200 }));
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 8; i++) {
       await requestAiReview({ apiKey: 'k', input: sampleInput, fetchImpl: okFetch });
     }
     const limited = await requestAiReview({ apiKey: 'k', input: sampleInput, fetchImpl: okFetch });

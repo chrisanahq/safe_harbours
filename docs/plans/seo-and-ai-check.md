@@ -21,6 +21,8 @@ Recorded verbatim from the design walkthrough:
   - Provider: "Anthropic (Claude Sonnet 5.6) — strongest writing & AI-citation critique; needs ANTHROPIC_API_KEY Worker secret (~pennies/click)"
   - Response shape: "Critique + ready-to-use suggestions (suggested search description, clearer AI-quotable intro, and FAQ/heading ideas — never auto-applied without clicking)"
 
+- **Choosing the model (2026-12-28):** "add the model menu to the Settings screen and make it fetch the options from anthropic"
+
 **Database schema changes:** None. All saved SEO overrides (main-page search
 title & description, and per-page focus phrases) live in the existing `settings`
 key/value table under `seo_meta` (JSON), matching `marketing_pixels` and
@@ -43,7 +45,8 @@ flowchart LR
 | Saved SEO metadata (`seo_meta` in `settings`) | `web/src/lib/seo-meta.ts`, `web/src/lib/main-page-meta.ts` | Validates & cleans custom main-page title/description and per-page focus phrases; finds duplicate focus phrases; carries entries across address changes (`lib/page-actions.ts`). |
 | Shared Search + AI checker | `web/src/lib/seo-check.ts` | Pure TypeScript, zero Worker/Node deps. Extracts text, headings, paragraphs, lists, FAQs, images, links, and schema cues from blocks or articles. Runs identically in the browser editor, `/admin/seo`, and Vitest. |
 | Structured data builders | `web/src/lib/structured-data.ts` | Pure Schema.org JSON-LD builders for `Organization` (with `@id`), `Article`, `FAQPage`, and `BreadcrumbList`. |
-| Anthropic AI review | `web/src/lib/ai-review.ts`, `web/src/pages/api/admin/seo/ai-review.ts` | Calls Anthropic Messages API (`claude-sonnet-5-6`, overridable via `AI_REVIEW_MODEL`) using `ANTHROPIC_API_KEY` Worker secret. Only sends visible page text when clicked; caps input size; rate-limited per isolate; returns structured JSON tips + copy/apply suggestions. |
+| Anthropic AI review | `web/src/lib/ai-review.ts`, `web/src/pages/api/admin/seo/ai-review.ts` | Calls Anthropic Messages API (the model picked in `/admin/settings`, else the Worker setting `AI_REVIEW_MODEL`, else `claude-sonnet-5-6`) using `ANTHROPIC_API_KEY` Worker secret. Only sends visible page text when clicked; caps input size; rate-limited per isolate; returns structured JSON tips + copy/apply suggestions. |
+| Model menu | `web/src/lib/ai-models.ts`, `web/src/pages/api/admin/seo/ai-models.ts`, `web/src/pages/admin/settings.astro` | The options are Anthropic's own list (`GET /v1/models`, free, sends only the key), read when Settings opens. Leaves out models being retired and those without the low effort a review asks for. The pick is `ai_review_model` in the `settings` table. |
 | Admin SEO save endpoint | `web/src/pages/api/admin/seo.ts` | Authed, strict settings read before write, flushes edge cache for edited main pages. |
 | Live editor panel | `web/src/components/SeoPanel.astro`, `web/src/lib/seo-panel-client.ts` | Mounted in main-page (except `menu`), campaign-page, and article editors. Scores on its top line; inside, what needs attention first (passed checks are folded away), then the search-result preview with the main-page title/description and focus phrase (+ duplicate warning), then "Ask AI to review". |
 | Site-wide Search & AI overview | `web/src/pages/admin/seo/index.astro` | Strict reads (`notLoaded` on failure), a list of every page grouped by type with its Search & AI scores. Beside it, the state of the whole site and "What to fix first" (`siteFixes` in `lib/seo-audit.ts`): each problem once, with its number of pages; picking one narrows the list. What the site does by itself (crawlers, indexes, structured data) is at the bottom. The marks are shared with the panel in `web/src/styles/seo-status.css`. |
