@@ -735,6 +735,31 @@ describe('talking about an edit', () => {
     await settle();
     expect(ask().value).toBe('Not sent');
   });
+
+  it('doesn’t ask for new edits over something unfinished', async () => {
+    await openEditor(PAGE);
+    await suggest(result(EDITS.slice(1, 3)));
+    write('Not sent');
+    await press('leave');
+    $('#seo-ai-btn').click();
+    await settle();
+    expect(ask().value).toBe('Not sent');
+    expect($('.rv-problem').textContent).toContain('You haven’t sent this yet.');
+    write('');
+    await press('change');
+    $<HTMLTextAreaElement>('.rv-words').value = 'Mine';
+    $('.rv-words').dispatchEvent(new Event('input', { bubbles: true }));
+    await press('leave');
+    $('#seo-ai-btn').click();
+    await settle();
+    expect($<HTMLTextAreaElement>('.rv-words').value).toBe('Mine');
+    expect($('.rv-problem').textContent).toContain('You haven’t used this wording yet.');
+    await press('cancel');
+    expect(document.querySelector('.rv-problem')).toBeNull();
+    await press('leave');
+    await suggest(result(EDITS.slice(4)));
+    expect(rows()).toEqual(['open']);
+  });
 });
 
 describe('the page in the preview', () => {

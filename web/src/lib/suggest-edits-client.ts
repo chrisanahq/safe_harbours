@@ -143,6 +143,13 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
   let summary = '';
   askBtn.addEventListener('click', () => {
     if (!window.shRequest) return;
+    // New edits take the place of these, and of what someone is still writing about one.
+    const unfinished = edits.find((e) => e.state === 'open' && (e.draft ?? e.comment.trim()));
+    if (unfinished) {
+      unfinished.problem = `${unfinished.draft ? 'You haven’t used this wording yet. Use it or cancel it' : 'You haven’t sent this yet. Send it, or empty the box,'} before you ask for new edits.`;
+      open();
+      return;
+    }
     const spots = pageTexts(opts.kind, opts.standard);
     const label = askBtn.textContent;
     askBtn.disabled = true;
@@ -373,6 +380,7 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
       const box = (label: string, value: string[]) => window.shRichBox?.({ label, value: value.map((t) => `<p>${t}</p>`).join('') }) ?? '';
       return `<li class="rv-sheet">${head}${isLine(e) ? words('Your wording', draft[0]) : spot ? box('Your wording', draft) : words('Question', draft[0]) + box('Answer', draft.slice(1))}
         ${fits(e) ? '' : `<p class="rv-check">${ICONS.check}<span>The text on the page has changed since, so your wording can’t go there from here. Copy it if you still need it.</span></p>`}
+        ${e.problem ? `<p class="rv-problem">${esc(e.problem)}</p>` : ''}
         <div class="rv-do"><button type="button" class="btn btn--primary" data-rv-do="mine"${fits(e) && isWhole(draft) ? '' : ' disabled'}>${spot?.live ? 'Use my wording and go live' : 'Use my wording'}</button><button type="button" class="btn btn--quiet" data-rv-do="cancel">Cancel</button></div></li>`;
     }
     const usable = fits(e);
@@ -653,7 +661,7 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
       switch (btn.dataset.rvDo) {
         case 'yes': case 'no': decide(btn.dataset.rvDo); break;
         case 'change': startChanging(); break;
-        case 'cancel': delete current?.draft; show(current); break;
+        case 'cancel': delete current?.draft; delete current?.problem; show(current); break;
         case 'send': if (current) send(current); break;
         case 'keep': if (current) remember(current); break;
         case 'forget': if (current) { delete current.remember; draw('', false); } break;

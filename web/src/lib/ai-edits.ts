@@ -256,7 +256,7 @@ const PLACE = String.raw`(?<![\p{L}])(?:${ONTARIO_PLACES.map((p) => p.replace(/\
 /** The first town or region in `after` that `page` doesn't name. */
 export function newPlace(after: string, page: string): string {
   const have = new Set((page.match(new RegExp(PLACE, 'giu')) ?? []).map((p) => p.toLowerCase()));
-  return (after.match(new RegExp(PLACE, 'gu')) ?? []).find((p) => !have.has(p.toLowerCase())) ?? '';
+  return (after.match(new RegExp(PLACE, 'giu')) ?? []).find((p) => /^\p{Lu}/u.test(p) && !have.has(p.toLowerCase())) ?? ''; // "peel" is no place
 }
 
 // Names that any page may use.
@@ -272,7 +272,7 @@ export function newName(wording: string, known: string): string {
   const have = new Set((known.match(/\p{L}[\p{L}\p{N}'’-]*/gu) ?? []).map(plain));
   const isNew = (w: RegExpExecArray) => capital(w[0]) && !have.has(plain(w[0])) && !OWN_NAMES.has(plain(w[0])) && !/^I['’]/.test(w[0]);
   // In brackets or quotation marks too: "(CAS)", but not the first word of a quoted sentence.
-  const startsSentence = (w: RegExpExecArray) => !(/^\p{Lu}{2,}$/u.test(w[0]) ? /[\p{L}\p{N},;’'"”)]\s+[(“"]?$/u : /[\p{L}\p{N},;’'"”)]\s+$/u).test(after.slice(0, w.index));
+  const startsSentence = (w: RegExpExecArray) => !(/^\p{Lu}{2,}$/u.test(w[0]) ? /[\p{L}\p{N},;][’'"”)]*\s+[(“"]?$/u : /[\p{L}\p{N},;][’'"”)]*\s+$/u).test(after.slice(0, w.index));
   const at = words.findIndex((w) => isNew(w) && !startsSentence(w));
   if (at < 0) return '';
   let end = at + 1;
@@ -298,7 +298,8 @@ function checkNote(wording: string, { page, notes }: Known, newFact: unknown): s
   const place = newPlace(after, page);
   if (place) return `“${place}” isn’t on this page. Accept it only if this page should name it.`;
   const known = `${page}\n${notes}`;
-  const found = newNumber(after, known) || newName(after, known);
+  const contacts = contactsIn(known).split(' ');
+  const found = (after.match(CONTACT) ?? []).find((c) => !contacts.includes(contactsIn(c))) ?? (newNumber(after, known) || newName(after, known));
   if (found) return `“${found}” isn’t anywhere on this page. Accept it only if you know it’s true.`;
   const fact = cleanPlainText(newFact, 200).replace(/^["“]|["”]$/g, '');
   return fact && !/^(?:none|nothing|n\/a|no)\.?$/i.test(fact) ? `This isn’t on the page yet: “${fact}”. Accept it only if you know it’s true.` : '';
@@ -320,9 +321,10 @@ export function readEdit(raw: Record<string, unknown>, of: PageText | undefined,
 }
 
 export function readQuestion(raw: Record<string, unknown>, known: Known): SuggestedQuestion | null {
-  const question = cleanPlainText(raw.question, 200);
-  const answer = cleanPlainText(raw.answer, 1200);
-  return question && answer ? { question, answer, why: cleanPlainText(raw.why, 300), check: checkNote(`${question} ${answer}`, known, raw.newFact) } : null;
+  const question = cleanPlainText(raw.question, 5000);
+  const answer = cleanPlainText(raw.answer, 5000);
+  // Never cut: what is left could say something else.
+  return question && answer && question.length <= 200 && answer.length <= 1200 ? { question, answer, why: cleanPlainText(raw.why, 300), check: checkNote(`${question} ${answer}`, known, raw.newFact) } : null;
 }
 
 /** Read Claude's answer: only edits that keep the rules, in the order of the page. */

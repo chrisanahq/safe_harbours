@@ -109,6 +109,9 @@ describe('Claude’s answer', () => {
     const questions = [{ question: 'Who can foster?', answer: 'Adults with 2 rooms.', why: 'Often asked.', newFact: 'adults' }, { question: '', answer: 'x', why: '', newFact: '' }];
     expect(readAiEdits(answer([], { questions }), input, 'm')?.questions).toEqual([{ question: 'Who can foster?', answer: 'Adults with 2 rooms.', why: 'Often asked.', check: expect.stringContaining('“adults”') as string }]);
     expect(readAiEdits(answer([], { questions }), { ...input, takesQuestions: false }, 'm')?.questions).toEqual([]);
+    const ask = (a: string) => readAiEdits(answer([], { questions: [{ question: 'Who?', answer: a, why: '', newFact: '' }] }), input, 'm')?.questions;
+    expect(ask('Please email help@example.org.')?.[0].check).toContain('“help@example.org”');
+    expect(ask(`${'We help families. '.repeat(70)}Only by appointment.`)).toEqual([]); // never cut
   });
 
   it('is null when it isn’t an answer', () => {
@@ -131,6 +134,8 @@ describe('a town or a name that the page doesn’t have', () => {
     expect(newPlace('Homes in Hamilton and Niagara', 'We work in Hamilton.')).toBe('Niagara');
     expect(newPlace('Homes in Hamilton', 'Our HAMILTON office')).toBe('');
     expect(newPlace('Homes in Milton', 'Our Hamilton office')).toBe('Milton');
+    expect(newPlace('HOMES IN MILTON', 'Our Hamilton office')).toBe('MILTON');
+    expect(newPlace('Help to peel an orange', 'x')).toBe('');
     expect(newPlace('Homes in Brant', 'Our Brantford office')).toBe('Brant');
     expect(heading('We work with the Children’s Aid Society')).toContain('“Children’s Aid Society”');
     expect(heading('We work with the Children’s Aid Society', 'Children’s Aid Societies place children with us. Say Society.')).toBe('');
@@ -145,6 +150,8 @@ describe('a town or a name that the page doesn’t have', () => {
     ['Fostering with Kinark | Safe Harbours', 'x', 'Kinark'],
     ['We work with children’s aid (CAS) every day', 'x', 'CAS'],
     ['They say “Welcome home” to every child', 'x', ''],
+    ['We help. “Can I foster?” You can ask us', 'x', ''],
+    ['Call Alice today.', 'x', 'Alice'],
     ['Our worker’s name is Dana', 'dana is here', ''],
   ])('%s / %s → %s', (after, known, found) => { expect(newName(after, known)).toBe(found); });
 });

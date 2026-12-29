@@ -39,7 +39,7 @@ export interface TalkAnswer {
   remember: string;
 }
 
-const isQuestion = (id: string): boolean => id.startsWith('question-');
+const isQuestion = (id: string): boolean => /^question-\d{1,3}$/.test(id);
 
 /** Validate the request body of /api/admin/seo/ai-talk. */
 export function parseTalkInput(raw: unknown): { ok: true; input: TalkInput } | { ok: false; error: string } {
@@ -108,7 +108,7 @@ export function readTalk(answer: unknown, { page, about, open, talk }: TalkInput
       leave.push(id);
       continue;
     }
-    const next = own ? readEdit(raw, own, page, known) : readQuestion({ ...raw, question: cleanPlainText(raw.question, 200) || now.question, answer: str(raw.text).trim() || now.text }, known);
+    const next = own ? readEdit(raw, own, page, known) : readQuestion({ ...raw, question: str(raw.question).trim() || now.question, answer: str(raw.text).trim() || now.text }, known);
     if (!next) {
       refused.push(id);
       continue;

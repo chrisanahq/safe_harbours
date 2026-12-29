@@ -344,6 +344,15 @@ export async function setSettings(entries: Record<string, string>): Promise<void
   if (batch.length) await requireDb().batch(batch);
 }
 
+/** Write a setting only while it still holds `was` (undefined: not there yet). False when it changed meanwhile. */
+async function swapSetting(k: string, was: string | undefined, next: string): Promise<boolean> {
+  const d = requireDb();
+  const res = was === undefined
+    ? await d.prepare('INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)').bind(k, next).run()
+    : await d.prepare('UPDATE settings SET v = ? WHERE k = ? AND v = ?').bind(next, k, was).run();
+  return res.meta.changes === 1;
+}
+
 /**
  * Change one setting from what it holds now, so that two changes at the same moment both
  * count. `change` gets the stored value (undefined: never set) and gives the new one, or
@@ -354,11 +363,7 @@ export async function changeSetting(k: string, change: (now: string | undefined)
   for (let attempt = 0; attempt < 5; attempt++) {
     const row = await d.prepare('SELECT v FROM settings WHERE k = ?').bind(k).first<{ v: string }>();
     const next = change(row?.v);
-    if (next === null || next === row?.v) return next;
-    const res = row === null
-      ? await d.prepare('INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)').bind(k, next).run()
-      : await d.prepare('UPDATE settings SET v = ? WHERE k = ? AND v = ?').bind(next, k, row.v).run();
-    if (res.meta.changes === 1) return next;
+    if (next === null || next === row?.v || await swapSetting(k, row?.v, next)) return next;
   }
   throw new Error(`setting ${k}: changed elsewhere at each try`);
 }
@@ -405,11 +410,7 @@ export async function saveSeoMetaAtomic(args: {
     }
     const updated = updateSeoMeta(current, args.kind, args.item, args.patch);
     if (!updated.ok) return { ok: false, status: 400, error: updated.error };
-    const nextJson = JSON.stringify(updated.map);
-    const res = row === null
-      ? await d.prepare('INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)').bind(SEO_META_KEY, nextJson).run()
-      : await d.prepare('UPDATE settings SET v = ? WHERE k = ? AND v = ?').bind(nextJson, SEO_META_KEY, row.v).run();
-    if (res.meta.changes === 1) return { ok: true, entry: updated.entry };
+    if (await swapSetting(SEO_META_KEY, row?.v, JSON.stringify(updated.map))) return { ok: true, entry: updated.entry };
   }
   return { ok: false, status: 409, error: 'Search settings were updated elsewhere at the same moment. Try again.' };
 }

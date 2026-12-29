@@ -186,6 +186,7 @@ const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_
     let aiPicked = ''; // sent only when picked here, so another tab's pick is not put back
     const notes = document.getElementById('ai-notes'); // the same
     let notesTyped = false; // changed here since the last save started
+    let boxesTyped = false; // one of the others was: they are saved together
     // What may be stored: the list as last known, and each one sent since without an answer.
     let notesWas = notes ? [notes.value] : [];
     // One save at a time, because the server keeps whichever arrives last. What changes
@@ -229,6 +230,28 @@ const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_
     async function saveOnce() {
       unsaved = false;
       setState('saving');
+      // Only what was changed here, or this would put back what another tab has saved since.
+      let { error, invalid } = boxesTyped ? await saveBoxes() : { error: '' };
+      if (notesTyped) {
+        notesTyped = false;
+        const text = notes.value;
+        const was = notesWas;
+        notesWas = [...was, text];
+        const r = await window.shRequest('/api/admin/seo/ai-notes', { json: { text, was } });
+        // The answer is the list as it is kept, for instance without empty lines.
+        if (r.ok) notesWas = [r.data.notes];
+        else {
+          if (!r.offline) notesWas = was;
+          unsaved = notesTyped = true;
+          error ||= r.error;
+        }
+        notes.setAttribute('aria-invalid', String(!r.ok));
+      }
+      setState(unsaved ? 'dirty' : 'saved');
+      showErr(error, invalid);
+    }
+    async function saveBoxes() {
+      boxesTyped = false;
       const payload = { marketing_pixels: {}, form_conversions: {} };
       document.querySelectorAll('input[data-key]').forEach((el) => { payload[el.dataset.key] = el.value; });
       document.querySelectorAll('input[data-pixel]').forEach((el) => { payload.marketing_pixels[el.dataset.pixel] = el.value; });
@@ -252,29 +275,13 @@ const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_
         invalid = data.invalid;
       } catch {}
       if (error) {
-        unsaved = true;
+        unsaved = boxesTyped = true;
         aiPicked ||= picked; // goes with the next save, unless there is a newer pick
       }
-      if (notesTyped) {
-        notesTyped = false;
-        const text = notes.value;
-        const was = notesWas;
-        notesWas = [...was, text];
-        const r = await window.shRequest('/api/admin/seo/ai-notes', { json: { text, was } });
-        // The answer is the list as it is kept, for instance without empty lines.
-        if (r.ok) notesWas = [r.data.notes];
-        else {
-          if (!r.offline) notesWas = was;
-          unsaved = notesTyped = true;
-          error ||= r.error;
-        }
-        notes.setAttribute('aria-invalid', String(!r.ok));
-      }
-      setState(unsaved ? 'dirty' : 'saved');
-      showErr(error, invalid);
+      return { error, invalid };
     }
     document.querySelectorAll('input[data-key], input[data-pixel], input[data-form-event], input[data-form-thanks]').forEach((el) => {
-      el.addEventListener('input', () => changed(700));
+      el.addEventListener('input', () => { boxesTyped = true; changed(700); });
     });
 
     notes?.addEventListener('input', () => { notesTyped = true; changed(900); });
@@ -314,7 +321,7 @@ const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_
     }
     if (ai) {
       // A short wait: the arrow keys pass over the models in between.
-      ai.addEventListener('change', () => { aiPicked = ai.value; changed(300); });
+      ai.addEventListener('change', () => { aiPicked = ai.value; boxesTyped = true; changed(300); });
       again.addEventListener('click', loadModels);
       void loadModels();
     }

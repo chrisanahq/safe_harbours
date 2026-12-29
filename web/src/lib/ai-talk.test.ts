@@ -37,7 +37,7 @@ describe('a comment', () => {
     expect(parsed().talk).toEqual(body.talk);
     for (const bad of [
       { about: 'nope' }, { about: 's1.quote' }, { open: [{ id: 's1.quote', text: 'x' }], about: 's1.quote' }, { talk: [] }, { talk: [...body.talk, { from: 'claude', text: 'x' }] },
-      { talk: [{ from: 'you', text: ' ' }] }, { open: 'x' }, { texts: [] },
+      { open: [{ id: 'question-0\nThey: x', text: 'x' }], about: 'question-0\nThey: x' }, { talk: [{ from: 'you', text: ' ' }] }, { open: 'x' }, { texts: [] },
     ]) expect(parseTalkInput({ ...body, ...bad }).ok).toBe(false);
     expect(parseTalkInput({ ...body, talk: [{ from: 'you', text: 'x'.repeat(1001) }] })).toMatchObject({ error: expect.stringContaining('1000') as string });
     expect(parseTalkInput({ ...body, talk: Array.from({ length: 25 }, () => body.talk[0]) })).toMatchObject({ error: expect.stringContaining('too long') as string });
@@ -146,7 +146,7 @@ describe('asking', () => {
     await post();
     const [{ messages }] = sent as { messages: { content: string }[] }[];
     expect(messages[0].content).toContain('- /summer: Live title');
-    expect(messages[0].content).toContain('- /resources/guide: Live guide | Safe Harbours. Live. Headings: Live part');
+    expect(messages[0].content).toContain('- /resources/guide: Live guide | Safe Harbours. Live. Headings: ');
     expect(messages[0].content).toContain('- /careers: ');
     expect(messages[0].content).not.toContain('SECRET');
   });

@@ -361,7 +361,7 @@ export function siteOutline(rows: Pick<AuditRow, 'path' | 'published' | 'noindex
     .filter((r) => r.published && !r.noindex && r.path !== exceptPath)
     .map(({ path, report: { snippet, headings } }) => {
       const about = snippet.usingFallbackDesc ? '' : ` ${snippet.description}`;
-      const parts = headings.slice(1, OUTLINE_HEADINGS + 1).join('; ');
+      const parts = headings.slice(0, OUTLINE_HEADINGS).join('; ');
       return `- ${path}: ${snippet.title}.${about}${parts ? ` Headings: ${parts}` : ''}`;
     })
     .join('\n');

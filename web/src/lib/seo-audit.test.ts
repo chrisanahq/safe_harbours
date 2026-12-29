@@ -18,7 +18,7 @@ describe('The site’s other pages, for Claude', () => {
       ] }),
     });
     expect(siteOutline([row('/a'), row('/b'), row('/here'), row('/draft', { published: false }), row('/hidden', { noindex: true })], '/here').split('\n')).toEqual([
-      '- /a: T /a. About it. Headings: First part; Second part', '- /b: T /b. Headings: First part; Second part',
+      '- /a: T /a. About it. Headings: Main; First part; Second part', '- /b: T /b. Headings: Main; First part; Second part',
     ]);
   });
 });

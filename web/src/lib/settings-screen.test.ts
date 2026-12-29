@@ -161,22 +161,30 @@ describe('the Settings screen', () => {
     await vi.waitFor(() => { expect(s.says()).toBe('All changes saved'); });
     expect(s.saves).toHaveLength(1); // nothing about the list
 
+    // And nothing else than the list: the other boxes may have been changed in another tab.
     s.type('ai-notes', 'Mine.\n\n');
     await s.sent(2);
-    s.saves[1].answer();
-    await s.sent(3);
-    expect(s.saves[2].sent).toEqual({ text: 'Mine.\n\n', was: [start] });
+    expect(s.saves[1].sent).toEqual({ text: 'Mine.\n\n', was: [start] });
     expect(s.says()).not.toBe('All changes saved');
-    s.saves[2].answer({ ok: true, notes: 'Mine.' });
+    s.saves[1].answer({ ok: true, notes: 'Mine.' });
     await vi.waitFor(() => { expect(s.says()).toBe('All changes saved'); });
 
+    // Both, one after the other. What didn't arrive goes again with the next save.
+    s.type('ga4', 'G-KLMNOPQRST');
     s.type('ai-notes', 'Mine, more.');
+    await s.sent(3);
+    s.saves[2].answer({ ok: false, error: 'No.' });
     await s.sent(4);
-    s.saves[3].answer();
+    s.saves[3].answer({ ok: true, notes: 'Mine, more.' });
+    await vi.waitFor(() => { expect([s.says(), s.get('err').textContent]).toEqual(['Unsaved changes', 'No.']); });
+    s.type('ai-notes', 'Mine, most.');
     await s.sent(5);
-    expect(s.saves[4].sent).toEqual({ text: 'Mine, more.', was: ['Mine.'] });
-    s.saves[4].answer({ ok: false, error: 'Claude’s list was changed somewhere else.' });
+    expect(s.saves[4].sent).toMatchObject({ ga4_id: 'G-KLMNOPQRST' });
+    s.saves[4].answer();
+    await s.sent(6);
+    expect(s.saves[5].sent).toEqual({ text: 'Mine, most.', was: ['Mine, more.'] });
+    s.saves[5].answer({ ok: false, error: 'Claude’s list was changed somewhere else.' });
     await vi.waitFor(() => { expect([s.says(), s.get('err').textContent]).toEqual(['Unsaved changes', 'Claude’s list was changed somewhere else.']); });
-    expect((s.get('ai-notes') as HTMLTextAreaElement).value).toBe('Mine, more.'); // still there to copy
+    expect((s.get('ai-notes') as HTMLTextAreaElement).value).toBe('Mine, most.'); // still there to copy
   });
 });
