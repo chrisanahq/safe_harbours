@@ -33,15 +33,14 @@ const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_
 ---
 <AdminLayout title="Settings" active="settings">
   <main class="wrap">
-    <div class="state">
+    <div class="top">
+      <h1>Settings</h1>
       <span class="save" id="save" data-state="saved" role="status" aria-live="polite">All changes saved</span>
       <p class="formerr" id="err" role="alert" hidden></p>
     </div>
-
-    <header class="head">
-      <h1>Settings</h1>
+    <div class="head">
       <p>Everything here saves by itself and is live within about a minute.</p>
-    </header>
+    </div>
 
     <section class="cols part" aria-labelledby="part-google">
       <div class="about">
@@ -95,9 +94,9 @@ const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_
         </p>
       </div>
       <div class="card">
-        {FORMS.map((f) => (
-          <fieldset class="boxes">
-            <legend>{f.label}</legend>
+        {FORMS.map((f, i) => (
+          <div class="boxes form" role="group" aria-labelledby={`form-${i}`}>
+            <h3 id={`form-${i}`}>{f.label}</h3>
             <label class="labelled">
               <span class="muted">Event name</span>
               <input class="field" data-form-event={f.key} value={formConv[f.key]?.event ?? ''} placeholder={f.defaultEvent} autocomplete="off" />
@@ -106,7 +105,7 @@ const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_
               <span class="muted">Thank-you page</span>
               <input class="field" data-form-thanks={f.key} value={formConv[f.key]?.thankYou ?? ''} placeholder="/thank-you-fostering" autocomplete="off" />
             </label>
-          </fieldset>
+          </div>
         ))}
       </div>
     </section>
@@ -138,10 +137,13 @@ const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_
   </main>
 
   <style>
-    /* "Saved", or what is wrong, stays in sight while you work further down. */
-    .state { position: sticky; top: 0.75rem; z-index: 1; display: grid; justify-items: end; gap: 0.4rem; height: 0; }
-    .state .formerr { max-width: min(26rem, 100%); font-weight: 600; box-shadow: 0 4px 16px rgb(42 47 58 / 18%); }
-    .save { padding: 0.25rem 0.75rem; border-radius: 999px; font-size: 0.84rem; font-weight: 600; box-shadow: 0 0 0 4px var(--bg); }
+    /* The heading with "Saved" stays in sight while you work further down. It has a
+       background of its own and fades out, so that no box shows half behind it. */
+    .top { --side: 1.5rem; position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: -0.6rem calc(-1 * var(--side)) 0; padding: 0.6rem var(--side) 0.35rem; background: var(--bg); }
+    .top::after { content: ''; position: absolute; inset: 100% 0 auto; height: 0.5rem; background: linear-gradient(var(--bg), transparent); pointer-events: none; }
+    .top .formerr { position: absolute; top: 100%; right: var(--side); z-index: 1; max-width: min(26rem, 100% - 2 * var(--side)); font-weight: 600; box-shadow: 0 4px 16px rgb(42 47 58 / 18%); }
+    .head p { margin-top: 0.5rem; } /* below the fade */
+    .save { flex: none; padding: 0.25rem 0.75rem; border-radius: 999px; font-size: 0.84rem; font-weight: 600; }
     .save[data-state='saved'] { color: var(--ok); background: var(--ok-bg); }
     .save[data-state='saving'] { color: var(--muted); background: var(--saving-bg); }
     .save[data-state='dirty'] { color: var(--warn); background: var(--warn-bg); }
@@ -152,18 +154,17 @@ const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_
     .part + .part { margin-top: 2rem; padding-top: 2rem; border-top: 1px solid var(--line); }
     .about p { margin: 0.4rem 0 0; font-size: 0.92rem; color: var(--muted); }
     .boxes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 1.1rem 1.25rem; padding: 1.2rem; }
-    fieldset.boxes { min-width: 0; margin: 0; border: 0; padding-top: 0.35rem; }
-    fieldset.boxes + fieldset.boxes { border-top: 1px solid var(--line); }
+    .form + .form { border-top: 1px solid var(--line); }
+    .form h3 { grid-column: 1 / -1; margin-bottom: -0.35rem; font-family: inherit; font-size: 0.95rem; font-weight: 600; letter-spacing: 0; }
     .off { grid-column: 1 / -1; margin: 0; }
     .again { place-self: center start; }
-    legend { float: left; grid-column: 1 / -1; padding: 0.75rem 0 0; font-size: 0.95rem; font-weight: 600; }
 
     @media (width <= 960px) {
       .part { gap: 1rem; }
-      .state { align-content: start; justify-items: start; height: 1.9rem; margin-bottom: 0.75rem; } /* no room beside the heading */
     }
 
     @media (width <= 620px) {
+      .top { --side: 1rem; }
       .boxes { grid-template-columns: minmax(0, 1fr); }
     }
   </style>
