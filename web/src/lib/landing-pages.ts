@@ -230,15 +230,16 @@ export interface AuditPage extends Page {
 }
 
 /**
- * Every campaign page for the /admin/seo audit (draft when one exists, else published).
+ * Every campaign page for the /admin/seo audit (draft when one exists, else published;
+ * with `live`, only what visitors see).
  * Strict: throws on a failed read OR unreadable stored blocks JSON so the audit
  * screen shows notLoaded instead of scoring a broken page as empty.
  */
-export async function listPagesForAuditStrict(): Promise<AuditPage[]> {
+export async function listPagesForAuditStrict(live = false): Promise<AuditPage[]> {
   const d = requireDb();
   // 'published' before 'draft' so a draft overrides published fields while preserving `published` and `liveNoindex`.
   const { results } = await d
-    .prepare(`SELECT ${COLS}, state FROM pages ORDER BY state DESC`)
+    .prepare(`SELECT ${COLS}, state FROM pages ${live ? "WHERE state = 'published'" : ''} ORDER BY state DESC`)
     .all<Row & { state: string }>();
   const map = new Map<string, AuditPage>();
   for (const r of results) {

@@ -141,12 +141,12 @@ export function parseAiEditsInput(raw: unknown): { ok: true; input: AiEditsInput
 
 export const GOAL = `help one page do well in two places: search engines such as Google, and AI assistants such as ChatGPT, Perplexity, Claude and Google's AI answers, which quote and link to pages that answer a question clearly`;
 
-/** What holds for any wording Claude gives, in a list of edits or in a talk about one. */
-export const WORDING_RULES = `Facts
-- State only what the page or the agency's notes say. The notes come from the agency: follow them, also where the page says otherwise. The readers are families making a serious decision, and a wrong number or promise on this site does real harm.
+/** What holds for any wording Claude gives, in a list of edits or in a talk about one. `sources`: where its facts may come from. */
+export const wordingRules = (sources: string): string => `Facts
+- State only what ${sources} say. The notes come from the agency: follow them, also where the page says otherwise. The readers are families making a serious decision, and a wrong number or promise on this site does real harm.
 - Do not add numbers, places, names, services, qualifications, time frames or promises that aren't there. "Ontario" and "Safe Harbours" are always fine.
 - Never narrow a text to one town or region, unless that text already names it. Where the office is, and where the agency works, belong only in a text that is about that.
-- In "newFact", quote anything your wording states that neither the page nor the notes do. Leave it empty when there is nothing.
+- In "newFact", quote anything your wording states that isn't in ${sources}. Leave it empty when there is nothing.
 
 Wording
 - Plain, warm Canadian English, in the voice the page already has. Keep the meaning.
@@ -169,7 +169,7 @@ You get the page as a list of texts, each with an id. Suggest new wording for th
 
 You also get a list of the site's other pages. It tells you what is covered elsewhere: don't give this page the title, description or subject of another one. Take no facts from it.
 
-${WORDING_RULES}
+${wordingRules("the page or the agency's notes")}
 
 When a text would be much better with a fact that is missing, leave the fact out and name what is missing in "tips". "tips" holds up to 4 things that rewording can't fix, each in one or two plain sentences. "summary" says in one or two sentences how well the page does now.`;
 
@@ -251,22 +251,28 @@ export function newNumber(after: string, page: string): string {
   return '';
 }
 
-const PLACE = new RegExp(String.raw`(?<![\p{L}])(?:${ONTARIO_PLACES.map((p) => p.replace(/\./g, '\\.')).join('|')})(?![\p{L}])`, 'gu');
+// Whole words only: "Hamilton" isn't Milton.
+const PLACE = String.raw`(?<![\p{L}])(?:${ONTARIO_PLACES.map((p) => p.replace(/\./g, '\\.')).join('|')})(?![\p{L}])`;
 /** The first town or region in `after` that `page` doesn't name. */
-export const newPlace = (after: string, page: string): string => (after.match(PLACE) ?? []).find((p) => !page.toLowerCase().includes(p.toLowerCase())) ?? '';
+export function newPlace(after: string, page: string): string {
+  const have = new Set((page.match(new RegExp(PLACE, 'giu')) ?? []).map((p) => p.toLowerCase()));
+  return (after.match(new RegExp(PLACE, 'gu')) ?? []).find((p) => !have.has(p.toLowerCase())) ?? '';
+}
 
 // Names that any page may use.
 const OWN_NAMES = new Set(['ontario', 'canada', 'canadian', 'safe', 'harbours', 'i']);
 /** The first other name in a sentence of `after` that isn't in `known`: 'Children’s Aid Society'. A title in capitals tells nothing. */
-export function newName(after: string, known: string): string {
+export function newName(wording: string, known: string): string {
+  const after = wording.replace(/\s*\|\s*Safe Harbours\s*$/, ''); // a search title's end says nothing about its words
   const words = [...after.matchAll(/\p{L}[\p{L}\p{N}'’-]*/gu)];
   const capital = (w: string) => /^\p{Lu}/u.test(w);
-  const long = words.filter((w) => w[0].length > 3);
+  const long = words.slice(1).filter((w) => w[0].length > 3); // the first has a capital anyway
   if (long.filter((w) => capital(w[0])).length > long.length / 2) return '';
   const plain = (w: string) => w.toLowerCase().replace(/’/g, "'").replace(/'s?$/, '');
   const have = new Set((known.match(/\p{L}[\p{L}\p{N}'’-]*/gu) ?? []).map(plain));
   const isNew = (w: RegExpExecArray) => capital(w[0]) && !have.has(plain(w[0])) && !OWN_NAMES.has(plain(w[0])) && !/^I['’]/.test(w[0]);
-  const startsSentence = (w: RegExpExecArray) => !/[\p{L}\p{N},;’'"”)]\s+$/u.test(after.slice(0, w.index));
+  // In brackets or quotation marks too: "(CAS)", but not the first word of a quoted sentence.
+  const startsSentence = (w: RegExpExecArray) => !(/^\p{Lu}{2,}$/u.test(w[0]) ? /[\p{L}\p{N},;’'"”)]\s+[(“"]?$/u : /[\p{L}\p{N},;’'"”)]\s+$/u).test(after.slice(0, w.index));
   const at = words.findIndex((w) => isNew(w) && !startsSentence(w));
   if (at < 0) return '';
   let end = at + 1;
@@ -276,9 +282,9 @@ export function newName(after: string, known: string): string {
 
 /** What an edit is checked against. */
 export interface Known {
-  /** The page's own words, and what the person said about this edit. */
+  /** The page's own words. */
   page: string;
-  /** What the agency told Claude to know. */
+  /** What the agency told Claude to know, and in a talk what the person said. */
   notes: string;
 }
 
@@ -287,7 +293,9 @@ export const wordsOn = (input: AiEditsInput): string => input.texts.map((t) => (
 /** Why someone should look twice: by what the words say, whatever Claude says about them. */
 function checkNote(wording: string, { page, notes }: Known, newFact: unknown): string {
   const after = cleanHtmlText(wording);
-  const place = newPlace(after, page); // also one from the notes: a page isn't about it by itself
+  // Also one from the notes or a comment: a page isn't about it by itself, and "we aren't
+  // only in Hamilton" names it too.
+  const place = newPlace(after, page);
   if (place) return `“${place}” isn’t on this page. Accept it only if this page should name it.`;
   const known = `${page}\n${notes}`;
   const found = newNumber(after, known) || newName(after, known);

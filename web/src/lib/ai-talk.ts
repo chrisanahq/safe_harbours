@@ -2,7 +2,7 @@
 // asks about it, and Claude answers, rewords it if that is asked, and rewords its other
 // open suggestions that the same comment makes wrong. Its wording goes through the same
 // checks as the first suggestions (lib/ai-edits.ts). Nothing is stored.
-import { aboutPage, askClaude, GOAL, list, object, parseAiEditsInput, readEdit, readQuestion, text, wordingFor, WORDING_RULES, wordsOn, type AiContext, type AiEditsInput, type AskOutcome } from './ai-edits';
+import { aboutPage, askClaude, GOAL, list, object, parseAiEditsInput, readEdit, readQuestion, text, wordingFor, wordingRules, wordsOn, type AiContext, type AiEditsInput, type AskOutcome } from './ai-edits';
 import { holdsNote, MAX_NOTE } from './ai-notes';
 import { str } from './json-response';
 import { isRecord } from './plain-object';
@@ -33,8 +33,8 @@ export interface TalkAnswer {
   edits: Reworded[];
   /** The ids of those where Claude would now leave the page's own wording. */
   leave: string[];
-  /** Claude gave new wording for this one that breaks a rule, so it stays as it was. */
-  refused: boolean;
+  /** The ids of those where its new wording breaks a rule, so that they stay as they were. */
+  refused: string[];
   /** Something to remember for every page, in the agency's own words; '' when there is nothing. */
   remember: string;
 }
@@ -66,7 +66,7 @@ const SYSTEM_PROMPT = `You suggested new wording for one page of the website of 
 - You can't change links, e-mail addresses, phone numbers, texts marked "keep" or anything else on the page. When they ask for that, say that they can do it in the editor.
 - "remember": when they tell you a fact or a rule that holds for the whole website and not only for this text, write it as one sentence in the agency's own words, such as "Our office is …". Keep to what they said. Leave it empty otherwise, and when the notes already say it.
 
-${WORDING_RULES}`;
+${wordingRules("the page, the agency's notes or their comments")}`;
 
 const reworded = { text, question: text, why: text, newFact: text };
 const ANSWER_SCHEMA = object({ reply: text, ...reworded, others: list(object({ id: text, ...reworded })), remember: text });
@@ -90,34 +90,34 @@ export function readTalk(answer: unknown, { page, about, open, talk }: TalkInput
   if (!isRecord(answer)) return null;
   const reply = cleanPlainText(answer.reply, 1200);
   if (!reply) return null;
-  // What they say about an edit counts as known for it: they can be asked, the page can't.
-  const known = { page: [wordsOn(page), ...talk.filter((t) => t.from === 'you').map((t) => t.text)].join('\n'), notes };
-  const read = (raw: Record<string, unknown>, id: string): Reworded | null => {
+  // What they say counts as known: they can be asked, the page can't.
+  const known = { page: wordsOn(page), notes: [notes, ...talk.filter((t) => t.from === 'you').map((t) => t.text)].join('\n') };
+  const edits: Reworded[] = [];
+  const leave: string[] = [];
+  const refused: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of [{ ...answer, id: about }, ...(Array.isArray(answer.others) ? answer.others : []).filter(isRecord)] as Record<string, unknown>[]) {
+    const id = str(raw.id);
     const now = open.find((e) => e.id === id);
-    if (!now) return null;
-    if (isQuestion(id)) {
-      const q = readQuestion({ ...raw, question: cleanPlainText(raw.question, 200) || now.question, answer: raw.text }, known);
-      return q && { id, text: q.answer, question: q.question, why: q.why, check: q.check };
+    const given = str(raw.text).trim() !== '' || (isQuestion(id) && str(raw.question).trim() !== '');
+    if (!now || !given || seen.has(id)) continue;
+    seen.add(id);
+    const own = page.texts.find((t) => t.id === id);
+    const asOnPage = own ? wordingFor(raw, own, page) === own.text : false;
+    if (asOnPage) {
+      leave.push(id);
+      continue;
     }
-    const edit = readEdit(raw, page.texts.find((t) => t.id === id), page, known);
-    return edit && { ...edit, question: '' };
-  };
-  const main = str(answer.text).trim() ? read(answer, about) : null;
-  const rest = (Array.isArray(answer.others) ? answer.others : []).filter(isRecord).filter((o) => o.id !== about);
-  const others = rest.flatMap((o) => read(o, str(o.id)) ?? []);
-  const asOnPage = (raw: Record<string, unknown>, id: string): boolean => {
-    const own = open.some((e) => e.id === id) && page.texts.find((t) => t.id === id);
-    return !!own && wordingFor(raw, own, page) === own.text;
-  };
-  const leave = [...(asOnPage(answer, about) ? [about] : []), ...rest.filter((o) => asOnPage(o, str(o.id))).map((o) => str(o.id))];
+    const next = own ? readEdit(raw, own, page, known) : readQuestion({ ...raw, question: cleanPlainText(raw.question, 200) || now.question, answer: str(raw.text).trim() || now.text }, known);
+    if (!next) {
+      refused.push(id);
+      continue;
+    }
+    const edit = 'answer' in next ? { id, text: next.answer, question: next.question, why: next.why, check: next.check } : { ...next, question: '' };
+    if (edit.text !== now.text || edit.question !== now.question) edits.push(edit);
+  }
   const remember = cleanPlainText(answer.remember, 2000);
-  return {
-    reply,
-    edits: [...(main ? [main] : []), ...others.filter((o, i) => others.findIndex((x) => x.id === o.id) === i)],
-    leave: [...new Set(leave)].filter((id) => !others.some((o) => o.id === id)),
-    refused: str(answer.text).trim() !== '' && main === null && !leave.includes(about),
-    remember: remember.length > MAX_NOTE || holdsNote(notes, remember) ? '' : remember,
-  };
+  return { reply, edits, leave, refused, remember: remember.length > MAX_NOTE || holdsNote(notes, remember) ? '' : remember };
 }
 
 export const requestTalk = ({ input, context, ...rest }: {

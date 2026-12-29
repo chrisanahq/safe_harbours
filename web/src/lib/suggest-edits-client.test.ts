@@ -56,7 +56,7 @@ async function openEditor(blocks: KindAndBody[]) {
     if (url.includes('ai-talk')) {
       return new Promise((resolve) => {
         talked.push({ sent: body, answer: async (r) => {
-          const result: TalkAnswer | undefined = typeof r === 'string' ? undefined : { reply: 'Done.', edits: [], leave: [], refused: false, remember: '', ...r };
+          const result: TalkAnswer | undefined = typeof r === 'string' ? undefined : { reply: 'Done.', edits: [], leave: [], refused: [], remember: '', ...r };
           resolve({ status: result ? 200 : 502, json: () => Promise.resolve(result ? { ok: true, result } : { ok: false, error: r }) });
           await settle();
         } });
@@ -628,10 +628,60 @@ describe('talking about an edit', () => {
     write('Again');
     enter();
     expect(talked[1].sent.talk).toHaveLength(3);
-    await talked[1].answer({ refused: true });
+    await talked[1].answer({ refused: ['search-description'] });
     expect(document.querySelectorAll('.rv-log__note')).toHaveLength(2);
     await press('yes');
     expect($<HTMLTextAreaElement>('#seo-description').value).toBe('New description.');
+  });
+
+  it('answers one comment at a time, and nothing decides on that edit meanwhile', async () => {
+    await openEditor(PAGE);
+    await suggest(result([EDITS[1], EDITS[2], EDITS[4]]));
+    write('Hm');
+    enter();
+    $('[data-rv-open="1"]').click();
+    await settle();
+    write('And here?');
+    expect($('.rv-wait').textContent).toBe('Claude is still answering your comment on “Page title”.');
+    expect($<HTMLButtonElement>('[data-rv-do="send"]').disabled).toBe(true);
+    enter();
+    expect(talked).toHaveLength(1);
+    await press('none');
+    expect(rows()).toEqual(['open', 'no', 'no']);
+    await talked[0].answer({ edits: [{ ...HEAD, text: 'Better' }, { ...HEAD, id: 's0.intro~0', text: 'Too late' }] });
+    expect($('.rv-log__note').textContent).toBe('Not updated, because you decided on it meanwhile: Intro text, paragraph 1.');
+    await press('yes');
+    expect(box('[data-field="heading"]').value).toBe('Better');
+  });
+
+  it('says so too when another edit couldn’t take its new wording', async () => {
+    await openEditor(PAGE);
+    await suggest(result([EDITS[1], EDITS[2]]));
+    write('Hm');
+    enter();
+    await talked[0].answer({ edits: [{ ...HEAD, text: 'Better' }], refused: ['s0.intro~0'] });
+    expect($('.rv-log__note').textContent).toMatch(/^Not updated, because the new wording changed a link .*: Intro text, paragraph 1\.$/);
+  });
+
+  it('keeps the keyboard’s place when an answer is drawn', async () => {
+    await openEditor(PAGE);
+    await suggest(result([EDITS[1], EDITS[2]]));
+    write('Note this');
+    enter();
+    $('[data-rv-open="1"]').focus();
+    await talked[0].answer({ remember: 'Our office is in Hamilton.' });
+    expect((document.activeElement as HTMLElement).dataset.rvOpen).toBe('1');
+    // A button of the open edit, under its heading.
+    write('And?');
+    enter();
+    $('[data-rv-do="none"]').focus();
+    await talked[1].answer({ remember: 'Our office is in Hamilton.' });
+    expect((document.activeElement as HTMLElement).dataset.rvDo).toBe('none');
+    $('[data-rv-do="keep"]').focus();
+    $('[data-rv-do="keep"]').click();
+    expect(document.activeElement?.id).toBe('rv-now'); // that button is gone
+    await settle();
+    expect(document.activeElement?.id).toBe('rv-now');
   });
 
   it('says when Claude would now leave a text as it is, and leaves that to the person', async () => {

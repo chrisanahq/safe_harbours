@@ -531,10 +531,10 @@ export const kindAndBody = (blocks: Block[]) => blocks.map((b) => ({ kind: b.kin
 
 /**
  * Blocks for every fixed page (slot = 'main') for the /admin/seo audit: draft if
- * one exists for a page, else published, else startingBlocks(page). Strict: throws
- * on a failed read.
+ * one exists for a page (not with `live`), else published, else startingBlocks(page).
+ * Strict: throws on a failed read.
  */
-export async function listAllMainBlocksForAuditStrict(pageKeys: string[]): Promise<Map<string, Block[]>> {
+export async function listAllMainBlocksForAuditStrict(pageKeys: string[], live = false): Promise<Map<string, Block[]>> {
   const d = requireDb();
   const { results } = await d
     .prepare("SELECT id, page, slot, kind, body, position, state FROM content_blocks WHERE slot = 'main' ORDER BY position ASC")
@@ -549,7 +549,7 @@ export async function listAllMainBlocksForAuditStrict(pageKeys: string[]): Promi
   }
   const out = new Map<string, Block[]>();
   for (const key of pageKeys) {
-    const dRows = drafts.get(key);
+    const dRows = live ? undefined : drafts.get(key);
     const pRows = published.get(key);
     out.set(key, dRows?.length ? dRows : pRows?.length ? pRows : startingRows(key, 'main'));
   }

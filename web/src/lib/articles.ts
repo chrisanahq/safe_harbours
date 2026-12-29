@@ -169,13 +169,14 @@ export interface AuditArticle extends Article {
 }
 
 /**
- * Every article for the /admin/seo audit (draft when one exists, else published).
+ * Every article for the /admin/seo audit (draft when one exists, else published; with
+ * `live`, only what visitors see).
  * Strict: throws on a failed read so the audit screen shows notLoaded instead of opening empty.
  */
-export async function listArticlesForAuditStrict(): Promise<AuditArticle[]> {
+export async function listArticlesForAuditStrict(live = false): Promise<AuditArticle[]> {
   const d = requireDb();
   const { results } = await d
-    .prepare(`SELECT ${COLS}, state FROM articles ORDER BY state DESC`)
+    .prepare(`SELECT ${COLS}, state FROM articles ${live ? "WHERE state = 'published'" : ''} ORDER BY state DESC`)
     .all<Row & { state: string }>();
   const map = new Map<string, AuditArticle>();
   for (const r of results) {

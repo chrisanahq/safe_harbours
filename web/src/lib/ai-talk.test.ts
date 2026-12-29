@@ -5,6 +5,9 @@ import { testDb } from '../../test/d1';
 import { POST } from '../pages/api/admin/seo/ai-talk';
 import { resetAiRateLimit } from './ai-edits';
 import { parseTalkInput, readTalk, type TalkInput } from './ai-talk';
+import { articleStatement, saveArticleDraft } from './articles';
+import { replaceBlocks } from './content';
+import { pageStatement, savePageDraft } from './landing-pages';
 
 const body = {
   kind: 'page', path: '/about-fostering', takesQuestions: true,
@@ -52,7 +55,7 @@ describe('Claude’s answer', () => {
         { id: 's1.quote', text: 'New quote', question: '', why: '', newFact: '' },
       ],
     })).toEqual({
-      reply: 'I took Hamilton out.', leave: [], refused: false, remember: '',
+      reply: 'I took Hamilton out.', leave: [], refused: [], remember: '',
       edits: [
         // "30 hours" isn't on the page, but it is what they said.
         { id: 's0.intro~0', text: 'We train you for 30 hours. <a href="/contact-us">Call us</a>.', question: '', why: 'Says who.', check: '' },
@@ -63,15 +66,30 @@ describe('Claude’s answer', () => {
   });
 
   it('says when its wording broke a rule, and changes nothing when it only answers', () => {
-    expect(read({ text: 'We train you. Call us.' })).toMatchObject({ edits: [], refused: true }); // lost a link
-    expect(read({})).toMatchObject({ edits: [], refused: false });
+    // Lost a link, also when it is another edit than the one they talk about.
+    expect(read({ text: 'We train you. Call us.' })).toMatchObject({ edits: [], refused: ['s0.intro~0'] });
+    expect(read({ others: [{ id: 's0.intro~0', text: 'We train you.' }] }, '', parsed({ about: 's0.heading' }))).toMatchObject({ edits: [], refused: ['s0.intro~0'] });
+    expect(read({})).toMatchObject({ edits: [], refused: [] });
+    expect(read({ text: body.open[0].text })).toMatchObject({ edits: [], leave: [], refused: [] }); // as it was already
     for (const odd of [null, {}, { reply: '' }]) expect(readTalk(odd, parsed(), '')).toBeNull();
   });
 
   it('says which texts it would now leave as they are on the page', () => {
     const own = 'We train you. <a href="/contact-us">Call us</a>.';
     expect(read({ text: own, others: [{ id: 's0.heading', text: 'About Fostering' }, { id: 's0.heading', text: 'About Fostering' }, { id: 's1.quote', text: 'It changed us.' }] }))
-      .toMatchObject({ edits: [], leave: ['s0.intro~0', 's0.heading'], refused: false });
+      .toMatchObject({ edits: [], leave: ['s0.intro~0', 's0.heading'], refused: [] });
+  });
+
+  it('marks a town also when a comment names it, on every edit', () => {
+    const input = parsed({ about: 's0.heading', talk: [{ from: 'you', text: 'Hamilton is only where our office is.' }] });
+    const news = read({ text: 'Fostering near Hamilton', others: [{ id: 's0.intro~0', text: 'We train you in Hamilton and beyond. <a href="/contact-us">Call us</a>.' }] }, '', input);
+    expect(news?.edits.map((e) => e.check)).toEqual(Array(2).fill('“Hamilton” isn’t on this page. Accept it only if this page should name it.'));
+  });
+
+  it('can reword only the question, or only its answer', () => {
+    const input = parsed({ about: 'question-0' });
+    expect(read({ question: 'Where is your office?' }, '', input)?.edits).toMatchObject([{ id: 'question-0', question: 'Where is your office?', text: 'In Hamilton.' }]);
+    expect(read({ text: 'Across Ontario.' }, '', input)?.edits).toMatchObject([{ id: 'question-0', question: 'Where are you?', text: 'Across Ontario.' }]);
   });
 
   it('offers to remember something new, and not what is known', () => {
@@ -112,6 +130,25 @@ describe('asking', () => {
     expect(content).not.toContain('- /about-fostering: ');
     expect(content).toContain('[question-0] (a new question for the page) Where are you?\nIn Hamilton.');
     expect(content.endsWith('The talk so far:\nThey: We’re not only in Hamilton. Training takes 30 hours.')).toBe(true);
+  });
+
+  it('tells Claude about other pages only what visitors see', async () => {
+    const summer = { slug: 'summer', title: 'Live title', description: 'Live.', blocks: [{ kind: 'hero', body: '{"heading":"Live"}' }], noindex: false, inNav: false };
+    const article = { slug: 'guide', title: 'Live guide', heroImage: '', thumbnail: '', excerpt: 'Live.', author: 'A', date: new Date('2026-04-01'), category: 'Guides', related: [], indexOrder: 1, featured: false, body: '<h2>Live part</h2>' };
+    await pageStatement('published', summer).run();
+    await savePageDraft({ ...summer, title: 'SECRET', blocks: [{ kind: 'hero', body: '{"heading":"SECRET"}' }] });
+    await pageStatement('published', { ...summer, slug: 'hidden', title: 'SECRET', noindex: true }).run();
+    await savePageDraft({ ...summer, slug: 'hidden', title: 'SECRET' });
+    await savePageDraft({ ...summer, slug: 'new', title: 'SECRET' });
+    await articleStatement('published', article).run();
+    await saveArticleDraft({ ...article, title: 'SECRET', body: '<h2>SECRET</h2>' });
+    await replaceBlocks('careers', 'main', [{ kind: 'heading', body: '{"text":"SECRET"}' }]);
+    await post();
+    const [{ messages }] = sent as { messages: { content: string }[] }[];
+    expect(messages[0].content).toContain('- /summer: Live title');
+    expect(messages[0].content).toContain('- /resources/guide: Live guide | Safe Harbours. Live. Headings: Live part');
+    expect(messages[0].content).toContain('- /careers: ');
+    expect(messages[0].content).not.toContain('SECRET');
   });
 
   it('sends nothing when the notes can’t be read', async () => {

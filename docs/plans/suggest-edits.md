@@ -71,15 +71,18 @@ flowchart LR
 - A comment goes to `/api/admin/seo/ai-talk` with the page, the open suggestions and what was
   said so far. Claude answers in a sentence or two. It may reword that suggestion, and its other
   open ones that the comment makes wrong too, so that a mistake is corrected once.
-- **Its new wording passes the same checks** as the first. What the person said counts as known.
+- **Its new wording passes the same checks** as the first. What the person said counts as known,
+  except a town: "we aren't only in Hamilton" names it too.
   Wording that breaks a rule is left out, and the talk says so. When Claude would now leave a
   text as the page has it, the edit says so and waits for someone to discard it.
 - **Only open suggestions change.** One that was decided on, or that someone is writing
-  themselves, stays (`reword`). The one Claude is answering about can't be decided on meanwhile.
+  themselves, stays, and the talk says so. The one Claude is answering about can't be decided on
+  meanwhile. Claude answers one comment at a time, so two answers never reword the same edit.
 - **"Remember this for every page?"** adds one line to Claude's list, only on a click. The list is
   edited in Settings, and is written over only by a screen that knew what it held (409 otherwise).
 - **With every request** Claude gets that list and one line for each other public page (title,
-  description, headings), read by the server. When that can't be read, nothing is sent.
+  description, headings) as visitors see it, never a draft, read by the server. When that can't
+  be read, nothing is sent.
 
 ## Parts
 

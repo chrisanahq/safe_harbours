@@ -130,6 +130,8 @@ describe('a town or a name that the page doesn’t have', () => {
   it('is fine when the page, or for anything but a town the notes, already have it', () => {
     expect(newPlace('Homes in Hamilton and Niagara', 'We work in Hamilton.')).toBe('Niagara');
     expect(newPlace('Homes in Hamilton', 'Our HAMILTON office')).toBe('');
+    expect(newPlace('Homes in Milton', 'Our Hamilton office')).toBe('Milton');
+    expect(newPlace('Homes in Brant', 'Our Brantford office')).toBe('Brant');
     expect(heading('We work with the Children’s Aid Society')).toContain('“Children’s Aid Society”');
     expect(heading('We work with the Children’s Aid Society', 'Children’s Aid Societies place children with us. Say Society.')).toBe('');
     expect(heading('We offer 30 hours of training', 'Training is 30 hours.')).toBe('');
@@ -140,6 +142,9 @@ describe('a town or a name that the page doesn’t have', () => {
     ['Ask us. Families often do', 'x', ''], // starts a sentence
     ['How to Become a Foster Parent Today', 'x', ''], // a title in capitals
     ['I’m glad, and I think Ontario helps', 'x', ''],
+    ['Fostering with Kinark | Safe Harbours', 'x', 'Kinark'],
+    ['We work with children’s aid (CAS) every day', 'x', 'CAS'],
+    ['They say “Welcome home” to every child', 'x', ''],
     ['Our worker’s name is Dana', 'dana is here', ''],
   ])('%s / %s → %s', (after, known, found) => { expect(newName(after, known)).toBe(found); });
 });

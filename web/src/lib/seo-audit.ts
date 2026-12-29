@@ -150,14 +150,17 @@ export async function loadSeoContextStrict(excludeKey: string): Promise<{
   return { seoMeta, otherPhrases, publishedArticleSlugs };
 }
 
-/** Run the full Search & AI audit across all fixed pages, campaign pages, and articles. */
-export async function runSiteSeoAuditStrict(): Promise<SiteAuditSummary> {
+/**
+ * Run the full Search & AI audit across all fixed pages, campaign pages, and articles: of
+ * their newest version, or with `live` of the one visitors see.
+ */
+export async function runSiteSeoAuditStrict(live = false): Promise<SiteAuditSummary> {
   const mainKeys = MAIN_AUDIT_PAGES.map((p) => p.key);
   const [settings, mainBlocks, campaignPages, articles] = await Promise.all([
     getSettingsStrict(),
-    listAllMainBlocksForAuditStrict(mainKeys),
-    listPagesForAuditStrict(),
-    listArticlesForAuditStrict(),
+    listAllMainBlocksForAuditStrict(mainKeys, live),
+    listPagesForAuditStrict(live),
+    listArticlesForAuditStrict(live),
   ]);
 
   const seoMeta = parseSeoMetaStrict(settings[SEO_META_KEY]);
