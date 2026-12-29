@@ -4,6 +4,7 @@
 // the pages the site has: ask, look, accept, change, discard, undo, and what is then saved.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AiEdits } from './ai-edits';
+import type { TalkAnswer } from './ai-talk';
 import { BLOCK_KINDS, cleanBlocks, specsForEditor, storedValues, type KindAndBody } from './blocks';
 import { initRichText } from './rich-text-client';
 import { readWeb, seededPages } from './seed-rows';
@@ -31,6 +32,9 @@ const $ = <T extends HTMLElement>(sel: string, root: ParentNode = document): T =
 let asked: Record<string, unknown>[] = [];
 let answer: { ok: boolean; result?: AiEdits; error?: string };
 let saves: KindAndBody[][] = [];
+let talked: { sent: Record<string, unknown>; answer: (r: Partial<TalkAnswer> | string) => Promise<void> }[] = [];
+let notes: { sent: unknown; ok: boolean }[] = [];
+let notesWork = true;
 let saveAnswer: { status: number; body: Record<string, unknown> };
 
 /** The page editor with these sections, as /admin/edit/<page> has it. */
@@ -49,6 +53,16 @@ async function openEditor(blocks: KindAndBody[]) {
   vi.stubGlobal('fetch', (url: string, init: { body: string }) => {
     const body = JSON.parse(init.body) as Record<string, unknown>;
     if (url === '/save') { saves.push(body.blocks as KindAndBody[]); return Promise.resolve({ status: saveAnswer.status, json: () => Promise.resolve(saveAnswer.body) }); }
+    if (url.includes('ai-talk')) {
+      return new Promise((resolve) => {
+        talked.push({ sent: body, answer: async (r) => {
+          const result: TalkAnswer | undefined = typeof r === 'string' ? undefined : { reply: 'Done.', edits: [], leave: [], refused: [], remember: '', ...r };
+          resolve({ status: result ? 200 : 502, json: () => Promise.resolve(result ? { ok: true, result } : { ok: false, error: r }) });
+          await settle();
+        } });
+      });
+    }
+    if (url.includes('ai-notes')) { notes.push({ sent: body, ok: notesWork }); return Promise.resolve({ status: 200, json: () => Promise.resolve({ ok: notesWork, error: 'No luck.' }) }); }
     if (url.includes('ai-edits')) { asked.push(body); return Promise.resolve({ status: 200, json: () => Promise.resolve(answer) }); }
     return Promise.resolve({ status: 200, json: () => Promise.resolve({ ok: true }) });
   });
@@ -100,7 +114,7 @@ const EDITS: AiEdits['edits'] = [
 const QUESTION = { question: 'How do I start?', answer: 'Call us & we visit.', why: 'Often asked.', check: '' };
 
 beforeEach(() => {
-  asked = []; saves = [];
+  asked = []; saves = []; talked = []; notes = []; notesWork = true;
   saveAnswer = { status: 200, body: { ok: true } };
   vi.stubGlobal('ClipboardEvent', class extends Event {});
   vi.stubGlobal('DragEvent', class extends Event {});
@@ -501,6 +515,250 @@ describe('deciding', () => {
     expect($('.rv-row__words').textContent).toBe('What is <img src=x alt="<" onerror=alert(1)> care?');
     await press('yes');
     expect(document.querySelector('.rv img')).toBeNull();
+  });
+});
+
+describe('talking about an edit', () => {
+  const ask = () => $<HTMLTextAreaElement>('.rv-ask textarea');
+  const write = (text: string) => { ask().value = text; ask().dispatchEvent(new Event('input', { bubbles: true })); };
+  const enter = (over: KeyboardEventInit = {}) => { const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...over }); ask().dispatchEvent(e); return e; };
+  const HEAD = { id: 's0.heading', question: '', why: 'Says where.', check: '' };
+
+  it('sends the comment with the page and the open edits, and takes the new wording', async () => {
+    await openEditor(PAGE);
+    const doc = drawPage();
+    await suggest(result(EDITS.slice(1), { questions: [QUESTION] }));
+    expect($<HTMLButtonElement>('[data-rv-do="send"]').disabled).toBe(true);
+    ask().focus();
+    write('We aren’t only in Hamilton.');
+    expect(enter({ shiftKey: true }).defaultPrevented).toBe(false); // a new line
+    expect(enter({ isComposing: true }).defaultPrevented).toBe(false);
+    expect(talked).toHaveLength(0);
+    expect(enter().defaultPrevented).toBe(true);
+    expect(talked[0].sent).toMatchObject({ kind: 'page', about: 's0.heading', talk: [{ from: 'you', text: 'We aren’t only in Hamilton.' }] });
+    expect((talked[0].sent.texts as unknown[]).length).toBe(10);
+    expect(talked[0].sent.open).toContainEqual({ id: 'question-0', question: 'How do I start?', text: 'Call us & we visit.' });
+    expect($('.rv-wait').textContent).toBe('Claude is answering…');
+    for (const what of ['yes', 'change', 'no']) expect($<HTMLButtonElement>(`.rv [data-rv-do="${what}"]`).disabled).toBe(true);
+    write('And another thing'); // while Claude answers
+    enter();
+    expect(talked).toHaveLength(1);
+    ask().setSelectionRange(3, 3);
+
+    await talked[0].answer({ reply: 'I took <b>Hamilton</b> out.', edits: [{ ...HEAD, text: 'Fostering in Ontario' }, { id: 's0.intro~0', question: '', why: '', check: 'Look.', text: 'We train all. <a href="/contact-us">Call us</a>.' }] });
+    expect($('.rv-log').textContent).toBe('YouWe aren’t only in Hamilton.ClaudeI took <b>Hamilton</b> out.Also updated: Intro text, paragraph 1.');
+    expect($('.rv-updated').textContent).toBe('Updated');
+    expect($('[data-cms-field="heading"]', doc).textContent).toContain('Fostering');
+    expect($('.rv-say').textContent).toContain('I took <b>Hamilton</b> out.');
+    expect([ask().value, document.activeElement === ask(), ask().selectionStart]).toEqual(['And another thing', true, 3]);
+    await press('yes');
+    expect(box('[data-field="heading"]').value).toBe('Fostering in Ontario');
+    expect($('.rv-check').textContent).toBe('Look.');
+    expect(ask().value).toBe('');
+    $('[data-rv-undo="0"]').click();
+    await settle();
+    expect(box('[data-field="heading"]').value).toBe('About Fostering');
+    expect(ask().value).toBe('And another thing');
+  });
+
+  it('rewords a question too', async () => {
+    await openEditor(PAGE);
+    await suggest(result([], { questions: [QUESTION] }));
+    write('Shorter');
+    $('[data-rv-do="send"]').click();
+    await talked[0].answer({ edits: [{ id: 'question-0', question: 'How do I start?', text: 'Call <us> & go.', why: '', check: '' }] });
+    await press('yes');
+    expect([...document.querySelectorAll<HTMLInputElement>('#composer [data-subfield="a"]')].at(-1)?.value).toBe('<p>Call &lt;us&gt; &amp; go.</p>');
+  });
+
+  it('gives the comment back when there is no answer', async () => {
+    await openEditor(PAGE);
+    await suggest(result(EDITS.slice(1, 2)));
+    write('Why?');
+    enter();
+    write('Please');
+    await talked[0].answer('Claude is busy right now.');
+    expect($('.rv-problem').textContent).toBe('Claude is busy right now.');
+    expect(ask().value).toBe('Why?\nPlease');
+    expect(document.querySelector('.rv-log')).toBeNull();
+    expect($<HTMLButtonElement>('.rv [data-rv-do="yes"]').disabled).toBe(false);
+  });
+
+  it('never changes an edit that was decided on, or is being written, while Claude answered', async () => {
+    await openEditor(PAGE);
+    await suggest(result([EDITS[1], EDITS[2], EDITS[4]]));
+    write('General comment');
+    enter();
+    $('[data-rv-open="1"]').click();
+    await settle();
+    await press('yes'); // the intro
+    await press('change'); // the last words
+    const own = $('.rv-sheet .rt');
+    own.dispatchEvent(new CustomEvent('rt-set', { detail: '<p>My words.</p>' }));
+    const news = (id: string) => ({ id, question: '', why: '', check: '', text: 'From Claude' });
+    await talked[0].answer({ edits: [news('s0.heading'), news('s0.intro~0'), news('s2.html~0')] });
+    expect(own.isConnected).toBe(true); // not drawn again under their fingers
+    expect(box('[data-field="intro"]').value).toContain('We train every family.');
+    await press('mine');
+    expect(box('[data-field="html"]').value).toContain('My words.');
+    await press('yes');
+    expect(box('[data-field="heading"]').value).toBe('From Claude');
+  });
+
+  it('“Accept the rest” leaves the one Claude is still working on', async () => {
+    await openEditor(PAGE);
+    await suggest(result([EDITS[1], EDITS[2], EDITS[4]]));
+    write('Hm');
+    enter();
+    await press('rest');
+    expect(rows()).toEqual(['open', 'yes', 'yes']);
+    await talked[0].answer({ edits: [{ ...HEAD, text: 'Better' }] });
+    await press('yes');
+    expect(box('[data-field="heading"]').value).toBe('Better');
+  });
+
+  it('says when the new wording broke a rule or is too long, and keeps the edit', async () => {
+    await openEditor(PAGE);
+    await suggest(result(EDITS.slice(0, 1)));
+    write('Longer');
+    enter();
+    await talked[0].answer({ edits: [{ ...HEAD, id: 'search-description', text: 'x'.repeat(321) }] });
+    expect($('.rv-log__note').textContent).toContain('This edit stays as it was.');
+    expect(document.querySelector('.rv-updated')).toBeNull();
+    write('Again');
+    enter();
+    expect(talked[1].sent.talk).toHaveLength(3);
+    await talked[1].answer({ refused: ['search-description'] });
+    expect(document.querySelectorAll('.rv-log__note')).toHaveLength(2);
+    await press('yes');
+    expect($<HTMLTextAreaElement>('#seo-description').value).toBe('New description.');
+  });
+
+  it('answers one comment at a time, and nothing decides on that edit meanwhile', async () => {
+    await openEditor(PAGE);
+    await suggest(result([EDITS[1], EDITS[2], EDITS[4]]));
+    write('Hm');
+    enter();
+    $('[data-rv-open="1"]').click();
+    await settle();
+    write('And here?');
+    expect($('.rv-wait').textContent).toBe('Claude is still answering your comment on “Page title”.');
+    expect($<HTMLButtonElement>('[data-rv-do="send"]').disabled).toBe(true);
+    enter();
+    expect(talked).toHaveLength(1);
+    await press('none');
+    expect(rows()).toEqual(['open', 'no', 'no']);
+    await talked[0].answer({ edits: [{ ...HEAD, text: 'Better' }, { ...HEAD, id: 's0.intro~0', text: 'Too late' }] });
+    expect($('.rv-log__note').textContent).toBe('Not updated, because you decided on it meanwhile: Intro text, paragraph 1.');
+    await press('yes');
+    expect(box('[data-field="heading"]').value).toBe('Better');
+  });
+
+  it('says so too when another edit couldn’t take its new wording', async () => {
+    await openEditor(PAGE);
+    await suggest(result([EDITS[1], EDITS[2]]));
+    write('Hm');
+    enter();
+    await talked[0].answer({ edits: [{ ...HEAD, text: 'Better' }], refused: ['s0.intro~0'] });
+    expect($('.rv-log__note').textContent).toMatch(/^Not updated, because the new wording changed a link .*: Intro text, paragraph 1\.$/);
+  });
+
+  it('keeps the keyboard’s place when an answer is drawn', async () => {
+    await openEditor(PAGE);
+    await suggest(result([EDITS[1], EDITS[2]]));
+    write('Note this');
+    enter();
+    $('[data-rv-open="1"]').focus();
+    await talked[0].answer({ remember: 'Our office is in Hamilton.' });
+    expect((document.activeElement as HTMLElement).dataset.rvOpen).toBe('1');
+    // A button of the open edit, under its heading.
+    write('And?');
+    enter();
+    $('[data-rv-do="none"]').focus();
+    await talked[1].answer({ remember: 'Our office is in Hamilton.' });
+    expect((document.activeElement as HTMLElement).dataset.rvDo).toBe('none');
+    $('[data-rv-do="keep"]').focus();
+    $('[data-rv-do="keep"]').click();
+    expect(document.activeElement?.id).toBe('rv-now'); // that button is gone
+    await settle();
+    expect(document.activeElement?.id).toBe('rv-now');
+  });
+
+  it('says when Claude would now leave a text as it is, and leaves that to the person', async () => {
+    await openEditor(PAGE);
+    await suggest(result([EDITS[1], EDITS[2], EDITS[4]]));
+    write('Leave it as it was');
+    enter();
+    await talked[0].answer({ leave: ['s0.heading', 's0.intro~0'] });
+    expect($('.rv-sheet .rv-check').textContent).toContain('discard this edit');
+    expect($('.rv-log__note').textContent).toBe('Claude would now leave as it is: Intro text, paragraph 1.');
+    await press('rest');
+    expect(rows()).toEqual(['open', 'wait', 'yes']);
+    await press('no');
+    expect(box('[data-field="heading"]').value).toBe('About Fostering');
+  });
+
+  it('remembers something only when told to', async () => {
+    await openEditor(PAGE);
+    await suggest(result(EDITS.slice(1, 2)));
+    const offer = async () => { write('Note this'); enter(); await talked.at(-1)?.answer({ remember: 'Our office is in Hamilton.' }); };
+    await offer();
+    expect($('.rv-keep strong').textContent).toBe('Our office is in Hamilton.');
+    await press('forget');
+    expect(document.querySelector('.rv-keep')).toBeNull();
+    expect(notes).toEqual([]);
+    notesWork = false;
+    await offer();
+    await press('keep');
+    expect($('.rv-keep .rv-problem').textContent).toBe('No luck.');
+    notesWork = true;
+    await press('keep');
+    expect(notes.at(-1)?.sent).toEqual({ add: 'Our office is in Hamilton.' });
+    expect($('.rv-keep').textContent).toContain('Claude will remember this');
+    expect($<HTMLAnchorElement>('.rv-keep a').target).toBe('_blank');
+  });
+
+  it('keeps a talk and an unsent comment when someone goes back to the form', async () => {
+    await openEditor(PAGE);
+    await suggest(result(EDITS.slice(1, 3)));
+    write('First');
+    enter();
+    await press('leave');
+    await talked[0].answer({ edits: [{ ...HEAD, text: 'Meanwhile' }] });
+    $('#seo-ai-resume').click();
+    await settle();
+    expect($('.rv-text').textContent).toContain('Meanwhile');
+    expect($('.rv-log').textContent).toContain('First');
+    write('Not sent');
+    await press('leave');
+    $('#seo-ai-resume').click();
+    await settle();
+    expect(ask().value).toBe('Not sent');
+  });
+
+  it('doesn’t ask for new edits over something unfinished', async () => {
+    await openEditor(PAGE);
+    await suggest(result(EDITS.slice(1, 3)));
+    write('Not sent');
+    await press('leave');
+    $('#seo-ai-btn').click();
+    await settle();
+    expect(ask().value).toBe('Not sent');
+    expect($('.rv-problem').textContent).toContain('You haven’t sent this yet.');
+    write('');
+    await press('change');
+    $<HTMLTextAreaElement>('.rv-words').value = 'Mine';
+    $('.rv-words').dispatchEvent(new Event('input', { bubbles: true }));
+    await press('leave');
+    $('#seo-ai-btn').click();
+    await settle();
+    expect($<HTMLTextAreaElement>('.rv-words').value).toBe('Mine');
+    expect($('.rv-problem').textContent).toContain('You haven’t used this wording yet.');
+    await press('cancel');
+    expect(document.querySelector('.rv-problem')).toBeNull();
+    await press('leave');
+    await suggest(result(EDITS.slice(4)));
+    expect(rows()).toEqual(['open']);
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pageIssues, siteFixes, type AuditRow } from './seo-audit';
+import { pageIssues, siteFixes, siteOutline, type AuditRow } from './seo-audit';
 import { evaluateSeo, scoreWords, type CategorySummary, type CheckStatus, type SeoCheckId } from './seo-check';
 
 const items = (checks: Partial<Record<SeoCheckId, CheckStatus>>, category: 'search' | 'ai') =>
@@ -8,6 +8,20 @@ const page = (checks: Partial<Record<SeoCheckId, CheckStatus>>, duplicateTitlePe
   const report = evaluateSeo({ kind: 'page', item: 'home', path: '/', title: '', description: '', today: '2026-12-28', blocks: [] });
   return { report: { ...report, search: { ...report.search, items: items(checks, 'search') }, ai: { ...report.ai, items: [] } }, duplicateTitlePeers };
 };
+
+describe('The site’s other pages, for Claude', () => {
+  it('lists what the public can find, without the page itself', () => {
+    const row = (path: string, over: Partial<AuditRow> = {}) => ({
+      path, published: true, noindex: false, ...over,
+      report: evaluateSeo({ kind: 'page', item: 'x', path, title: `T ${path}`, description: path === '/b' ? '' : 'About it.', usingFallbackDesc: path === '/b', today: '2026-12-28', blocks: [
+        { kind: 'hero', body: '{"heading":"Main"}' }, { kind: 'heading', body: '{"text":"First part"}' }, { kind: 'heading', body: '{"text":"Second part"}' },
+      ] }),
+    });
+    expect(siteOutline([row('/a'), row('/b'), row('/here'), row('/draft', { published: false }), row('/hidden', { noindex: true })], '/here').split('\n')).toEqual([
+      '- /a: T /a. About it. Headings: Main; First part; Second part', '- /b: T /b. Headings: Main; First part; Second part',
+    ]);
+  });
+});
 
 describe('What to fix first on /admin/seo', () => {
   it('lists each problem once, with its number of pages, the ones that hold pages back first', () => {

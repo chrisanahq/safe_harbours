@@ -1,11 +1,14 @@
 // "Suggest edits": Claude rewords a page's texts and an editor decides on each one.
-// Called ONLY when a signed-in editor clicks the button. Sends only the texts of the page
-// in front of them and its search fields, never form submissions, visitor details or
+// Called ONLY when a signed-in editor clicks the button. Sends the texts of the page in
+// front of them, its search fields, a list of the site's other pages, and what the agency
+// told Claude to know (lib/ai-notes.ts): never form submissions, visitor details or
 // secrets. Nothing is stored: the answer goes back to the open editor
-// (lib/suggest-edits-client.ts). See docs/plans/suggest-edits.md.
+// (lib/suggest-edits-client.ts). Talking about one edit is in lib/ai-talk.ts. See
+// docs/plans/suggest-edits.md.
 //
 // Pure fetch module (no cloudflare:workers imports) so it can be unit-tested cleanly.
 import { anthropicHeaders, KEY_REJECTED, NO_KEY, resolveAiModel } from './ai-models';
+import { ONTARIO_PLACES } from '../data/ontario-places';
 import { cleanHtmlText } from './article-contents';
 import { str } from './json-response';
 import { isItemKind, type ItemKind } from './pages';
@@ -23,7 +26,6 @@ const MAX_QUESTIONS = 3;
 // Current models think before they answer, and that counts towards max_tokens. They refuse
 // temperature, top_p and top_k.
 const MAX_TOKENS = 16_000;
-const EFFORT = 'medium';
 // The two that take no `output_config.effort`. The menu in Settings offers neither
 // (lib/ai-models.ts), but AI_REVIEW_MODEL can still name one.
 const NO_EFFORT = /claude-(?:haiku|sonnet)-4-5/i;
@@ -68,6 +70,14 @@ export interface AiEditsInput {
   texts: PageText[];
 }
 
+/** What else Claude gets, from the server itself. */
+export interface AiContext {
+  /** What the agency told it to know, one on each line. */
+  notes: string;
+  /** The site's other pages. */
+  outline: string;
+}
+
 export interface SuggestedEdit {
   id: string;
   text: string;
@@ -91,10 +101,6 @@ export interface AiEdits {
   tips: string[];
   model: string;
 }
-
-export type AiEditsOutcome =
-  | { ok: true; result: AiEdits }
-  | { ok: false; status: number; configured: boolean; error: string };
 
 const ID_RE = /^[\w.~-]{1,60}$/;
 
@@ -133,18 +139,14 @@ export function parseAiEditsInput(raw: unknown): { ok: true; input: AiEditsInput
   };
 }
 
-const SYSTEM_PROMPT = `You edit the website of Safe Harbours, an Ontario treatment foster care agency (www.safeharbours.ca). You suggest rewordings that help one page do well in two places: search engines such as Google, and AI assistants such as ChatGPT, Perplexity, Claude and Google's AI answers, which quote and link to pages that answer a question clearly.
+export const GOAL = `help one page do well in two places: search engines such as Google, and AI assistants such as ChatGPT, Perplexity, Claude and Google's AI answers, which quote and link to pages that answer a question clearly`;
 
-Someone at the agency looks at each of your edits next to the old wording and accepts it, changes it or discards it. They know fostering, not search engines.
-
-You get the page as a list of texts, each with an id. Suggest new wording for the ones where it clearly helps, and leave the rest alone. A few edits that matter are better than many small ones: ${MAX_EDITS} at most, and none for a page that is already good.
-
-Facts
-- State only what the page already says. The readers are families making a serious decision, and a wrong number or promise on this site does real harm.
-- Do not add numbers, places, services, qualifications, time frames or promises that the page doesn't give. "Ontario" and "Safe Harbours" are always fine.
-- The office is in Hamilton, but the agency isn't limited to Hamilton. Never add a town to a text that doesn't name it.
-- When a text would be much better with a fact that is missing, leave the fact out and name what is missing in "tips".
-- In "newFact", quote anything your wording states that the page doesn't. Leave it empty when there is nothing.
+/** What holds for any wording Claude gives, in a list of edits or in a talk about one. `sources`: where its facts may come from. */
+export const wordingRules = (sources: string): string => `Facts
+- State only what ${sources} say. The notes come from the agency: follow them, also where the page says otherwise. The readers are families making a serious decision, and a wrong number or promise on this site does real harm.
+- Do not add numbers, places, names, services, qualifications, time frames or promises that aren't there. "Ontario" and "Safe Harbours" are always fine.
+- Never narrow a text to one town or region, unless that text already names it. Where the office is, and where the agency works, belong only in a text that is about that.
+- In "newFact", quote anything your wording states that isn't in ${sources}. Leave it empty when there is nothing.
 
 Wording
 - Plain, warm Canadian English, in the voice the page already has. Keep the meaning.
@@ -155,15 +157,25 @@ Wording
 
 Format
 - "text" is the whole new text for that id, never a part of it.
-- For a "line" text, write plain words. For an "html" text you may use <strong>, <em>, <br> and <a>. Keep every link of the old text, with its exact href, and add none.
-- Texts marked "keep" are there so that you know the page. Never return an edit for one.
-- "why" is one short sentence for the person deciding: what this does for a reader or a search.
+- For a "line" text, write plain words. For an "html" text you may use <strong>, <em>, <br> and <a>. Keep every link of the old text, with its exact href, and add none. Keep e-mail addresses and phone numbers as they are.
+- Texts marked "keep" are there so that you know the page. Never return new wording for one.
+- "why" is one short sentence for the person deciding: what this does for a reader or a search.`;
 
-"tips" holds up to 4 things that rewording can't fix, each in one or two plain sentences. "summary" says in one or two sentences how well the page does now.`;
+const SYSTEM_PROMPT = `You edit the website of Safe Harbours, an Ontario treatment foster care agency (www.safeharbours.ca). You suggest rewordings that ${GOAL}.
 
-const text = { type: 'string' };
-const object = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
-const list = (items: unknown) => ({ type: 'array', items });
+Someone at the agency looks at each of your edits next to the old wording and accepts it, changes it or discards it. They know fostering, not search engines.
+
+You get the page as a list of texts, each with an id. Suggest new wording for the ones where it clearly helps, and leave the rest alone. A few edits that matter are better than many small ones: ${MAX_EDITS} at most, and none for a page that is already good.
+
+You also get a list of the site's other pages. It tells you what is covered elsewhere: don't give this page the title, description or subject of another one. Take no facts from it.
+
+${wordingRules("the page or the agency's notes")}
+
+When a text would be much better with a fact that is missing, leave the fact out and name what is missing in "tips". "tips" holds up to 4 things that rewording can't fix, each in one or two plain sentences. "summary" says in one or two sentences how well the page does now.`;
+
+export const text = { type: 'string' };
+export const object = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+export const list = (items: unknown) => ({ type: 'array', items });
 /** What Claude's answer must look like (structured outputs). */
 const ANSWER_SCHEMA = object({
   summary: text,
@@ -172,20 +184,28 @@ const ANSWER_SCHEMA = object({
   tips: list(text),
 });
 
-function buildUserPrompt(input: AiEditsInput): string {
+/** The page and what goes with it, as Claude reads them. */
+export function aboutPage(input: AiEditsInput, { notes, outline }: AiContext): string {
   const lines = [
     `Page: https://www.safeharbours.ca${input.path.startsWith('/') ? input.path : `/${input.path}`}`,
     `Focus phrase: ${input.focusPhrase || '(none)'}`,
-    input.problems.length > 0 ? `What an automatic check found on it:\n${input.problems.map((p) => `- ${p}`).join('\n')}` : 'An automatic check found nothing to fix on it.',
-    input.takesQuestions
-      ? `Questions: the page has a list of questions and answers. In "questions", suggest up to ${MAX_QUESTIONS} that people really ask and that the list doesn't have, each answered in two or three sentences from what the page says. Suggest none if the page can't answer one.`
-      : 'Questions: this page has no list of questions, so leave "questions" empty.',
+    `The agency's notes:\n${notes ? notes.split('\n').map((n) => `- ${n}`).join('\n') : '(none)'}`,
+    `The site's other pages:\n${outline || '(none)'}`,
     '',
     'The texts, in the order of the page:',
   ];
   for (const t of input.texts) lines.push('', `[${t.id}] ${t.where} (${t.fixed ? 'keep' : t.format})`, t.text);
   return lines.join('\n');
 }
+
+const editsPrompt = (input: AiEditsInput, context: AiContext): string => [
+  aboutPage(input, context),
+  '',
+  input.problems.length > 0 ? `What an automatic check found on it:\n${input.problems.map((p) => `- ${p}`).join('\n')}` : 'An automatic check found nothing to fix on it.',
+  input.takesQuestions
+    ? `Questions: the page has a list of questions and answers. In "questions", suggest up to ${MAX_QUESTIONS} that people really ask and that the list doesn't have, each answered in two or three sentences from what the page says. Suggest none if the page can't answer one.`
+    : 'Questions: this page has no list of questions, so leave "questions" empty.',
+].join('\n');
 
 const linksIn = (html: string) =>
   [...html.matchAll(/<a\b[^>]*?\shref=(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => ({ to: m[2].replace(/&amp;/g, '&'), words: cleanHtmlText(m[3]).toLowerCase() }));
@@ -231,32 +251,92 @@ export function newNumber(after: string, page: string): string {
   return '';
 }
 
-function checkNote(after: string, page: string, newFact: unknown): string {
-  const number = newNumber(cleanHtmlText(after), page);
-  if (number) return `“${number}” isn’t anywhere on this page. Accept it only if you know it’s true.`;
+// Whole words only: "Hamilton" isn't Milton.
+const PLACE = String.raw`(?<![\p{L}])(?:${ONTARIO_PLACES.map((p) => p.replace(/\./g, '\\.')).join('|')})(?![\p{L}])`;
+/** The first town or region in `after` that `page` doesn't name. */
+export function newPlace(after: string, page: string): string {
+  const have = new Set((page.match(new RegExp(PLACE, 'giu')) ?? []).map((p) => p.toLowerCase()));
+  return (after.match(new RegExp(PLACE, 'giu')) ?? []).find((p) => /^\p{Lu}/u.test(p) && !have.has(p.toLowerCase())) ?? ''; // "peel" is no place
+}
+
+// Names that any page may use.
+const OWN_NAMES = new Set(['ontario', 'canada', 'canadian', 'safe', 'harbours', 'i']);
+/** The first other name in a sentence of `after` that isn't in `known`: 'Children’s Aid Society'. A title in capitals tells nothing. */
+export function newName(wording: string, known: string): string {
+  const after = wording.replace(/\s*\|\s*Safe Harbours\s*$/, ''); // a search title's end says nothing about its words
+  const words = [...after.matchAll(/\p{L}[\p{L}\p{N}'’-]*/gu)];
+  const capital = (w: string) => /^\p{Lu}/u.test(w);
+  const long = words.slice(1).filter((w) => w[0].length > 3); // the first has a capital anyway
+  if (long.filter((w) => capital(w[0])).length > long.length / 2) return '';
+  const plain = (w: string) => w.toLowerCase().replace(/’/g, "'").replace(/'s?$/, '');
+  const have = new Set((known.match(/\p{L}[\p{L}\p{N}'’-]*/gu) ?? []).map(plain));
+  const isNew = (w: RegExpExecArray) => capital(w[0]) && !have.has(plain(w[0])) && !OWN_NAMES.has(plain(w[0])) && !/^I['’]/.test(w[0]);
+  // In brackets or quotation marks too: "(CAS)", but not the first word of a quoted sentence.
+  const startsSentence = (w: RegExpExecArray) => !(/^\p{Lu}{2,}$/u.test(w[0]) ? /[\p{L}\p{N},;][’'"”)]*\s+[(“"]?$/u : /[\p{L}\p{N},;][’'"”)]*\s+$/u).test(after.slice(0, w.index));
+  const at = words.findIndex((w) => isNew(w) && !startsSentence(w));
+  if (at < 0) return '';
+  let end = at + 1;
+  while (end < words.length && capital(words[end][0]) && /^\s+$/.test(after.slice(words[end - 1].index + words[end - 1][0].length, words[end].index))) end += 1;
+  return words.slice(at, end).map((w) => w[0]).join(' ');
+}
+
+/** What an edit is checked against. */
+export interface Known {
+  /** The page's own words. */
+  page: string;
+  /** What the agency told Claude to know, and in a talk what the person said. */
+  notes: string;
+}
+
+export const wordsOn = (input: AiEditsInput): string => input.texts.map((t) => (t.format === 'html' ? cleanHtmlText(t.text) : t.text)).join('\n');
+
+/** Why someone should look twice: by what the words say, whatever Claude says about them. */
+function checkNote(wording: string, { page, notes }: Known, newFact: unknown): string {
+  const after = cleanHtmlText(wording);
+  // Also one from the notes or a comment: a page isn't about it by itself, and "we aren't
+  // only in Hamilton" names it too.
+  const place = newPlace(after, page);
+  if (place) return `“${place}” isn’t on this page. Accept it only if this page should name it.`;
+  const known = `${page}\n${notes}`;
+  const contacts = contactsIn(known).split(' ');
+  const found = (after.match(CONTACT) ?? []).find((c) => !contacts.includes(contactsIn(c))) ?? (newNumber(after, known) || newName(after, known));
+  if (found) return `“${found}” isn’t anywhere on this page. Accept it only if you know it’s true.`;
   const fact = cleanPlainText(newFact, 200).replace(/^["“]|["”]$/g, '');
   return fact && !/^(?:none|nothing|n\/a|no)\.?$/i.test(fact) ? `This isn’t on the page yet: “${fact}”. Accept it only if you know it’s true.` : '';
 }
 
+/** Claude's wording for a text, cleaned to what its box takes. */
+export function wordingFor(raw: Record<string, unknown>, of: PageText, { kind }: AiEditsInput): string {
+  const words = of.format === 'html' ? cleanInline(str(raw.text), of.text) : cleanPlainText(raw.text, 1000);
+  // The site adds its name to an article's title itself.
+  return kind === 'article' && of.id === 'title' ? words.replace(/\s*\|\s*Safe Harbours$/i, '') : words;
+}
+
+/** New wording for one of the page's texts, or null when it breaks a rule or changes nothing. */
+export function readEdit(raw: Record<string, unknown>, of: PageText | undefined, input: AiEditsInput, known: Known): SuggestedEdit | null {
+  if (!of || of.fixed) return null;
+  const after = wordingFor(raw, of, input);
+  if (!after || after === of.text || contactsIn(cleanHtmlText(after)) !== contactsIn(cleanHtmlText(of.text))) return null;
+  return { id: of.id, text: after, why: cleanPlainText(raw.why, 300), check: checkNote(after, known, raw.newFact) };
+}
+
+export function readQuestion(raw: Record<string, unknown>, known: Known): SuggestedQuestion | null {
+  const question = cleanPlainText(raw.question, 5000);
+  const answer = cleanPlainText(raw.answer, 5000);
+  // Never cut: what is left could say something else.
+  return question && answer && question.length <= 200 && answer.length <= 1200 ? { question, answer, why: cleanPlainText(raw.why, 300), check: checkNote(`${question} ${answer}`, known, raw.newFact) } : null;
+}
+
 /** Read Claude's answer: only edits that keep the rules, in the order of the page. */
-export function readAiEdits(answer: unknown, input: AiEditsInput, model: string): AiEdits | null {
+export function readAiEdits(answer: unknown, input: AiEditsInput, model: string, notes = ''): AiEdits | null {
   if (!isRecord(answer) || !Array.isArray(answer.edits)) return null;
-  const page = input.texts.map((t) => (t.format === 'html' ? cleanHtmlText(t.text) : t.text)).join('\n');
+  const known = { page: wordsOn(input), notes };
   const edits = new Map<string, SuggestedEdit>();
   for (const e of answer.edits.filter(isRecord)) {
-    const of = input.texts.find((t) => t.id === e.id && !t.fixed);
-    if (!of || edits.has(of.id)) continue;
-    let after = of.format === 'html' ? cleanInline(str(e.text), of.text) : cleanPlainText(e.text, 1000);
-    // The site adds its name to an article's title itself.
-    if (input.kind === 'article' && of.id === 'title') after = after.replace(/\s*\|\s*Safe Harbours$/i, '');
-    if (!after || after === of.text || contactsIn(cleanHtmlText(after)) !== contactsIn(cleanHtmlText(of.text))) continue;
-    edits.set(of.id, { id: of.id, text: after, why: cleanPlainText(e.why, 300), check: checkNote(after, page, e.newFact) });
+    const edit = readEdit(e, input.texts.find((t) => t.id === e.id), input, known);
+    if (edit && !edits.has(edit.id)) edits.set(edit.id, edit);
   }
-  const questions = (input.takesQuestions && Array.isArray(answer.questions) ? answer.questions : []).filter(isRecord).flatMap((q) => {
-    const question = cleanPlainText(q.question, 200);
-    const reply = cleanPlainText(q.answer, 1200);
-    return question && reply ? [{ question, answer: reply, why: cleanPlainText(q.why, 300), check: checkNote(`${question} ${reply}`, page, q.newFact) }] : [];
-  });
+  const questions = (input.takesQuestions && Array.isArray(answer.questions) ? answer.questions : []).filter(isRecord).flatMap((q) => readQuestion(q, known) ?? []);
   return {
     summary: cleanPlainText(answer.summary, 600),
     edits: input.texts.flatMap((t) => edits.get(t.id) ?? []).slice(0, MAX_EDITS),
@@ -275,7 +355,7 @@ const HTTP_ERRORS: Record<number, string> = {
   429: 'Claude is busy right now. Please wait a moment and try again.',
 };
 const STOP_ERRORS: Record<string, string> = {
-  refusal: 'Claude declined to suggest edits for this page’s text.',
+  refusal: 'Claude declined to answer about this page’s text.',
   max_tokens: 'Claude’s answer was cut off before it was finished. Please try again.',
 };
 const UNREADABLE = 'Claude’s answer couldn’t be read. Please try again.';
@@ -291,14 +371,21 @@ function answerIn(body: unknown): unknown {
   }
 }
 
-/** Ask Claude for edits (Messages API). */
-export async function requestAiEdits(opts: {
+export type AskOutcome<T> = { ok: true; result: T } | { ok: false; status: number; configured: boolean; error: string };
+
+/** Ask Claude for an answer in a set form (Messages API). `read` makes sense of it, or gives null. */
+export async function askClaude<T>(opts: {
   apiKey: string | undefined;
   model?: string;
-  input: AiEditsInput;
+  system: string;
+  user: string;
+  schema: unknown;
+  effort?: 'low' | 'medium';
+  timeoutMs?: number;
+  read: (answer: unknown, model: string) => T | null;
   fetchImpl?: typeof fetch;
-}): Promise<AiEditsOutcome> {
-  const fail = (error: string, status = 502, configured = true): AiEditsOutcome => ({ ok: false, status, configured, error });
+}): Promise<AskOutcome<T>> {
+  const fail = (error: string, status = 502, configured = true): AskOutcome<T> => ({ ok: false, status, configured, error });
   const apiKey = (opts.apiKey ?? '').trim();
   if (!apiKey) return fail(NO_KEY, 503, false);
   if (!allowAiCall()) return fail('Too many requests to Claude in the last minute. Wait a moment and try again.', 429);
@@ -313,11 +400,11 @@ export async function requestAiEdits(opts: {
       body: JSON.stringify({
         model,
         max_tokens: MAX_TOKENS,
-        output_config: { ...(NO_EFFORT.test(model) ? {} : { effort: EFFORT }), format: { type: 'json_schema', schema: ANSWER_SCHEMA } },
-        system: SYSTEM_PROMPT,
-        messages: [{ role: 'user', content: buildUserPrompt(opts.input) }],
+        output_config: { ...(NO_EFFORT.test(model) ? {} : { effort: opts.effort ?? 'medium' }), format: { type: 'json_schema', schema: opts.schema } },
+        system: opts.system,
+        messages: [{ role: 'user', content: opts.user }],
       }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS),
     });
     body = res.ok ? await res.json() : null;
   } catch (err) {
@@ -334,10 +421,25 @@ export async function requestAiEdits(opts: {
 
   const stopped = isRecord(body) ? str(body.stop_reason) : '';
   if (Object.hasOwn(STOP_ERRORS, stopped)) return fail(STOP_ERRORS[stopped]);
-  const result = stopped === 'end_turn' ? readAiEdits(answerIn(body), opts.input, model) : null;
-  if (!result) {
+  const result = stopped === 'end_turn' ? opts.read(answerIn(body), model) : null;
+  if (result === null) {
     console.error(`[ai-edits] unreadable answer (stop_reason ${stopped || 'missing'})`);
     return fail(UNREADABLE);
   }
   return { ok: true, result };
 }
+
+/** Ask Claude for edits. */
+export const requestAiEdits = ({ input, context = { notes: '', outline: '' }, ...rest }: {
+  apiKey: string | undefined;
+  model?: string;
+  input: AiEditsInput;
+  context?: AiContext;
+  fetchImpl?: typeof fetch;
+}): Promise<AskOutcome<AiEdits>> => askClaude({
+  ...rest,
+  system: SYSTEM_PROMPT,
+  user: editsPrompt(input, context),
+  schema: ANSWER_SCHEMA,
+  read: (answer, model) => readAiEdits(answer, input, model, context.notes),
+});

@@ -150,4 +150,41 @@ describe('the Settings screen', () => {
     expect([...s.menu.options].map((o) => o.textContent)).toEqual(['model-old (no longer offered)', 'MODEL-A', 'MODEL-B', 'MODEL-C']);
     expect(s.menu.value).toBe('model-old');
   });
+
+  it('saves Claude’s list only when it was changed here, over the one it knew', async () => {
+    const s = await openSettings();
+    const start = (s.get('ai-notes') as HTMLTextAreaElement).value;
+    expect(start).toContain('Our office is in Hamilton');
+    s.type('ga4', 'G-ABCDEFGHIJ');
+    await s.sent(1);
+    s.saves[0].answer();
+    await vi.waitFor(() => { expect(s.says()).toBe('All changes saved'); });
+    expect(s.saves).toHaveLength(1); // nothing about the list
+
+    // And nothing else than the list: the other boxes may have been changed in another tab.
+    s.type('ai-notes', 'Mine.\n\n');
+    await s.sent(2);
+    expect(s.saves[1].sent).toEqual({ text: 'Mine.\n\n', was: [start] });
+    expect(s.says()).not.toBe('All changes saved');
+    s.saves[1].answer({ ok: true, notes: 'Mine.' });
+    await vi.waitFor(() => { expect(s.says()).toBe('All changes saved'); });
+
+    // Both, one after the other. What didn't arrive goes again with the next save.
+    s.type('ga4', 'G-KLMNOPQRST');
+    s.type('ai-notes', 'Mine, more.');
+    await s.sent(3);
+    s.saves[2].answer({ ok: false, error: 'No.' });
+    await s.sent(4);
+    s.saves[3].answer({ ok: true, notes: 'Mine, more.' });
+    await vi.waitFor(() => { expect([s.says(), s.get('err').textContent]).toEqual(['Unsaved changes', 'No.']); });
+    s.type('ai-notes', 'Mine, most.');
+    await s.sent(5);
+    expect(s.saves[4].sent).toMatchObject({ ga4_id: 'G-KLMNOPQRST' });
+    s.saves[4].answer();
+    await s.sent(6);
+    expect(s.saves[5].sent).toEqual({ text: 'Mine, most.', was: ['Mine, more.'] });
+    s.saves[5].answer({ ok: false, error: 'Claude’s list was changed somewhere else.' });
+    await vi.waitFor(() => { expect([s.says(), s.get('err').textContent]).toEqual(['Unsaved changes', 'Claude’s list was changed somewhere else.']); });
+    expect((s.get('ai-notes') as HTMLTextAreaElement).value).toBe('Mine, most.'); // still there to copy
+  });
 });

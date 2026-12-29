@@ -2,15 +2,20 @@
 // tracked changes, one open at a time, marked on the page in the preview as well. The form
 // steps aside meanwhile. Accepting puts the words in the box they belong to, so that the
 // editor saves, draws and publishes them like anything typed (lib/suggest-texts.ts).
-// Edits live in this open editor only. See docs/plans/suggest-edits.md.
+// Under an edit one can talk about it with Claude, who rewords it, and can remember
+// something for every page (lib/ai-talk.ts, lib/ai-notes.ts). Edits and talks live in this
+// open editor only. See docs/plans/suggest-edits.md.
 import { escapeAttribute, escapeText as esc } from 'entities';
 import type { AiEdits } from './ai-edits';
+import type { OpenEdit, Reworded, TalkAnswer, Turn } from './ai-talk';
 import { cleanHtmlText } from './article-contents';
 import type { SeoKind } from './seo-meta';
 import { findRun, leavesOf, markedUp, ownTexts, pageTexts, questionList, replaceIn, stillThere, tidy, type Standard, type TextSpot } from './suggest-texts';
 import '../styles/suggest-edits.css';
 
 interface Edit {
+  /** The text's own, or question-0, question-1 … */
+  id: string;
   where: string;
   why: string;
   check: string;
@@ -22,6 +27,18 @@ interface Edit {
   state: 'open' | 'yes' | 'no';
   /** Someone's own wording for it, while they are still writing: kept when they go back to the form. */
   draft?: string[];
+  /** What was said about it. `note` is from the site: what came of Claude's answer. */
+  talk: (Turn & { note?: string })[];
+  /** A comment that isn't sent yet. */
+  comment: string;
+  /** Claude is answering: it can't be decided on until then. */
+  busy?: boolean;
+  /** Why the last comment got no answer. */
+  problem?: string;
+  /** Claude changed the wording since it was first suggested. */
+  updated?: boolean;
+  /** Something Claude offers to remember for every page. */
+  remember?: { text: string; state: 'ask' | 'saving' | 'kept'; problem?: string };
   /** The question's entry in the form, once accepted. */
   item?: HTMLElement;
 }
@@ -49,12 +66,15 @@ export interface SuggestEditsOptions {
 }
 
 const WAIT_MS = 160_000; // a little more than the server waits for Claude
+const TALK_WAIT_MS = 90_000;
+const MAX_COMMENT = 1000; // as in lib/ai-talk.ts, which is not for the browser
 
 const svg = (inner: string, size = 20) => `<svg viewBox="0 0 20 20" width="${size}" height="${size}" aria-hidden="true">${inner}</svg>`;
 const ICONS = {
   yes: svg('<circle cx="10" cy="10" r="10" fill="var(--ok)"/><path d="m5.8 10.3 2.8 2.8 5.6-6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'),
   no: svg('<circle cx="10" cy="10" r="9.25" fill="none" stroke="#a3a9b6" stroke-width="1.5"/><path d="M6.6 10h6.8" stroke="#6b7280" stroke-width="2" stroke-linecap="round"/>'),
   open: svg('<circle cx="10" cy="10" r="9.25" fill="#fff" stroke="#c3c8d3" stroke-width="1.5"/>'),
+  send: '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16V4.5M5 9.2l5-4.9 5 4.9"/></svg>',
   check: svg('<path d="M10 2.2 18.6 17a.9.9 0 0 1-.8 1.3H2.2a.9.9 0 0 1-.8-1.3z" fill="var(--warn)"/><path d="M10 7.6v4.6" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/><circle cx="10" cy="15.1" r="1.15" fill="#fff"/>', 18),
 };
 
@@ -64,14 +84,16 @@ const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 /** Someone should look at it before it is accepted with the rest. */
 const flagOf = (e: Edit): '' | 'Check this' | 'New' | 'Live at once' => (e.check ? 'Check this' : !e.spot ? 'New' : e.spot.live ? 'Live at once' : '');
 
+/** Longer than its box takes: it would be cut off when it is saved. */
+const tooLong = (spot: TextSpot, words: string): boolean => spot.box.maxLength > 0 && spot.format === 'line' && words.length > spot.box.maxLength;
+
 /** Claude's answer as edits, in the order of the page; new questions come where the list of questions is. */
 export function editsFrom(result: AiEdits, spots: TextSpot[]): Edit[] {
   const edits = result.edits.flatMap((e): Edit[] => {
     const spot = spots.find((s) => s.id === e.id);
-    // Longer than its box takes would be cut off when it is saved.
-    return spot && !(spot.box.maxLength > 0 && spot.format === 'line' && e.text.length > spot.box.maxLength) ? [{ where: spot.where, why: e.why, check: e.check, spot, was: [spot.format === 'line' ? spot.raw.trim() : spot.text], now: [e.text], state: 'open' }] : [];
+    return spot && !tooLong(spot, e.text) ? [{ id: e.id, where: spot.where, why: e.why, check: e.check, spot, was: [spot.format === 'line' ? spot.raw.trim() : spot.text], now: [e.text], state: 'open', talk: [], comment: '' }] : [];
   });
-  const questions = result.questions.map((q): Edit => ({ where: 'New question', why: q.why, check: q.check, spot: null, was: [], now: [q.question, esc(q.answer)], state: 'open' }));
+  const questions = result.questions.map((q, i): Edit => ({ id: `question-${i}`, where: 'New question', why: q.why, check: q.check, spot: null, was: [], now: [q.question, esc(q.answer)], state: 'open', talk: [], comment: '' }));
   const list = questionList();
   const after = list ? edits.findIndex((e) => e.spot && !e.spot.live && (list.compareDocumentPosition(e.spot.box) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 && !list.contains(e.spot.box)) : -1;
   edits.splice(after < 0 ? edits.length : after, 0, ...questions);
@@ -89,6 +111,7 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
 
   let edits: Edit[] = [];
   let tips: string[] = [];
+  let asked: Record<string, unknown> = {}; // the page as it was sent for these edits
   let current: Edit | null = null; // the one that is open; null: all are decided
   let marks = true; // the page shows the marks, or only the new wording
   let review: HTMLElement | null = null;
@@ -120,6 +143,13 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
   let summary = '';
   askBtn.addEventListener('click', () => {
     if (!window.shRequest) return;
+    // New edits take the place of these, and of what someone is still writing about one.
+    const unfinished = edits.find((e) => e.state === 'open' && (e.draft ?? e.comment.trim()));
+    if (unfinished) {
+      unfinished.problem = `${unfinished.draft ? 'You haven’t used this wording yet. Use it or cancel it' : 'You haven’t sent this yet. Send it, or empty the box,'} before you ask for new edits.`;
+      open();
+      return;
+    }
     const spots = pageTexts(opts.kind, opts.standard);
     const label = askBtn.textContent;
     askBtn.disabled = true;
@@ -127,16 +157,14 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
     setError('');
     if (outEl) outEl.hidden = true; // no way into the edits that are about to be replaced
     setStatus('Claude is reading your page. This can take a minute or two. You can keep working.');
-    void window.shRequest('/api/admin/seo/ai-edits', {
-      json: {
-        kind: opts.kind,
-        path: opts.path,
-        ...opts.about(),
-        takesQuestions: questionList() !== null && window.shForm?.addItem !== undefined,
-        texts: spots.map(({ id, where, format, text, fixed }) => ({ id, where, format, text, fixed })),
-      },
-      timeout: WAIT_MS,
-    }).then((r) => {
+    const page = {
+      kind: opts.kind,
+      path: opts.path,
+      ...opts.about(),
+      takesQuestions: questionList() !== null && window.shForm?.addItem !== undefined,
+      texts: spots.map(({ id, where, format, text, fixed }) => ({ id, where, format, text, fixed })),
+    };
+    void window.shRequest('/api/admin/seo/ai-edits', { json: page, timeout: WAIT_MS }).then((r) => {
       askBtn.disabled = false;
       askBtn.textContent = label;
       setStatus('');
@@ -147,6 +175,7 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
         return;
       }
       edits = editsFrom(result, spots);
+      asked = page;
       ({ tips, summary } = result);
       if (edits.length === 0) setStatus('Claude has no new wording to suggest for this page.');
       showOutput(summary);
@@ -213,18 +242,123 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
   }
   function decide(state: 'yes' | 'no'): void {
     if (!current) return;
+    if (current.busy) return;
     if (state === 'yes' && !accept(current)) { draw('This edit no longer fits.', false); return; }
     delete current.draft;
     if (state === 'no') current.state = 'no';
     goOn(state === 'yes' ? 'Accepted.' : 'Discarded.');
   }
   function decideRest(state: 'yes' | 'no'): void {
-    for (const e of edits.filter((x) => x.state === 'open')) {
+    for (const e of edits.filter((x) => x.state === 'open' && !x.busy)) {
       if (state === 'no') e.state = 'no';
       else if (!flagOf(e)) accept(e);
     }
     show(edits.find((e) => e.state === 'open') ?? null, state === 'yes' ? 'Accepted the rest.' : 'Discarded the rest.');
   }
+
+  // ---- Talking about an edit ------------------------------------------------------------------
+
+  /** Not decided on, nor changed, while Claude was answering. */
+  const untouched = (e: Edit, sent: Map<Edit, string[]>): boolean => e.state === 'open' && !e.draft && sent.get(e) === e.now;
+
+  /** Take new wording from Claude, if its box can hold it. */
+  function reword(e: Edit, w: Reworded): boolean {
+    if (e.spot && tooLong(e.spot, w.text)) return false;
+    e.now = e.spot ? [w.text] : [w.question || e.now[0], esc(w.text)];
+    e.why = w.why || e.why;
+    e.check = w.check;
+    e.updated = true;
+    return true;
+  }
+
+  function send(e: Edit): void {
+    const said = e.comment.trim();
+    if (!canSend(e) || !window.shRequest) return;
+    e.talk.push({ from: 'you', text: said });
+    Object.assign(e, { comment: '', busy: true, problem: '' });
+    const open = edits.filter((x) => x.state === 'open');
+    const sent = new Map(open.map((x) => [x, x.now]));
+    draw('', false);
+    void window.shRequest('/api/admin/seo/ai-talk', {
+      json: {
+        ...asked,
+        about: e.id,
+        open: open.map((x): OpenEdit => (x.spot ? { id: x.id, text: x.now.join('<br>'), question: '' } : { id: x.id, question: x.now[0], text: cleanHtmlText(x.now.slice(1).join(' ')) })),
+        talk: e.talk.map(({ from, text }) => ({ from, text })),
+      },
+      timeout: TALK_WAIT_MS,
+    }).then((r) => {
+      e.busy = false;
+      if (!edits.includes(e)) return; // new suggestions took its place
+      const answer = r.ok ? (r.data?.result as TalkAnswer | undefined) : undefined;
+      if (answer) {
+        const names = (list: Edit[]) => list.filter((x) => x !== e).map((x) => x.where).join('; ');
+        const waiting = edits.filter((x) => untouched(x, sent));
+        // Nothing would be left of these, but discarding is for the person to do.
+        const left = waiting.filter((x) => answer.leave.includes(x.id));
+        for (const x of left) x.check = 'Claude would now leave this text as it is on the page. To do that, discard this edit.';
+        const news = answer.edits.flatMap((w) => edits.filter((x) => x.id === w.id).map((x) => ({ x, w })));
+        const decided = news.filter(({ x }) => !waiting.includes(x)).map(({ x }) => x);
+        const updated = news.filter(({ x, w }) => waiting.includes(x) && reword(x, w)).map(({ x }) => x);
+        const kept = waiting.filter((x) => answer.refused.includes(x.id) || news.some((n) => n.x === x && !updated.includes(x)));
+        const note = [
+          kept.includes(e) ? 'The site didn’t take Claude’s new wording, because it changed a link or contact details, or was too long. This edit stays as it was.' : '',
+          names(updated) && `Also updated: ${names(updated)}.`,
+          names(left) && `Claude would now leave as it is: ${names(left)}.`,
+          names(kept) && `Not updated, because the new wording changed a link or contact details, or was too long: ${names(kept)}.`,
+          names(decided) && `Not updated, because you decided on it meanwhile: ${names(decided)}.`,
+        ].filter(Boolean).join(' ');
+        e.talk.push({ from: 'claude', text: answer.reply, ...(note ? { note } : {}) });
+        if (answer.remember) e.remember = { text: answer.remember, state: 'ask' };
+      } else {
+        // What they wrote goes back in the box, before anything they typed since.
+        e.talk.pop();
+        e.comment = [said, e.comment].filter(Boolean).join('\n');
+        e.problem = r.error ?? 'Claude couldn’t answer just now. Please try again.';
+      }
+      refresh(e, answer ? `Claude: ${answer.reply}` : e.problem ?? '');
+    });
+  }
+
+  function remember(e: Edit): void {
+    const { remember: it } = e;
+    if (!it || it.state === 'saving' || !window.shRequest) return;
+    Object.assign(it, { state: 'saving', problem: '' });
+    draw('', false);
+    void window.shRequest('/api/admin/seo/ai-notes', { json: { add: it.text } }).then((r) => {
+      it.state = r.ok ? 'kept' : 'ask';
+      if (!r.ok) it.problem = r.error ?? 'That couldn’t be saved. Please try again.';
+      refresh(e, r.ok ? 'Claude will remember this.' : it.problem ?? '');
+    });
+  }
+
+  /** Something came back for `e`. Not drawn while someone writes their own wording: it would take their place away. */
+  function refresh(e: Edit, said: string): void {
+    if (current?.draft) { paint(false); return; }
+    draw('', false);
+    const say = review?.querySelector('.rv-say');
+    if (say) say.textContent = said;
+    if (e === current) review?.querySelector('.rv-talk')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function talkHtml(e: Edit): string {
+    const log = e.talk.map((t) => `<li><b>${t.from === 'you' ? 'You' : 'Claude'}</b>${esc(t.text).replace(/\n/g, '<br>')}${t.note ? `<span class="rv-log__note">${esc(t.note)}</span>` : ''}</li>`).join('');
+    const it = e.remember;
+    const other = answering();
+    const keep = !it ? '' : it.state === 'kept'
+      ? `<div class="rv-keep"><p>Claude will remember this, from the next time you click “Suggest edits”.</p><p>${esc(it.text)}</p><p><a href="/admin/settings#part-ai" target="_blank" rel="noopener">See the whole list</a></p></div>`
+      : `<div class="rv-keep"><p>Remember this for every page?</p><p><strong>${esc(it.text)}</strong></p>${it.problem ? `<p class="rv-problem">${esc(it.problem)}</p>` : ''}
+        <div><button type="button" class="btn btn--ghost" data-rv-do="keep"${it.state === 'saving' ? ' disabled' : ''}>Remember it</button><button type="button" class="btn btn--quiet" data-rv-do="forget"${it.state === 'saving' ? ' disabled' : ''}>No, only here</button></div></div>`;
+    return `<div class="rv-talk">${log ? `<ul class="rv-log" aria-label="What was said about this edit">${log}</ul>` : ''}
+      ${e.busy ? '<p class="rv-wait">Claude is answering…</p>' : keep}
+      ${!e.busy && other ? `<p class="rv-wait">Claude is still answering your comment on “${esc(other.where)}”.</p>` : ''}
+      ${e.problem ? `<p class="rv-problem">${esc(e.problem)}</p>` : ''}
+      <div class="rv-ask"><textarea rows="1" maxlength="${MAX_COMMENT}" enterkeyhint="send" aria-label="Ask Claude about this edit, or say what to change" placeholder="Ask Claude, or say what to change">${esc(e.comment)}</textarea>
+      <button type="button" data-rv-do="send" aria-label="Send"${canSend(e) ? '' : ' disabled'}>${ICONS.send}</button></div></div>`;
+  }
+  /** One comment at a time: two answers could each reword the same edit. */
+  const answering = (): Edit | undefined => edits.find((e) => e.busy);
+  const canSend = (e: Edit): boolean => !answering() && e.comment.trim() !== '';
 
   // ---- The review pane ---------------------------------------------------------------------
 
@@ -239,23 +373,25 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
 
   function sheetHtml(e: Edit, n: number): string {
     const { draft, spot } = e;
-    const head = `<div class="rv-sheet__head"><h2 id="rv-now" tabindex="-1">${esc(e.where)}</h2><span class="rv-sheet__n">${n + 1} of ${edits.length}</span></div>`;
+    const head = `<div class="rv-sheet__head"><h2 id="rv-now" tabindex="-1">${esc(e.where)}</h2>${e.updated ? '<span class="rv-flag rv-updated">Updated</span>' : ''}<span class="rv-sheet__n">${n + 1} of ${edits.length}</span></div>`;
     if (draft) {
       const max = spot && spot.box.maxLength > 0 ? ` maxlength="${spot.box.maxLength}"` : '';
       const words = (label: string, value: string) => `<textarea class="field rv-words" rows="2" aria-label="${label}"${max}>${esc(value)}</textarea>`;
       const box = (label: string, value: string[]) => window.shRichBox?.({ label, value: value.map((t) => `<p>${t}</p>`).join('') }) ?? '';
       return `<li class="rv-sheet">${head}${isLine(e) ? words('Your wording', draft[0]) : spot ? box('Your wording', draft) : words('Question', draft[0]) + box('Answer', draft.slice(1))}
         ${fits(e) ? '' : `<p class="rv-check">${ICONS.check}<span>The text on the page has changed since, so your wording can’t go there from here. Copy it if you still need it.</span></p>`}
+        ${e.problem ? `<p class="rv-problem">${esc(e.problem)}</p>` : ''}
         <div class="rv-do"><button type="button" class="btn btn--primary" data-rv-do="mine"${fits(e) && isWhole(draft) ? '' : ' disabled'}>${spot?.live ? 'Use my wording and go live' : 'Use my wording'}</button><button type="button" class="btn btn--quiet" data-rv-do="cancel">Cancel</button></div></li>`;
     }
     const usable = fits(e);
+    const off = e.busy ? ' disabled' : '';
     return `<li class="rv-sheet">${head}<div class="rv-text">${wordingHtml(e)}</div>
       ${usable && e.check ? `<p class="rv-check">${ICONS.check}<span>${esc(e.check)}</span></p>` : ''}
       ${usable ? '' : `<p class="rv-check">${ICONS.check}<span>This text has changed since Claude read it, so this edit no longer fits.</span></p>`}
       ${e.why ? `<p class="rv-why">${esc(e.why)}</p>` : ''}
       ${usable && spot?.live ? '<p class="rv-why">This one doesn’t wait for Publish: visitors see it about a minute after you accept it.</p>' : ''}
-      <div class="rv-do">${usable ? `<button type="button" class="btn btn--primary" data-rv-do="yes">${spot?.live ? 'Accept and go live' : 'Accept'}</button><button type="button" class="btn btn--ghost" data-rv-do="change">Change wording</button>` : ''}
-      <button type="button" class="btn btn--quiet" data-rv-do="no">Discard</button></div></li>`;
+      <div class="rv-do">${usable ? `<button type="button" class="btn btn--primary" data-rv-do="yes"${off}>${spot?.live ? 'Accept and go live' : 'Accept'}</button><button type="button" class="btn btn--ghost" data-rv-do="change"${off}>Change wording</button>` : ''}
+      <button type="button" class="btn btn--quiet" data-rv-do="no"${off}>Discard</button></div>${usable ? talkHtml(e) : ''}</li>`;
   }
 
   function rowHtml(e: Edit, n: number): string {
@@ -330,6 +466,12 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
     const name = opts.kind === 'article' ? ((byId('f-title') as HTMLInputElement | null)?.value ?? '') : (editor?.querySelector('h1')?.textContent ?? '');
     const from = body.querySelector('.rv-sheet')?.getBoundingClientRect().top;
     const scrolled = body.querySelector('.rv-list')?.scrollTop ?? 0;
+    // Someone may be typing a comment while an answer comes in.
+    const typing = document.activeElement?.closest('.rv-ask') ? body.querySelector<HTMLTextAreaElement>('.rv-ask textarea') : null;
+    const caret = typing && [typing.selectionStart, typing.selectionEnd];
+    // Or be on a button, which is drawn anew: the same one again, or the open edit when it is gone.
+    const on = body.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+    const same = on === null ? '' : Object.entries(on.dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${v ?? ''}"]:enabled`).join('');
     const ticks = edits.map((e) => `<i class="${e.state === 'open' ? (e === current ? 'now' : '') : e.state}"></i>`).join('');
     body.innerHTML = `<div class="rv-head"><h1>${current ? 'Suggested edits' : 'All edits reviewed'}</h1>
       <p class="rv-sub">${current ? `${esc(name)}, ${left} of ${edits.length} left` : `${yes} accepted, ${edits.length - yes} discarded`}</p>
@@ -350,6 +492,11 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
         list.scrollTop = row ? row.offsetTop - list.offsetTop : 0;
       } else if (from !== undefined) window.scrollBy(0, sheet.getBoundingClientRect().top - Math.max(from, 16));
     }
+    if (caret && !moved) {
+      const again = body.querySelector<HTMLTextAreaElement>('.rv-ask textarea');
+      again?.focus({ preventScroll: true });
+      again?.setSelectionRange(caret[0], caret[1]);
+    } else if (on && !moved) ((same ? body.querySelector<HTMLElement>(same) : null) ?? body.querySelector<HTMLElement>('#rv-now'))?.focus({ preventScroll: true });
     if (moved && !current && !sideBySide()) window.scrollTo(0, 0); // what comes next is at the top
     if (moved) (body.querySelector<HTMLElement>('#rv-now') ?? body.querySelector<HTMLElement>('.rv-do .btn'))?.focus({ preventScroll: true });
     syncSaved();
@@ -510,11 +657,14 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
       if (btn.dataset.rvOpen !== undefined) { show(edits[Number(btn.dataset.rvOpen)]); return; }
       if (btn.dataset.rvUndo !== undefined) { undo(edits[Number(btn.dataset.rvUndo)]); return; }
       // The second click of a double click would decide on an edit nobody has read yet.
-      if (e.detail > 1 && btn.matches('[data-rv-do="yes"], [data-rv-do="no"], [data-rv-do="mine"], [data-rv-do="rest"], [data-rv-do="none"]')) return;
+      if (e.detail > 1 && btn.matches('[data-rv-do="send"], [data-rv-do="yes"], [data-rv-do="no"], [data-rv-do="mine"], [data-rv-do="rest"], [data-rv-do="none"]')) return;
       switch (btn.dataset.rvDo) {
         case 'yes': case 'no': decide(btn.dataset.rvDo); break;
         case 'change': startChanging(); break;
-        case 'cancel': delete current?.draft; show(current); break;
+        case 'cancel': delete current?.draft; delete current?.problem; show(current); break;
+        case 'send': if (current) send(current); break;
+        case 'keep': if (current) remember(current); break;
+        case 'forget': if (current) { delete current.remember; draw('', false); } break;
         case 'mine': if (current) { current.now = ownWords(); current.check = ''; decide('yes'); } break;
         case 'rest': decideRest('yes'); break;
         case 'none': decideRest('no'); break;
@@ -523,14 +673,25 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
       }
     });
     // Someone's own words show on the page while they type.
-    review.addEventListener('input', () => {
+    review.addEventListener('input', (e) => {
+      if (current && e.target instanceof HTMLTextAreaElement && e.target.closest('.rv-ask')) {
+        current.comment = e.target.value;
+        review?.querySelector('[data-rv-do="send"]')?.toggleAttribute('disabled', !canSend(current));
+        return;
+      }
       if (!current?.draft) return;
       current.draft = ownWords();
       review?.querySelector('[data-rv-do="mine"]')?.toggleAttribute('disabled', !isWhole(current.draft) || !fits(current));
       paint(false);
     });
-    review.addEventListener('keydown', (e) => { // one line, as in the form
-      if (e.key === 'Enter' && e.target instanceof HTMLTextAreaElement) e.preventDefault();
+    review.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || !(e.target instanceof HTMLTextAreaElement)) return;
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- Safari says only this way that Enter picks a word in, say, Chinese
+      if (e.isComposing || e.keyCode === 229) return;
+      const comment = e.target.closest('.rv-ask') !== null;
+      if (comment && e.shiftKey) return; // a new line
+      e.preventDefault(); // someone's own wording is one line, as in the form
+      if (comment && current) send(current);
     });
     document.addEventListener('sh-page-drawn', () => { paint(false); }, { signal });
     // The editor's own "Saved", scores and Publish button changed: show it here too.
@@ -545,7 +706,7 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
     signal.addEventListener('abort', () => { watch.disconnect(); bar.remove(); });
     if (!sideBySide()) window.scrollTo(0, 0); // the button that opened it was further down
     window.shLook?.(null); // an old version in the preview: show the draft
-    show(edits.find((e) => e.draft) ?? edits.find((e) => e.state === 'open') ?? null);
+    show(edits.find((e) => e.draft ?? (e.state === 'open' && e.comment)) ?? edits.find((e) => e.state === 'open') ?? null);
   }
 
   function leave(): void {

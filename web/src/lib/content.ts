@@ -344,6 +344,30 @@ export async function setSettings(entries: Record<string, string>): Promise<void
   if (batch.length) await requireDb().batch(batch);
 }
 
+/** Write a setting only while it still holds `was` (undefined: not there yet). False when it changed meanwhile. */
+async function swapSetting(k: string, was: string | undefined, next: string): Promise<boolean> {
+  const d = requireDb();
+  const res = was === undefined
+    ? await d.prepare('INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)').bind(k, next).run()
+    : await d.prepare('UPDATE settings SET v = ? WHERE k = ? AND v = ?').bind(next, k, was).run();
+  return res.meta.changes === 1;
+}
+
+/**
+ * Change one setting from what it holds now, so that two changes at the same moment both
+ * count. `change` gets the stored value (undefined: never set) and gives the new one, or
+ * null to leave it. Resolves to the value stored afterwards, or null when it was left.
+ */
+export async function changeSetting(k: string, change: (now: string | undefined) => string | null): Promise<string | null> {
+  const d = requireDb();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const row = await d.prepare('SELECT v FROM settings WHERE k = ?').bind(k).first<{ v: string }>();
+    const next = change(row?.v);
+    if (next === null || next === row?.v || await swapSetting(k, row?.v, next)) return next;
+  }
+  throw new Error(`setting ${k}: changed elsewhere at each try`);
+}
+
 /**
  * Atomically update one page/article's entry inside `settings.seo_meta` using
  * optimistic compare-and-swap on the whole setting value:
@@ -386,11 +410,7 @@ export async function saveSeoMetaAtomic(args: {
     }
     const updated = updateSeoMeta(current, args.kind, args.item, args.patch);
     if (!updated.ok) return { ok: false, status: 400, error: updated.error };
-    const nextJson = JSON.stringify(updated.map);
-    const res = row === null
-      ? await d.prepare('INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)').bind(SEO_META_KEY, nextJson).run()
-      : await d.prepare('UPDATE settings SET v = ? WHERE k = ? AND v = ?').bind(nextJson, SEO_META_KEY, row.v).run();
-    if (res.meta.changes === 1) return { ok: true, entry: updated.entry };
+    if (await swapSetting(SEO_META_KEY, row?.v, JSON.stringify(updated.map))) return { ok: true, entry: updated.entry };
   }
   return { ok: false, status: 409, error: 'Search settings were updated elsewhere at the same moment. Try again.' };
 }
@@ -512,10 +532,10 @@ export const kindAndBody = (blocks: Block[]) => blocks.map((b) => ({ kind: b.kin
 
 /**
  * Blocks for every fixed page (slot = 'main') for the /admin/seo audit: draft if
- * one exists for a page, else published, else startingBlocks(page). Strict: throws
- * on a failed read.
+ * one exists for a page (not with `live`), else published, else startingBlocks(page).
+ * Strict: throws on a failed read.
  */
-export async function listAllMainBlocksForAuditStrict(pageKeys: string[]): Promise<Map<string, Block[]>> {
+export async function listAllMainBlocksForAuditStrict(pageKeys: string[], live = false): Promise<Map<string, Block[]>> {
   const d = requireDb();
   const { results } = await d
     .prepare("SELECT id, page, slot, kind, body, position, state FROM content_blocks WHERE slot = 'main' ORDER BY position ASC")
@@ -530,7 +550,7 @@ export async function listAllMainBlocksForAuditStrict(pageKeys: string[]): Promi
   }
   const out = new Map<string, Block[]>();
   for (const key of pageKeys) {
-    const dRows = drafts.get(key);
+    const dRows = live ? undefined : drafts.get(key);
     const pRows = published.get(key);
     out.set(key, dRows?.length ? dRows : pRows?.length ? pRows : startingRows(key, 'main'));
   }

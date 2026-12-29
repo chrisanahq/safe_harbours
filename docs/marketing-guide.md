@@ -95,8 +95,14 @@ in AI answers. Then you decide, one edit at a time:
   **Change wording** lets you write your own instead. **Undo** takes back any of them.
 - Old words are grey and crossed out, new words are green. The page beside it shows the same
   marks; **New wording** above it shows how the page would read.
-- **Check this** means the edit says something the page doesn't, such as a number. Accept it
-  only if you know it's true. Claude can also be wrong without that mark, so read each edit.
+- **Talk to Claude about an edit** in the box under it. Say what's wrong ("We're not only in
+  Hamilton"), or ask why. Claude answers and changes the wording if you want that, also in other
+  edits with the same mistake. You still accept or discard them yourself.
+- **Remember this for every page?** shows up when you tell Claude something about the whole
+  agency. Click **Remember it** and it counts on every page. The list is under **Settings →
+  Suggest edits**, where you can change it.
+- **Check this** means the edit says something the page doesn't, such as a number, a town or a
+  name. Accept it only if you know it's true. Claude can also be wrong without that mark, so read each edit.
 - **Accept the rest** takes all the others at once, except the ones that need your own look.
 - On a main page, the **search title** and **search description** have no draft: they go live
   about a minute after you accept them. Everything else waits for **Publish changes**.
@@ -239,6 +245,9 @@ analytics / Google Tag Manager (so you can count it as a conversion), and which
 > **Tip:** a dedicated thank-you page is the most reliable way to count a
 > conversion in Google Tag Manager — fire your conversion tag on a visit to that
 > page.
+
+**What Claude should know:** at the bottom of **Settings** is a list of facts and rules, one on
+each line, that Claude follows on every page. For example where you work, or words you'd rather not use.
 
 **The Claude model:** at the bottom of **Settings**, **Claude model** sets which model answers
 when you click **Suggest edits** in an editor. The list comes from Anthropic, so new models

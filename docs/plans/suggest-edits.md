@@ -14,7 +14,20 @@ replaces the "Ask AI to review" tips of [seo-and-ai-check.md](seo-and-ai-check.m
 - What Claude may suggest: "Also new questions" (on a page that has an FAQ section), beside rewording.
 - "Review this page": "Replace it".
 
-**Database:** no change. Edits nobody decided on are kept in the open editor only.
+**Talking about an edit (2026-12-29):**
+
+- "I don't want to build a full chatbot but I would like to be able to discuss with it some of
+  its suggestions." The drawing (a comment box under each edit, a list in Settings of what
+  Claude remembers): "Yes, build it".
+- "our agency isn't limited to just Hamilton, Ontario. That's just where our office is."
+- Asked where the agency works: Hamilton and Halton, Niagara, Toronto and Peel, Brant and
+  Waterloo, "Durham, Windsor, Sarnia, London, Kawartha Lakes, Simcoe", and: "but why ask this
+  instead of making the system more robust?" So nothing leans on that list being complete: the
+  site itself marks any town or name a page doesn't have.
+- What Claude reads of the rest of the site: "A list of pages".
+
+**Database:** no change. The list Claude follows is one more row (`ai_notes`) in the existing
+`settings` table. Edits nobody decided on, and talks, are kept in the open editor only.
 
 ## How it goes
 
@@ -37,8 +50,10 @@ flowchart LR
   button words, the facts of a job. Links, pictures and tables are never editable. An edit
   that loses, adds or swaps a link is dropped, and so is one that changes an e-mail address or
   a phone number. Privacy, Terms and Complaints don't offer the button.
-- **New facts:** the server compares numbers (digits and words) with the page's own text, and
-  Claude names anything else it added. Either one marks the edit "Check this".
+- **New facts:** the server compares numbers (digits and words), Ontario places and other names
+  with the page's own text, and Claude names anything else it added. Any of these marks the
+  edit "Check this". A place counts as new even when Claude's list names it: that the agency
+  works in a town doesn't make a page about that town.
 - **"Accept the rest"** leaves what needs a look of its own: "Check this", new questions, and
   the search title and description of a main page, which have no draft and go live in a minute.
 - **A text that changed after Claude read it** is not overwritten: the edit says that it no
@@ -51,11 +66,32 @@ flowchart LR
   unpublished), not from what was clicked.
 - One edit is one paragraph, heading or list item, however long the text box is.
 
+## Talking about an edit
+
+- A comment goes to `/api/admin/seo/ai-talk` with the page, the open suggestions and what was
+  said so far. Claude answers in a sentence or two. It may reword that suggestion, and its other
+  open ones that the comment makes wrong too, so that a mistake is corrected once.
+- **Its new wording passes the same checks** as the first. What the person said counts as known,
+  except a town: "we aren't only in Hamilton" names it too.
+  Wording that breaks a rule is left out, and the talk says so. When Claude would now leave a
+  text as the page has it, the edit says so and waits for someone to discard it.
+- **Only open suggestions change.** One that was decided on, or that someone is writing
+  themselves, stays, and the talk says so. The one Claude is answering about can't be decided on
+  meanwhile. Claude answers one comment at a time, so two answers never reword the same edit.
+- **"Remember this for every page?"** adds one line to Claude's list, only on a click. The list is
+  edited in Settings, and is written over only by a screen that knew what it held (409 otherwise).
+- **With every request** Claude gets that list and one line for each other public page (title,
+  description, headings) as visitors see it, never a draft, read by the server. When that can't
+  be read, nothing is sent.
+
 ## Parts
 
 | Part | File |
 |---|---|
 | What is sent, the prompt, checking the answer | `web/src/lib/ai-edits.ts`, `web/src/pages/api/admin/seo/ai-edits.ts` |
+| Talking about an edit | `web/src/lib/ai-talk.ts`, `web/src/pages/api/admin/seo/ai-talk.ts` |
+| What Claude should know | `web/src/lib/ai-notes.ts`, `web/src/pages/api/admin/seo/ai-notes.ts`, `/admin/settings` |
+| What goes with every request | `web/src/lib/ai-context.ts`, `siteOutline` in `web/src/lib/seo-audit.ts` |
 | The page's texts, the marks, putting new words in a box | `web/src/lib/suggest-texts.ts` |
 | The review itself | `web/src/lib/suggest-edits-client.ts`, `web/src/styles/suggest-edits.css` |
 | What the editors offer it (`window.shForm`, the `sh-page-drawn` event, `rt-set`) | `web/public/assets/composer.js`, the article editor, `web/src/lib/rich-text-client.ts` |

@@ -68,6 +68,8 @@ export interface SeoReport {
     usingFallbackDesc: boolean;
   };
   stats: SeoStats;
+  /** Its headings, in order: with the title and description, what the page is about. */
+  headings: string[];
 }
 
 export interface ExtractedContent {
@@ -1294,5 +1296,6 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
       internalLinks: extracted.internalLinks.length,
       externalLinks: extracted.externalLinks.length,
     },
+    headings: [...extracted.h1s, ...extracted.subheadings],
   };
 }
