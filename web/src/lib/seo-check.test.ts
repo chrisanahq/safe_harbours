@@ -74,8 +74,7 @@ describe('evaluateSeo', () => {
         { kind: 'hero', body: JSON.stringify({ heading: 'Support Details', intro: '<p>Welcome.</p><ul><li>Ontario</li><li>24/7 support</li></ul>' }) },
       ],
     });
-    expect(report.plainText).toContain('Ontario');
-    expect(report.plainText).toContain('24/7 support');
+    expect(report.stats.wordCount).toBe('Support Details Welcome. Ontario 24/7 support'.split(/[\s/]+/).length);
     expect(report.search.items.find((i) => i.id === 'focus-density')?.status).toBe('good');
     expect(report.ai.items.find((i) => i.id === 'ai-facts')?.status).toBe('good');
   });
@@ -114,7 +113,7 @@ describe('evaluateSeo', () => {
       }
     }
 
-    // ContactHero with populated description hides phone/email/address from evaluation and AI review;
+    // ContactHero with populated description hides phone/email/address from evaluation;
     // an empty rich paragraph `<p></p>` keeps contact details visible (matching ContactHero.astro).
     const hiddenContact = extractFromBlocks([{
       kind: 'contactHero',

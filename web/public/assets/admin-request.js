@@ -15,6 +15,9 @@
   /** Read JSON; `fallback` when it can't be read or holds nothing. */
   window.shParsed = (json, fallback) => { try { return JSON.parse(json || '') ?? fallback; } catch { return fallback; } };
 
+  /** A formatted text box, as HTML: src/lib/rich-text-client.ts brings it to life. `attrs`: for the input that holds its value. */
+  window.shRichBox = ({ label, value = '', attrs = '', lists = false }) => `<div class="rt" data-rt-label="${window.shEsc(label)}"><div class="rt-toolbar" role="toolbar" aria-label="Text formatting"><button type="button" data-rt="bold" aria-label="Bold" aria-pressed="false"><b>B</b></button><button type="button" data-rt="italic" aria-label="Italic" aria-pressed="false"><i>I</i></button><button type="button" data-rt="link" aria-label="Link">Link</button>${lists ? '<button type="button" data-rt="ul" aria-label="Bullet list">•</button>' : ''}<button type="button" data-rt="undo" title="Undo" aria-label="Undo" disabled>↶</button><button type="button" data-rt="redo" title="Redo" aria-label="Redo" disabled>↷</button></div><div class="rt-editor"></div><input type="hidden" class="rt-value" ${attrs} value="${window.shEsc(value)}"></div>`;
+
   const NO_ANSWER_MS = 30000;
   window.shRequest = async function (url, { json, method, body, timeout = NO_ANSWER_MS } = {}) {
     try {

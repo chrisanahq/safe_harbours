@@ -1,6 +1,6 @@
 ---
 // Settings: Google tag ids, marketing pixels, per-form conversions, and the Claude model
-// for "Ask AI to review" (its menu is Anthropic's own list, lib/ai-models.ts). Rare setup
+// for "Suggest edits" (its menu is Anthropic's own list, lib/ai-models.ts). Rare setup
 // task, kept off the main editing flow. Autosaves on change, in plain language.
 // Pixel ids + event names + thank-you links are validated server-side before storage.
 export const prerender = false;
@@ -112,8 +112,8 @@ const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_
 
     <section class="cols part" aria-labelledby="part-ai">
       <div class="about">
-        <h2 id="part-ai">Ask AI to review</h2>
-        <p>Which Claude model reads a page when someone clicks “Review this page” in an editor.</p>
+        <h2 id="part-ai">Suggest edits</h2>
+        <p>Which Claude model suggests new wording when someone clicks “Suggest edits” in an editor.</p>
         <p>
           Haiku costs the least and is the quickest. Sonnet is a good balance. Opus and Fable are the most careful and
           cost the most. <a href="https://claude.com/pricing#api" target="_blank" rel="noopener">See the prices</a>
@@ -129,7 +129,7 @@ const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_
             <span class="hint" id="ai-note" role="status"></span>
           </label>
         ) : (
-          <p class="off">The AI review is off. <a href="/admin/seo#auto-title">How to turn it on</a></p>
+          <p class="off">“Suggest edits” is off. <a href="/admin/seo#auto-title">How to turn it on</a></p>
         )}
         <button type="button" class="btn btn--ghost again" id="ai-again" hidden>Try again</button>
       </div>
@@ -172,7 +172,7 @@ const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_
   <script is:inline>
     const saveEl = document.getElementById('save');
     const errEl = document.getElementById('err');
-    const ai = document.getElementById('ai-model'); // not there while the AI review is off
+    const ai = document.getElementById('ai-model'); // not there while "Suggest edits" is off
     let aiPicked = ''; // sent only when picked here, so another tab's pick is not put back
     // One save at a time, because the server keeps whichever arrives last. What changes
     // while one runs goes with the next, and "saved" waits for that one.

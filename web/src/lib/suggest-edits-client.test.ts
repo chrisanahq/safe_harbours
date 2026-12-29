@@ -1,0 +1,336 @@
+// @vitest-environment jsdom
+//
+// The whole review in a DOM, with the real editor script, the real formatted text boxes and
+// the pages the site has: ask, look, accept, change, discard, undo, and what is then saved.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AiEdits } from './ai-edits';
+import { BLOCK_KINDS, cleanBlocks, specsForEditor, storedValues, type KindAndBody } from './blocks';
+import { initRichText } from './rich-text-client';
+import { readWeb, seededPages } from './seed-rows';
+import { LEGAL_PAGES } from './seo-check';
+import { startingBlocks } from './starting-blocks';
+import { initSuggestEdits } from './suggest-edits-client';
+import { pageTexts, replaceIn, stillThere, type TextSpot } from './suggest-texts';
+
+const editorScripts = ['admin-request', 'pictures', 'editor-save', 'edit-on-page', 'composer'].map((f) => readWeb(`public/assets/${f}.js`)).join('');
+const pages: Record<string, KindAndBody[]> = { ...seededPages(), careers: startingBlocks('careers'), resources: startingBlocks('resources') };
+
+// Things a browser does and jsdom lacks.
+Element.prototype.scrollIntoView = () => undefined;
+Range.prototype.getBoundingClientRect = () => new DOMRect();
+window.scrollBy = () => undefined;
+
+const settle = (ms = 20) => new Promise((r) => setTimeout(r, ms));
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- names the kind of element the test expects
+const $ = <T extends HTMLElement>(sel: string, root: ParentNode = document): T => {
+  const el = root.querySelector<T>(sel);
+  if (!el) throw new Error(`nothing at ${sel}`);
+  return el;
+};
+
+let asked: Record<string, unknown>[] = [];
+let answer: { ok: boolean; result?: AiEdits; error?: string };
+let saves: KindAndBody[][] = [];
+
+/** The page editor with these sections, as /admin/edit/<page> has it. */
+async function openEditor(blocks: KindAndBody[]) {
+  document.body.innerHTML = `<script type="application/json" id="cms-composer-config"></script>
+    <div id="errbar" hidden><span id="errmsg"></span><button id="retry"></button></div>
+    <div class="editor"><section class="pane pane--edit"><h1>About Fostering</h1><span id="save" data-state="saved">Saved</span><button id="publish" disabled>Publish changes</button><p id="livenote"></p>
+      <span id="seo-pill-search">Search: Good</span><span id="seo-pill-ai">AI: Good</span>
+      <input id="seo-title"><textarea id="seo-description"></textarea><span id="seo-save-status" data-state="saved">Saved</span><p id="seo-save-error" hidden></p>
+      <button id="seo-ai-btn">Suggest edits</button><p id="seo-ai-status" hidden></p><p id="seo-ai-error" hidden></p><div id="seo-ai-output" hidden></div>
+      <ol id="composer"></ol><div id="palette"></div></section>
+      <section class="pane pane--preview"><div class="preview__bar"></div><iframe id="preview"></iframe></section></div>`;
+  $('#cms-composer-config').textContent = JSON.stringify({
+    config: { palette: BLOCK_KINDS, single: null, numbered: false, addLabel: null }, specs: specsForEditor(), blocks, save: { url: '/save', body: {} }, publish: { url: '/publish', body: {} },
+  });
+  vi.stubGlobal('fetch', (url: string, init: { body: string }) => {
+    const body = JSON.parse(init.body) as Record<string, unknown>;
+    if (url === '/save') saves.push(body.blocks as KindAndBody[]);
+    if (url.includes('ai-edits')) { asked.push(body); return Promise.resolve({ status: 200, json: () => Promise.resolve(answer) }); }
+    return Promise.resolve({ status: 200, json: () => Promise.resolve({ ok: true }) });
+  });
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  // eslint-disable-next-line @typescript-eslint/no-implied-eval -- runs the shipped editor scripts under test
+  (new Function(editorScripts) as () => void)();
+  initRichText();
+  initSuggestEdits({ kind: 'page', path: '/about-fostering', standard: { title: 'About Fostering | Safe Harbours', description: 'Old description.' }, about: () => ({ focusPhrase: '', problems: [] }) });
+  await settle();
+}
+
+/** The page in the preview, drawn from the form as the site's components mark it. */
+function drawPage() {
+  const frame = document.createElement('iframe');
+  document.body.appendChild(frame);
+  const doc = frame.contentDocument;
+  if (!doc?.defaultView) throw new Error('no preview');
+  const view = doc.defaultView as unknown as typeof globalThis;
+  view.matchMedia = (() => ({ matches: true })) as unknown as typeof matchMedia;
+  view.scrollTo = () => undefined;
+  const fields = (scope: Element, attr: string) => [...scope.querySelectorAll<HTMLInputElement>(`[${attr}]`)]
+    .map((box) => (box.matches('.rt-value') ? `<div data-cms-field="${box.getAttribute(attr)}">${box.value}</div>` : `<span data-cms-field="${box.getAttribute(attr)}">${box.value.replace(/</g, '&lt;')}</span>`)).join('');
+  doc.body.innerHTML = [...document.querySelectorAll('#composer > [data-block]')].map((li, i) => `<section data-cms-block="${i}">${fields(li, 'data-field')}<ul>${[...li.querySelectorAll('[data-rep-item]')].map((item, n) => `<li data-cms-item="${n}">${fields(item, 'data-subfield')}</li>`).join('')}</ul></section>`).join('');
+  const preview = $<HTMLIFrameElement>('#preview');
+  Object.defineProperty(preview, 'contentDocument', { value: doc, configurable: true });
+  preview.dispatchEvent(new Event('load'));
+  return doc;
+}
+
+const result = (edits: AiEdits['edits'], more: Partial<AiEdits> = {}): AiEdits => ({ summary: 'A good start.', edits, questions: [], tips: ['Add a photo description.'], model: 'm', ...more });
+const suggest = async (r: AiEdits) => { answer = { ok: true, result: r }; $('#seo-ai-btn').click(); await settle(); };
+const press = async (what: string) => { $(`.rv [data-rv-do="${what}"]`).click(); await settle(); };
+const rows = () => [...document.querySelectorAll('.rv-list > li')].map((li) => (li.className.includes('sheet') ? 'open' : li.className.includes('is-no') ? 'no' : li.className.includes('is-done') ? 'yes' : 'wait'));
+const box = (sel: string) => $<HTMLInputElement>(`#composer ${sel}`);
+const parse = (b: KindAndBody) => ({ kind: b.kind, data: JSON.parse(b.body) as Record<string, unknown> });
+
+const PAGE: KindAndBody[] = [
+  { kind: 'hero', body: JSON.stringify({ lead: 'HOPE', heading: 'About Fostering', intro: '<p>We train you. <a href="/contact-us">Call us</a>.</p><p>Second one.</p>', bg: '' }) },
+  { kind: 'faqs', body: JSON.stringify({ heading: 'Questions', items: [{ q: 'Who can foster?', a: '<p>Adults.</p>' }] }) },
+  { kind: 'text', body: JSON.stringify({ html: '<p>Last words.</p>' }) },
+];
+const EDITS: AiEdits['edits'] = [
+  { id: 'search-description', text: 'New description.', why: 'Complete sentence.', check: '' },
+  { id: 's0.heading', text: 'About Fostering in Ontario', why: 'Says where.', check: '' },
+  { id: 's0.intro~0', text: 'We train every family. <a href="/contact-us">Call us</a>.', why: 'Clearer.', check: '' },
+  { id: 's0.intro~1', text: 'Second one, with 30 hours.', why: 'Concrete.', check: '“30 hours” isn’t anywhere on this page.' },
+  { id: 's2.html~0', text: 'Closing words.', why: 'Shorter.', check: '' },
+];
+const QUESTION = { question: 'How do I start?', answer: 'Call us & we visit.', why: 'Often asked.', check: '' };
+
+beforeEach(() => {
+  asked = []; saves = [];
+  vi.stubGlobal('ClipboardEvent', class extends Event {});
+  vi.stubGlobal('DragEvent', class extends Event {});
+});
+afterEach(() => {
+  document.querySelector<HTMLElement>('.rv [data-rv-do="leave"]')?.click(); // or it goes on listening
+  vi.unstubAllGlobals();
+});
+
+describe('the texts of the site’s own pages', () => {
+  it.each(Object.keys(pages).filter((p) => p !== 'menu' && !LEGAL_PAGES.has(p)))('%s: each can be changed and put back, and the page is saved as it was', async (page) => {
+    const stored = pages[page];
+    await openEditor(stored);
+    const texts = pageTexts('page', { title: '', description: '' });
+    expect(new Set(texts.map((t) => t.id)).size).toBe(texts.length);
+    for (const t of texts) expect(t.where, t.id).not.toBe('');
+    // Every fourth one, to keep this quick; the text boxes are the site's own.
+    const mine = texts.filter((t: TextSpot, i) => !t.fixed && t.text !== '' && i % 4 === 0);
+    for (const t of mine) {
+      const was = t.format === 'line' ? t.raw.trim() : t.text;
+      expect(replaceIn(t, [was], ['Something else entirely']), t.id).toBe(true);
+      expect(stillThere(t, [was]), t.id).toBe(false);
+      expect(replaceIn(t, ['Something else entirely'], [t.raw]), t.id).toBe(true);
+    }
+    $<HTMLButtonElement>('#publish').disabled = false;
+    $('#publish').click();
+    await settle();
+    const cleaned = cleanBlocks(saves.at(-1) ?? [], storedValues(stored));
+    expect(cleaned.ok && cleaned.blocks.map(parse)).toEqual(stored.map(parse));
+  });
+});
+
+describe('where the texts of other editors are', () => {
+  it('a campaign page: its own search fields wait for Publish, and its section headings name what is under them', async () => {
+    await openEditor([{ kind: 'heading', body: '{"text":"Our promise"}' }, { kind: 'text', body: '{"html":"<p>One.</p><ul><li>A</li><li>B</li></ul><p><a href=\\"/x\\">Go</a></p>"}' }, { kind: 'richSection', body: '{"html":"<p>Old</p>"}' }]);
+    document.body.insertAdjacentHTML('beforeend', '<input data-page-meta="title" value="Join us"><input data-page-meta="description" value="">');
+    expect(pageTexts('campaign', { title: 'x', description: '' }).map((t) => [t.where, t.text, t.fixed, t.live])).toEqual([
+      ['Search title', 'Join us', false, false], ['Search description', '', false, false],
+      ['Heading “Our promise”', 'Our promise', false, false],
+      ['Text under “Our promise”, paragraph 1', 'One.', false, false], ['Text under “Our promise”, item 1', 'A', false, false], ['Text under “Our promise”, item 2', 'B', false, false],
+      ['Text under “Our promise”, paragraph 2', '<a href="/x">Go</a>', true, false], // a button
+    ]);
+  });
+
+  it('an article: by the heading each text is under', () => {
+    document.body.innerHTML = '<input id="f-title" value="Who?"><textarea id="f-excerpt">Short.</textarea><input class="rt-value" id="f-body">';
+    $<HTMLInputElement>('#f-body').value = '<p>Start.</p><h2>How</h2><p>One.</p><p>Two.</p><table><tbody><tr><td>Cell</td></tr></tbody></table><blockquote>Said.</blockquote>';
+    expect(pageTexts('article', { title: '', description: '' }).map((t) => [t.id, t.where, t.fixed])).toEqual([
+      ['title', 'Title', false], ['excerpt', 'Excerpt, also the search description', false], ['body~0', 'Opening text, paragraph 1', false],
+      ['body~1', 'Heading “How”', false], ['body~2', 'Text under “How”, paragraph 1', false], ['body~3', 'Text under “How”, paragraph 2', false], ['body~other', 'Tables and quotes', true],
+    ]);
+  });
+});
+
+describe('asking', () => {
+  it('sends the texts with what may not change marked, and shows what came back', async () => {
+    await openEditor(PAGE);
+    await suggest(result(EDITS));
+    expect(asked[0]).toMatchObject({ kind: 'page', takesQuestions: true });
+    const texts = asked[0].texts as { id: string; where: string; text: string }[];
+    expect(texts.map((t) => [t.id, t.where])).toEqual([
+      ['search-title', 'Search title'], ['search-description', 'Search description'],
+      ['s0.lead', 'Small line above the title'], ['s0.heading', 'Page title'], ['s0.intro~0', 'Intro text, paragraph 1'], ['s0.intro~1', 'Intro text, paragraph 2'],
+      ['s1.heading', 'Heading “Questions”'], ['s1.items0.q', 'Question “Who can foster?”'], ['s1.items0.a~0', 'Answer to “Who can foster?”'],
+      ['s2.html~0', 'Text under “Questions”'],
+    ]);
+    expect(rows()).toEqual(['open', 'wait', 'wait', 'wait', 'wait']);
+    expect($('.editor').className).toContain('is-reviewing');
+    expect($('.rv-text').textContent).toContain('New description.');
+    expect(saves).toEqual([]);
+  });
+
+  it('says so when it fails or finds nothing, and stays in the form', async () => {
+    await openEditor(PAGE);
+    answer = { ok: false, error: 'Claude is busy right now.' };
+    $('#seo-ai-btn').click();
+    await settle();
+    expect($('#seo-ai-error').textContent).toBe('Claude is busy right now.');
+    await suggest(result([]));
+    expect($('#seo-ai-status').textContent).toContain('no new wording');
+    expect($('#seo-ai-output').textContent).toContain('Add a photo description.');
+    expect(document.querySelector('.rv')).toBeNull();
+    expect($<HTMLButtonElement>('#seo-ai-btn').disabled).toBe(false);
+  });
+});
+
+describe('deciding', () => {
+  it('accepts into the form, one after the other, and saves that', async () => {
+    await openEditor(PAGE);
+    await suggest(result(EDITS));
+    expect($('.rv [data-rv-do="yes"]').textContent).toBe('Accept and go live'); // a main page's search description
+    await press('yes');
+    expect($<HTMLTextAreaElement>('#seo-description').value).toBe('New description.');
+    expect($('.rv [data-rv-do="yes"]').textContent).toBe('Accept');
+    await press('yes');
+    await press('yes');
+    expect(rows()).toEqual(['yes', 'yes', 'yes', 'open', 'wait']);
+    expect($('.rv-check').textContent).toContain('30 hours');
+    await settle(750);
+    const data = parse(saves.at(-1)?.[0] ?? PAGE[0]).data;
+    expect(data.heading).toBe('About Fostering in Ontario');
+    expect((cleanBlocks(saves.at(-1) ?? [], new Set()) as { blocks: KindAndBody[] }).blocks[0].body).toContain('<p>We train every family. <a href=\\"/contact-us\\">Call us</a>.</p><p>Second one.</p>');
+  });
+
+  it('undoes an accepted edit and a discarded one, and leaves the text exactly as it was', async () => {
+    await openEditor(PAGE);
+    const before = [box('[data-field="heading"]').value, box('[data-field="intro"]').value];
+    await suggest(result(EDITS));
+    await press('no');
+    await press('yes');
+    await press('yes');
+    expect(rows().slice(0, 3)).toEqual(['no', 'yes', 'yes']);
+    for (const n of [2, 1, 0]) { $(`[data-rv-undo="${n}"]`).click(); await settle(); }
+    expect(rows().filter((r) => r === 'open' || r === 'wait')).toHaveLength(5);
+    expect(box('[data-field="heading"]').value).toBe(before[0]);
+    expect(box('[data-field="intro"]').value).toBe(before[1]);
+  });
+
+  it('“Accept the rest” leaves what needs a look of its own', async () => {
+    await openEditor(PAGE);
+    await suggest(result(EDITS, { questions: [QUESTION] }));
+    expect($('.rv-foot p').textContent).toBe('“Live at once”, “Check this” and “New” stay for you to decide.');
+    await press('rest');
+    expect(rows()).toEqual(['open', 'yes', 'yes', 'wait', 'wait', 'yes']);
+    expect($<HTMLTextAreaElement>('#seo-description').value).toBe('');
+    expect(document.querySelector('.rv [data-rv-do="rest"]')).toBeNull();
+    await press('none');
+    expect($('.rv h1').textContent).toBe('All edits reviewed');
+    expect($('.rv-sub').textContent).toBe('3 accepted, 3 discarded');
+  });
+
+  it('adds a new question at the end of the list, and takes it away again', async () => {
+    await openEditor(PAGE);
+    await suggest(result([], { questions: [QUESTION] }));
+    await press('yes');
+    expect([...document.querySelectorAll<HTMLInputElement>('#composer [data-subfield="q"]')].map((q) => q.value)).toEqual(['Who can foster?', 'How do I start?']);
+    expect([...document.querySelectorAll<HTMLInputElement>('#composer [data-subfield="a"]')].at(-1)?.value).toBe('<p>Call us &amp; we visit.</p>');
+    $('[data-rv-undo="0"]').click();
+    await settle();
+    expect(document.querySelectorAll('#composer [data-subfield="q"]')).toHaveLength(1);
+  });
+
+  it('takes someone’s own words instead, but not empty ones', async () => {
+    await openEditor(PAGE);
+    await suggest(result(EDITS.slice(1, 4)));
+    await press('change');
+    const words = $<HTMLTextAreaElement>('.rv-words');
+    expect(words.value).toBe('About Fostering in Ontario');
+    words.value = ' ';
+    words.dispatchEvent(new Event('input', { bubbles: true }));
+    expect($<HTMLButtonElement>('[data-rv-do="mine"]').disabled).toBe(true);
+    words.value = 'Fostering\nwith us';
+    words.dispatchEvent(new Event('input', { bubbles: true }));
+    await press('mine');
+    expect(box('[data-field="heading"]').value).toBe('Fostering with us');
+    await press('change');
+    const rich = $<HTMLInputElement>('.rv-sheet .rt-value');
+    rich.closest('.rt')?.dispatchEvent(new CustomEvent('rt-set', { detail: '<p>One. <a href="/contact-us">Call us</a>.</p><p>Two.</p>' }));
+    await press('mine');
+    expect(pageTexts('page', { title: '', description: '' }).filter((t) => t.id.startsWith('s0.intro')).map((t) => t.text)).toEqual(['One. <a href="/contact-us">Call us</a>.', 'Two.', 'Second one.']);
+    $('[data-rv-undo="1"]').click();
+    await settle();
+    expect(box('[data-field="intro"]').value).toBe('<p>We train you. <a href="/contact-us">Call us</a>.</p><p>Second one.</p>');
+  });
+
+  it('never writes over a text that has changed since', async () => {
+    await openEditor(PAGE);
+    await suggest(result(EDITS.slice(1, 2)));
+    await press('leave');
+    const heading = box('[data-field="heading"]');
+    heading.value = 'My own title';
+    heading.dispatchEvent(new Event('input', { bubbles: true }));
+    $('#seo-ai-resume').click();
+    await settle();
+    expect($('.rv-check').textContent).toContain('no longer fits');
+    expect(document.querySelector('.rv [data-rv-do="yes"]')).toBeNull();
+    expect(heading.value).toBe('My own title');
+  });
+
+  it('publishes from the end of the review, and says when it is live', async () => {
+    await openEditor(PAGE);
+    await suggest(result(EDITS.slice(1, 2)));
+    await press('yes');
+    expect($('.rv-end').textContent).toContain('Visitors see it once you publish.');
+    expect($('.rv-end').textContent).toContain('Add a photo description.');
+    await press('publish');
+    await settle();
+    expect($('.rv-end').textContent).toContain('Published.');
+    expect(document.querySelector('.rv-end [data-rv-do="publish"]')).toBeNull();
+  });
+});
+
+describe('the page in the preview', () => {
+  it('shows the marks, nobody can type on them, and is itself again afterwards', async () => {
+    await openEditor(PAGE);
+    const doc = drawPage();
+    /** The page as text: every element with its attributes, in one order. */
+    const page = () => [...doc.body.querySelectorAll('*')].map((el) => `${el.localName} ${el.getAttributeNames().sort().map((n) => `${n}=${el.getAttribute(n) ?? ''}`).join(' ')} ${el.children.length === 0 ? el.textContent : ''}`);
+    const clean = page();
+    const title = () => $('[data-cms-field="heading"]', doc);
+    expect(title().getAttribute('contenteditable') ?? title().dataset.shOpens).not.toBeNull();
+    await suggest(result(EDITS.slice(1), { questions: [QUESTION] }));
+    expect(title().innerHTML).toBe('About Fostering <ins>in Ontario</ins>');
+    expect(title().dataset.rvNow).toBe('');
+    expect(title().hasAttribute('contenteditable')).toBe(false);
+    expect($('[data-rv-new]', doc).textContent).toBe('How do I start?Call us & we visit.');
+    const typed = vi.fn();
+    doc.addEventListener('input', typed, true);
+    title().dispatchEvent(new Event('input', { bubbles: true }));
+    expect(typed).not.toHaveBeenCalled();
+    expect(box('[data-field="heading"]').value).toBe('About Fostering');
+
+    $('.rv-bar button:last-child').click(); // "New wording"
+    expect(title().innerHTML).toBe('About Fostering in Ontario');
+    $('.rv-bar button').click();
+    $('[data-cms-field="intro"] p', doc).click(); // a click on a mark opens its edit
+    await settle();
+    expect(rows()).toEqual(['wait', 'open', 'wait', 'wait', 'wait']);
+
+    await press('leave');
+    expect(page()).toEqual(clean);
+    expect(doc.querySelectorAll('del, ins')).toHaveLength(0);
+  });
+
+  it('keeps the marks of the other edits in a text when one of them is accepted', async () => {
+    await openEditor(PAGE);
+    const doc = drawPage();
+    await suggest(result(EDITS.slice(2, 4)));
+    await press('yes');
+    const [first, second] = doc.querySelectorAll('[data-cms-field="intro"] p');
+    expect(first.textContent).toBe('We train every family. Call us.');
+    expect(first.querySelector('ins')).toBeNull();
+    expect(second.innerHTML).toContain('<ins>');
+  });
+});

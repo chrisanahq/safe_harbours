@@ -85,6 +85,29 @@ to change. The original stays as it is. The Menu, Careers and Resources have no 
 
 ---
 
+### Let Claude suggest better wording
+
+Open **Search & AI check** at the top of an editor and click **Suggest edits**. Claude reads
+the page, which can take a minute or two, and suggests wording that does better in Google and
+in AI answers. Then you decide, one edit at a time:
+
+- **Accept** puts the new words in your draft. **Discard** leaves the page as it was.
+  **Change wording** lets you write your own instead. **Undo** takes back any of them.
+- Old words are grey and crossed out, new words are green. The page beside it shows the same
+  marks; **New wording** above it shows how the page would read.
+- **Check this** means the edit says something the page doesn't, such as a number. Accept it
+  only if you know it's true. Claude can also be wrong without that mark, so read each edit.
+- **Accept the rest** takes all the others at once, except the ones that need your own look.
+- On a main page, the **search title** and **search description** have no draft: they go live
+  about a minute after you accept them. Everything else waits for **Publish changes**.
+- You can go **Back to editing** and **Continue** later, but edits you haven't decided on are
+  gone when you close the page.
+
+Names, quotes, contact details, buttons, links and pictures are never changed. Privacy, Terms
+and Complaints don't have the button.
+
+---
+
 ### The menu
 
 Go to **Pages → Menu**. The first list is the menu at the top of every page, the second
@@ -217,9 +240,9 @@ analytics / Google Tag Manager (so you can count it as a conversion), and which
 > conversion in Google Tag Manager — fire your conversion tag on a visit to that
 > page.
 
-**The AI review:** at the bottom of **Settings**, **Claude model** sets which model reads a
-page when you click **Review this page** in an editor. The list comes from Anthropic, so new
-models show up by themselves. Haiku costs the least; Opus and Fable cost the most.
+**The Claude model:** at the bottom of **Settings**, **Claude model** sets which model answers
+when you click **Suggest edits** in an editor. The list comes from Anthropic, so new models
+show up by themselves. Haiku costs the least; Opus and Fable cost the most.
 
 ---
 

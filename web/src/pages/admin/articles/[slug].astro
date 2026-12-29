@@ -253,6 +253,12 @@ const live = all.some((a) => a.slug === slug && a.published);
       };
     }
     window.shCollectArticle = collect;
+    // What is typed on the page or opened from it, and where it is there.
+    const ON_PAGE = [['[data-cms-field="title"]', 'f-title'], ['[data-cms-article-body]', 'f-body'], ['[data-cms-field="heroImage"]', 'f-heroImage']];
+    // For "Suggest edits" (lib/suggest-edits-client.ts), as is the event sh-page-drawn.
+    window.shForm = {
+      drawn: (box) => { const at = ON_PAGE.find(([, id]) => id === box.id); try { return at && preview.contentDocument.querySelector(at[0]); } catch { return null; } },
+    };
 
     // Saving, publishing, leaving and the preview frame are shared with the page
     // editor: /assets/editor-save.js.
@@ -276,8 +282,8 @@ const live = all.some((a) => a.slug === slug && a.published);
           patchBody(val('f-body'));
         }
         // The title is typed on the page; a click in the text opens its box there.
-        const fields = [['[data-cms-field="title"]', 'f-title'], ['[data-cms-article-body]', 'f-body'], ['[data-cms-field="heroImage"]', 'f-heroImage']];
-        window.shEditOnPage(doc, new Map(fields.map(([sel, id]) => [doc.querySelector(sel), document.getElementById(id)]).filter(([el]) => el)));
+        window.shEditOnPage(doc, new Map(ON_PAGE.map(([sel, id]) => [doc.querySelector(sel), document.getElementById(id)]).filter(([el]) => el)));
+        document.dispatchEvent(new CustomEvent('sh-page-drawn', { detail: doc }));
       },
     });
     const saveAndReload = () => editor.changed({ reload: true });

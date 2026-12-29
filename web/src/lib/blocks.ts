@@ -61,6 +61,8 @@ export interface FieldSpec {
   linkNeeds?: string;
   /** Sibling field whose non-empty text hides this field on the rendered page (e.g. ContactHero). */
   hiddenWhen?: string;
+  /** Words "Suggest edits" may read but not change: a name, a quote, contact details, a button, a fact of a job. */
+  fixed?: true;
 }
 
 export interface BlockSpec {
@@ -134,7 +136,7 @@ export const BLOCK_SPECS = {
     fields: [
       { n: 'heading', t: 'plain', l: 'Heading', seo: 'h2' },
       { n: 'body', t: 'rich', l: 'Text' },
-      { n: 'label', t: 'plain', l: 'Button label' },
+      { n: 'label', t: 'plain', l: 'Button label', fixed: true },
       { n: 'href', t: 'url', l: 'Button link', linkNeeds: 'label' },
       { n: 'img', t: 'image', l: 'Picture', shows: STANDARD_PICTURES.cta.src },
     ],
@@ -188,11 +190,11 @@ export const BLOCK_SPECS = {
         addLabel: 'member',
         item: [
           { n: 'bg', t: 'bgimage', l: 'Photo' },
-          { n: 'name', t: 'plain', l: 'Name' },
-          { n: 'role', t: 'plain', l: 'Role' },
+          { n: 'name', t: 'plain', l: 'Name', fixed: true },
+          { n: 'role', t: 'plain', l: 'Role', fixed: true },
         ],
       },
-      { n: 'label', t: 'plain', l: 'Button label' },
+      { n: 'label', t: 'plain', l: 'Button label', fixed: true },
       { n: 'href', t: 'url', l: 'Button link', linkNeeds: 'label' },
     ],
     defaults: { heading: 'Our Team', members: [{ bg: '', name: 'Name', role: 'Role' }], label: '', href: '' },
@@ -206,9 +208,9 @@ export const BLOCK_SPECS = {
         l: 'Quotes',
         addLabel: 'quote',
         item: [
-          { n: 'quote', t: 'plain', l: 'Quote', seo: 'quote' },
-          { n: 'author', t: 'plain', l: 'Name' },
-          { n: 'role', t: 'plain', l: 'Role' },
+          { n: 'quote', t: 'plain', l: 'Quote', seo: 'quote', fixed: true },
+          { n: 'author', t: 'plain', l: 'Name', fixed: true },
+          { n: 'role', t: 'plain', l: 'Role', fixed: true },
         ],
       },
     ],
@@ -264,7 +266,7 @@ export const BLOCK_SPECS = {
           { n: 'text', t: 'plain', l: 'Description' },
         ],
       },
-      { n: 'label', t: 'plain', l: 'Button label' },
+      { n: 'label', t: 'plain', l: 'Button label', fixed: true },
       { n: 'href', t: 'url', l: 'Button link', linkNeeds: 'label' },
     ],
     defaults: { heading: 'Section heading', items: [{ heading: 'Term', text: 'Description' }], label: '', href: '' },
@@ -310,9 +312,9 @@ export const BLOCK_SPECS = {
     fields: [
       { n: 'heading', t: 'plain', l: 'Title', seo: 'h1' },
       { n: 'description', t: 'rich', l: 'Intro (optional)' },
-      { n: 'phone', t: 'plain', l: 'Phone', hiddenWhen: 'description' },
-      { n: 'email', t: 'plain', l: 'Email', hiddenWhen: 'description' },
-      { n: 'address', t: 'rich', l: 'Address', hiddenWhen: 'description' },
+      { n: 'phone', t: 'plain', l: 'Phone', hiddenWhen: 'description', fixed: true },
+      { n: 'email', t: 'plain', l: 'Email', hiddenWhen: 'description', fixed: true },
+      { n: 'address', t: 'rich', l: 'Address', hiddenWhen: 'description', fixed: true },
       { n: 'img', t: 'image', l: 'Picture', shows: STANDARD_PICTURES.contact.src },
       { n: 'bg', t: 'bgimage', l: 'Photo behind the title' },
     ],
@@ -397,7 +399,7 @@ export const BLOCK_SPECS = {
       { n: 'eyebrow', t: 'plain', l: 'Small line above the heading' },
       { n: 'heading', t: 'plain', l: 'Heading', seo: 'h2' },
       { n: 'body', t: 'rich', l: 'Text' },
-      { n: 'label', t: 'plain', l: 'Button label' },
+      { n: 'label', t: 'plain', l: 'Button label', fixed: true },
       { n: 'href', t: 'url', l: 'Button link', linkNeeds: 'label' },
       { n: 'bg', t: 'bgimage', l: 'Background photo' },
     ],
@@ -409,15 +411,15 @@ export const BLOCK_SPECS = {
   jobApplication: {
     label: 'Job details and application form',
     fields: [
-      { n: 'title', t: 'plain', l: 'Job title', seo: 'h1' },
+      { n: 'title', t: 'plain', l: 'Job title', seo: 'h1', fixed: true },
       { n: 'intro', t: 'rich', l: 'Intro text' },
-      { n: 'city', t: 'plain', l: 'Required commute destination (Ontario town)' },
-      { n: 'towns', t: 'plain', l: 'All work locations (Ontario towns, separated by commas)' },
-      { n: 'hours', t: 'plain', l: 'Hours per week' },
-      { n: 'schedule', t: 'plain', l: 'Schedule' },
+      { n: 'city', t: 'plain', l: 'Required commute destination (Ontario town)', fixed: true },
+      { n: 'towns', t: 'plain', l: 'All work locations (Ontario towns, separated by commas)', fixed: true },
+      { n: 'hours', t: 'plain', l: 'Hours per week', fixed: true },
+      { n: 'schedule', t: 'plain', l: 'Schedule', fixed: true },
       { n: 'employment', t: 'select', l: 'Full-time or part-time', opts: EMPLOYMENT_TYPES },
-      { n: 'payFrom', t: 'plain', l: 'Pay from (dollars, for example 24)' },
-      { n: 'payTo', t: 'plain', l: 'Pay up to (dollars, optional)' },
+      { n: 'payFrom', t: 'plain', l: 'Pay from (dollars, for example 24)', fixed: true },
+      { n: 'payTo', t: 'plain', l: 'Pay up to (dollars, optional)', fixed: true },
       { n: 'payPer', t: 'select', l: 'Pay is', opts: PAY_UNITS },
       { n: 'posted', t: 'date', l: 'Date posted (Google lists the job only with this)' },
       { n: 'closes', t: 'date', l: 'Applications close after (optional)' },
@@ -449,7 +451,7 @@ export const BLOCK_SPECS = {
         l: 'Top menu (the last one shows as the yellow button)',
         addLabel: 'menu item',
         item: [
-          { n: 'label', t: 'plain', l: 'Words' },
+          { n: 'label', t: 'plain', l: 'Words', fixed: true },
           { n: 'href', t: 'url', l: 'Page or link' },
           { n: 'under', t: 'toggle', l: 'Sits under the item above' },
         ],
@@ -460,7 +462,7 @@ export const BLOCK_SPECS = {
         l: 'Links at the bottom of every page',
         addLabel: 'link',
         item: [
-          { n: 'label', t: 'plain', l: 'Words' },
+          { n: 'label', t: 'plain', l: 'Words', fixed: true },
           { n: 'href', t: 'url', l: 'Page or link' },
         ],
       },
@@ -475,21 +477,21 @@ export const BLOCK_SPECS = {
     fields: [
       { n: 'heading', t: 'plain', l: 'Title', part: 'Top of the page', seo: 'h1' },
       { n: 'intro', t: 'text', l: 'Text under the title' },
-      { n: 'label', t: 'plain', l: 'Words of the link to the job list' },
+      { n: 'label', t: 'plain', l: 'Words of the link to the job list', fixed: true },
       { n: 'img', t: 'image', l: 'Photo' },
       { n: 'jobsHeading', t: 'plain', l: 'Heading', part: 'Job list', seo: 'h2' },
-      { n: 'noJobs', t: 'text', l: 'With no openings: the words before the email link' },
-      { n: 'noJobsLink', t: 'plain', l: 'With no openings: the words of the email link' },
-      { n: 'noJobsAfter', t: 'plain', l: 'With no openings: the words after it' },
+      { n: 'noJobs', t: 'text', l: 'With no openings: the words before the email link', fixed: true },
+      { n: 'noJobsLink', t: 'plain', l: 'With no openings: the words of the email link', fixed: true },
+      { n: 'noJobsAfter', t: 'plain', l: 'With no openings: the words after it', fixed: true },
       { n: 'collegeHeading', t: 'plain', l: 'Heading', part: 'Student placements', seo: 'h2' },
       { n: 'collegeText', t: 'rich', l: 'Text' },
-      { n: 'collegeLabel', t: 'plain', l: 'Button label' },
+      { n: 'collegeLabel', t: 'plain', l: 'Button label', fixed: true },
       { n: 'collegeHref', t: 'url', l: 'Button link', linkNeeds: 'collegeLabel' },
       { n: 'collegeImg', t: 'image', l: 'Picture' },
       { n: 'whyEyebrow', t: 'plain', l: 'Small line above the heading', part: 'Why work here' },
       { n: 'whyHeading', t: 'plain', l: 'Heading', seo: 'h2' },
       { n: 'whyText', t: 'text', l: 'Text' },
-      { n: 'whyLabel', t: 'plain', l: 'Words of the link to the job list' },
+      { n: 'whyLabel', t: 'plain', l: 'Words of the link to the job list', fixed: true },
       {
         n: 'points',
         t: 'repeater',
