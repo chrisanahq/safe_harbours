@@ -55,6 +55,26 @@ describe('Claude’s answer', () => {
     ]) expect(readEdits(edit('s0.intro~0', text))).toEqual([]);
   });
 
+  it('drops an edit that sends a link’s words somewhere else, or leaves a link without words', () => {
+    const two: AiEditsInput = { ...input, texts: [{ id: 'a', where: '', format: 'html', text: 'Read <a href="/training">training</a> and <a href="/support">support</a>.', fixed: false }] };
+    const kept = (text: string) => readAiEdits(answer([edit('a', text)]), two, 'm')?.edits.length;
+    expect(kept('See <a href="/training">our training</a> and <a href="/support">support</a>.')).toBe(1);
+    expect(kept('See <a href="/support">training</a> and <a href="/training">support</a>.')).toBe(0);
+    expect(kept('See <a href="/training">support</a> and <a href="/support">training</a>.')).toBe(0);
+    expect(kept('See <a href="/training"></a> and <a href="/support">support</a>.')).toBe(0);
+  });
+
+  it('drops markup without words', () => {
+    const plain: AiEditsInput = { ...input, texts: [{ id: 'a', where: '', format: 'html', text: 'Some words.', fixed: false }] };
+    for (const text of ['<br>', '<strong> </strong>', '&nbsp;']) expect(readAiEdits(answer([edit('a', text)]), plain, 'm')?.edits).toEqual([]);
+  });
+
+  it('leaves the site’s name out of an article’s title, which the site adds itself', () => {
+    const article: AiEditsInput = { ...input, kind: 'article', texts: [{ id: 'title', where: 'Title', format: 'line', text: 'Is it hard?', fixed: false }] };
+    expect(readAiEdits(answer([edit('title', 'Is It Hard to Foster? | Safe Harbours')]), article, 'm')?.edits[0].text).toBe('Is It Hard to Foster?');
+    expect(readAiEdits(answer([edit('title', 'Is it hard? | Safe Harbours')]), article, 'm')?.edits).toEqual([]);
+  });
+
   it('leaves out unsafe markup', () => {
     expect(readEdits(edit('s0.intro~0', '<p>We <script>alert(1)</script><strong onclick="x()">train</strong> you. <a href="/contact-us?a=1&amp;b=2">Call us</a>.</p>'))?.[0].text)
       .toBe('We <strong>train</strong> you. <a href="/contact-us?a=1&amp;b=2">Call us</a>.');
@@ -87,6 +107,8 @@ describe('newNumber', () => {
     ['It has five steps', 'four steps', 'five steps'],
     ['$1,200 a month', '1200 dollars', ''],
     ['About 95% of families', 'families', '95% of'],
+    ['Applicants must be eighteen or older', 'Applicants', 'eighteen or'],
+    ['Seventy families', '70 families', 'Seventy families'],
     ['One of our workers', 'workers', ''],
     ['Someone', '', ''],
   ])('%s / %s → %s', (after, page, found) => { expect(newNumber(after, page)).toBe(found); });

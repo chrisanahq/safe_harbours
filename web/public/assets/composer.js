@@ -56,6 +56,7 @@
       matchPage(again ? null : doc);
       if (again) return;
       if (newer) repaint();
+      document.dispatchEvent(new CustomEvent('sh-page-drawn', { detail: doc }));
       // Typed since that save, in a text that wasn't on the page then: once more.
       const missing = newer && [...unseen].some((box) => box.isConnected && box.value && !drawn.has(box));
       unseen.clear();
@@ -262,7 +263,6 @@
       onOpen: (box) => { opened = box; },
       onElsewhere: (el) => { let at = el; while (at && !formOf.has(at)) at = at.parentElement; if (at) showInForm(formOf.get(at), 'start'); },
     });
-    document.dispatchEvent(new CustomEvent('sh-page-drawn', { detail: doc }));
     if (added && drawn.has(added)) {
       const el = drawn.get(added);
       added = null;

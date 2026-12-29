@@ -3,9 +3,11 @@
 // steps aside meanwhile. Accepting puts the words in the box they belong to, so that the
 // editor saves, draws and publishes them like anything typed (lib/suggest-texts.ts).
 // Edits live in this open editor only. See docs/plans/suggest-edits.md.
+import { escapeAttribute, escapeText as esc } from 'entities';
 import type { AiEdits } from './ai-edits';
+import { cleanHtmlText } from './article-contents';
 import type { SeoKind } from './seo-meta';
-import { esc, findRun, leavesOf, markedUp, ownTexts, pageTexts, questionList, replaceIn, stillThere, type Standard, type TextSpot } from './suggest-texts';
+import { findRun, leavesOf, markedUp, ownTexts, pageTexts, questionList, replaceIn, stillThere, tidy, type Standard, type TextSpot } from './suggest-texts';
 import '../styles/suggest-edits.css';
 
 interface Edit {
@@ -18,6 +20,8 @@ interface Edit {
   was: string[];
   now: string[];
   state: 'open' | 'yes' | 'no';
+  /** Someone's own wording for it, while they are still writing: kept when they go back to the form. */
+  draft?: string[];
   /** The question's entry in the form, once accepted. */
   item?: HTMLElement;
 }
@@ -64,7 +68,8 @@ const flagOf = (e: Edit): '' | 'Check this' | 'New' | 'Live at once' => (e.check
 export function editsFrom(result: AiEdits, spots: TextSpot[]): Edit[] {
   const edits = result.edits.flatMap((e): Edit[] => {
     const spot = spots.find((s) => s.id === e.id);
-    return spot ? [{ where: spot.where, why: e.why, check: e.check, spot, was: [spot.format === 'line' ? spot.raw.trim() : spot.text], now: [e.text], state: 'open' }] : [];
+    // Longer than its box takes would be cut off when it is saved.
+    return spot && !(spot.box.maxLength > 0 && spot.format === 'line' && e.text.length > spot.box.maxLength) ? [{ where: spot.where, why: e.why, check: e.check, spot, was: [spot.format === 'line' ? spot.raw.trim() : spot.text], now: [e.text], state: 'open' }] : [];
   });
   const questions = result.questions.map((q): Edit => ({ where: 'New question', why: q.why, check: q.check, spot: null, was: [], now: [q.question, esc(q.answer)], state: 'open' }));
   const list = questionList();
@@ -85,11 +90,9 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
   let edits: Edit[] = [];
   let tips: string[] = [];
   let current: Edit | null = null; // the one that is open; null: all are decided
-  let changing = false; // someone is writing their own words for it
-  let typed: string[] | null = null; // those words so far, for the page
   let marks = true; // the page shows the marks, or only the new wording
-  let published = false; // since the review started
   let review: HTMLElement | null = null;
+  let endShown = ''; // the end of the review, as drawn last
   let closing: AbortController | null = null; // undoes what the review did to the editor
 
   // ---- Asking ----------------------------------------------------------------------------
@@ -116,6 +119,7 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
     askBtn.disabled = true;
     askBtn.textContent = 'Reading the page…';
     setError('');
+    if (outEl) outEl.hidden = true; // no way into the edits that are about to be replaced
     setStatus('Claude is reading your page. This can take a minute or two. You can keep working.');
     void window.shRequest('/api/admin/seo/ai-edits', {
       json: {
@@ -131,10 +135,13 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
       askBtn.textContent = label;
       setStatus('');
       const result = r.ok ? (r.data?.result as AiEdits | undefined) : undefined;
-      if (!result) { setError(r.error ?? 'Claude couldn’t suggest edits right now. Please try again.'); return; }
+      if (!result) {
+        setError(r.error ?? 'Claude couldn’t suggest edits right now. Please try again.');
+        if (outEl) outEl.hidden = outEl.childElementCount === 0;
+        return;
+      }
       edits = editsFrom(result, spots);
       ({ tips, summary } = result);
-      published = false;
       if (edits.length === 0) setStatus('Claude has no new wording to suggest for this page.');
       showOutput(summary);
       if (edits.length > 0) open();
@@ -155,15 +162,20 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
       e.item = window.shForm.addItem(list, 'items', { q: e.now[0], a: `<p>${e.now.slice(1).join('</p><p>')}</p>` });
     }
     e.state = 'yes';
-    published = false;
     return true;
   }
-  const canUndo = (e: Edit): boolean => e.state === 'no' || (e.spot ? stillThere(e.spot, e.now) : e.item?.isConnected === true);
+  /** Is an added question still there, as it was accepted? */
+  function questionStands({ item, now }: Edit): boolean {
+    const held = (field: string) => item?.querySelector<HTMLInputElement>(`[data-subfield="${field}"]`)?.value ?? '';
+    return item?.isConnected === true && held('q') === now[0] && ownTexts(held('a'), false).join('\n') === now.slice(1).map(tidy).join('\n');
+  }
+  /** Not when someone has changed the words since: Undo would take theirs away. */
+  const canUndo = (e: Edit): boolean => e.state === 'no' || (e.spot ? stillThere(e.spot, e.now) : questionStands(e));
   function undo(e: Edit): void {
+    if (!canUndo(e)) { draw('', false); return; }
     if (e.state === 'yes') {
-      if (e.spot) { if (!replaceIn(e.spot, e.now, [e.spot.raw])) return; }
+      if (e.spot) replaceIn(e.spot, e.now, [e.spot.raw]);
       else if (e.item) window.shForm?.removeItem?.(e.item);
-      published = false;
     }
     e.state = 'open';
     show(e, 'Open again.');
@@ -176,13 +188,12 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
   }
   function show(e: Edit | null, said = ''): void {
     current = e;
-    changing = false;
-    typed = null;
     draw(said, true);
   }
   function decide(state: 'yes' | 'no'): void {
     if (!current) return;
     if (state === 'yes' && !accept(current)) { draw('This edit no longer fits.', false); return; }
+    delete current.draft;
     if (state === 'no') current.state = 'no';
     goOn(state === 'yes' ? 'Accepted.' : 'Discarded.');
   }
@@ -206,52 +217,75 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
   }
 
   function sheetHtml(e: Edit, n: number): string {
+    const { draft, spot } = e;
     const head = `<div class="rv-sheet__head"><h2 id="rv-now" tabindex="-1">${esc(e.where)}</h2><span class="rv-sheet__n">${n + 1} of ${edits.length}</span></div>`;
-    if (changing) {
-      const words = (label: string, value: string) => `<textarea class="field rv-words" rows="2" aria-label="${label}">${esc(value)}</textarea>`;
+    if (draft) {
+      const max = spot && spot.box.maxLength > 0 ? ` maxlength="${spot.box.maxLength}"` : '';
+      const words = (label: string, value: string) => `<textarea class="field rv-words" rows="2" aria-label="${label}"${max}>${esc(value)}</textarea>`;
       const box = (label: string, value: string[]) => window.shRichBox?.({ label, value: value.map((t) => `<p>${t}</p>`).join('') }) ?? '';
-      return `<li class="rv-sheet">${head}${isLine(e) ? words('Your wording', e.now[0]) : e.spot ? box('Your wording', e.now) : words('Question', e.now[0]) + box('Answer', e.now.slice(1))}
-        <div class="rv-do"><button type="button" class="btn btn--primary" data-rv-do="mine">${e.spot?.live ? 'Use my wording and go live' : 'Use my wording'}</button><button type="button" class="btn btn--quiet" data-rv-do="cancel">Cancel</button></div></li>`;
+      return `<li class="rv-sheet">${head}${isLine(e) ? words('Your wording', draft[0]) : spot ? box('Your wording', draft) : words('Question', draft[0]) + box('Answer', draft.slice(1))}
+        <div class="rv-do"><button type="button" class="btn btn--primary" data-rv-do="mine">${spot?.live ? 'Use my wording and go live' : 'Use my wording'}</button><button type="button" class="btn btn--quiet" data-rv-do="cancel">Cancel</button></div></li>`;
     }
     const usable = fits(e);
     return `<li class="rv-sheet">${head}<div class="rv-text">${wordingHtml(e)}</div>
       ${usable && e.check ? `<p class="rv-check">${ICONS.check}<span>${esc(e.check)}</span></p>` : ''}
       ${usable ? '' : `<p class="rv-check">${ICONS.check}<span>This text has changed since Claude read it, so this edit no longer fits.</span></p>`}
       ${e.why ? `<p class="rv-why">${esc(e.why)}</p>` : ''}
-      ${usable && e.spot?.live ? '<p class="rv-why">This one doesn’t wait for Publish: visitors see it about a minute after you accept it.</p>' : ''}
-      <div class="rv-do">${usable ? `<button type="button" class="btn btn--primary" data-rv-do="yes">${e.spot?.live ? 'Accept and go live' : 'Accept'}</button><button type="button" class="btn btn--ghost" data-rv-do="change">Change wording</button>` : ''}
+      ${usable && spot?.live ? '<p class="rv-why">This one doesn’t wait for Publish: visitors see it about a minute after you accept it.</p>' : ''}
+      <div class="rv-do">${usable ? `<button type="button" class="btn btn--primary" data-rv-do="yes">${spot?.live ? 'Accept and go live' : 'Accept'}</button><button type="button" class="btn btn--ghost" data-rv-do="change">Change wording</button>` : ''}
       <button type="button" class="btn btn--quiet" data-rv-do="no">Discard</button></div></li>`;
   }
 
   function rowHtml(e: Edit, n: number): string {
     if (e.state !== 'open') {
       return `<li class="rv-row is-done${e.state === 'no' ? ' is-no' : ''}">${ICONS[e.state]}<span><b>${esc(e.where)}</b><span class="vh">, ${e.state === 'yes' ? 'accepted' : 'discarded'}</span></span>
-        ${canUndo(e) ? `<button type="button" class="rv-undo" data-rv-undo="${n}" aria-label="Undo: ${esc(e.where)}">Undo</button>` : ''}</li>`;
+        ${canUndo(e) ? `<button type="button" class="rv-undo" data-rv-undo="${n}" aria-label="Undo: ${escapeAttribute(e.where)}"${current?.draft ? ' disabled' : ''}>Undo</button>` : ''}</li>`;
     }
     const flag = flagOf(e);
-    const words = document.createElement('p');
-    words.innerHTML = asHtml(e, e.now.slice(0, 1));
-    return `<li><button type="button" class="rv-row" data-rv-open="${n}">${ICONS.open}<span><b>${esc(e.where)}</b><span class="rv-row__words">${esc(words.textContent)}</span></span>
+    const words = e.spot?.format === 'html' ? cleanHtmlText(e.now[0]) : e.now[0];
+    return `<li><button type="button" class="rv-row" data-rv-open="${n}"${current?.draft ? ' disabled' : ''}>${ICONS.open}<span><b>${esc(e.where)}</b><span class="rv-row__words">${esc(words)}</span></span>
       ${flag ? `<span class="rv-flag" data-flag="${flag}">${flag === 'Check this' ? ICONS.check : ''}${flag}</span>` : ''}</button></li>`;
+  }
+
+  /** The worse of the editor's two "Saved" labels: the draft's, and the search fields'. */
+  function saved(): { state: string; text: string } {
+    const all = [byId('save'), byId('seo-save-status')];
+    const worst = ['error', 'saving'].map((s) => all.find((el) => el?.dataset.state === s)).find((el) => el);
+    return { state: worst?.dataset.state ?? 'saved', text: worst?.textContent ?? 'Saved' };
   }
 
   function doneHtml(): string {
     const yes = edits.filter((e) => e.state === 'yes');
-    const drafted = yes.some((e) => !e.spot?.live);
+    const { state } = saved();
+    // What the editor itself knows: the draft has something that visitors don't see yet.
+    const pending = byId('livenote')?.dataset.pending === 'true';
     const publishBtn = byId('publish') as HTMLButtonElement | null;
-    const words = yes.length === 0 ? 'Nothing on the page was changed.'
-      : published ? 'Published. The new wording is on the live site.'
-      : drafted ? 'Your draft has the new wording. Visitors see it once you publish.'
-      : 'Visitors see the new wording within about a minute.';
+    const drafted = yes.some((e) => !e.spot?.live);
+    const words = state === 'error' ? 'Not everything is saved. The reason is above.'
+      : state === 'saving' ? 'Saving…'
+      : pending ? (drafted ? 'Your draft has the new wording. Visitors see it once you publish.' : 'Your draft has changes that visitors don’t see yet.')
+      : drafted ? 'The new wording is on the live site.'
+      : yes.length > 0 ? 'Visitors see the new wording within about a minute.'
+      : 'Nothing on the page was changed.';
     const pills = ['seo-pill-search', 'seo-pill-ai'].map((id) => { const p = byId(id)?.cloneNode(true) as HTMLElement | undefined; p?.removeAttribute('id'); return p?.outerHTML ?? ''; }).join('');
     return `<div class="rv-end"><p>${words}</p><div class="rv-scores">${pills}</div>
-      <div class="rv-do">${drafted && !published ? `<button type="button" class="btn btn--primary" data-rv-do="publish"${publishBtn?.disabled ? ' disabled' : ''}>${esc(publishBtn?.textContent ?? 'Publish changes')}</button>` : ''}
+      <div class="rv-do">${pending && state !== 'error' ? `<button type="button" class="btn btn--primary" data-rv-do="publish"${publishBtn?.disabled ? ' disabled' : ''}>${esc(publishBtn?.textContent ?? 'Publish changes')}</button>` : ''}
       <button type="button" class="btn btn--ghost" data-rv-do="leave">Back to editing</button></div>${tipsHtml()}</div>`;
+  }
+  /** Keep the end of the review true while the editor saves, scores and publishes. */
+  function refreshEnd(): void {
+    const end = review?.querySelector<HTMLElement>('.rv-end');
+    const now = doneHtml();
+    if (current || !end || now === endShown) return;
+    endShown = now;
+    const at = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.rv-end [data-rv-do]')?.dataset.rvDo;
+    end.outerHTML = now;
+    if (at) (review?.querySelector<HTMLElement>(`.rv-end [data-rv-do="${at}"]:enabled`) ?? review?.querySelector<HTMLElement>('.rv-end [data-rv-do="leave"]'))?.focus();
   }
 
   function footHtml(): string {
     const left = edits.filter((e) => e.state === 'open');
-    if (left.length < 2) return '';
+    if (left.length < 2 || current?.draft) return ''; // not while someone is writing: it would take Claude's words
     const flags = [...new Set(left.map(flagOf).filter(Boolean))].map((f) => `“${f}”`);
     const last = flags.pop();
     const some = left.some((e) => !flagOf(e));
@@ -276,7 +310,7 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
     body.innerHTML = `<div class="rv-head"><h1>${current ? 'Suggested edits' : 'All edits reviewed'}</h1>
       <p class="rv-sub">${current ? `${esc(name)}, ${left} of ${edits.length} left` : `${yes} accepted, ${edits.length - yes} discarded`}</p>
       <div class="rv-ticks" aria-hidden="true">${ticks}</div></div>
-      ${current ? '' : doneHtml()}
+      ${current ? '' : (endShown = doneHtml())}
       <ol class="rv-list" role="list">${edits.map((e, i) => (e === current ? sheetHtml(e, i) : rowHtml(e, i))).join('')}</ol>${current ? footHtml() : ''}`;
     document.querySelector('.rv-bar .preview__viewport')?.toggleAttribute('hidden', !current); // nothing left to mark
     say.textContent = said ? `${said} ${current ? `${left} left.` : 'All edits reviewed.'}` : '';
@@ -300,9 +334,8 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
 
   function startChanging(): void {
     if (!current) return;
-    changing = true;
+    current.draft = current.now;
     draw('', false);
-    typed = current.now;
     const first = review?.querySelector<HTMLElement>('.rv-words, .rv-sheet .rt-editor');
     // The formatted box is only made ready a moment after it is added.
     setTimeout(() => { first?.focus(); }, 0);
@@ -343,7 +376,7 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
       if (!['mousedown', 'keydown'].includes(e.type)) e.preventDefault(); // selecting words and scrolling still work
       const at = e.type === 'click' && e.target && 'closest' in e.target ? (e.target as Element).closest('[data-rv]') : null;
       const hit = at ? edits[Number(at.getAttribute('data-rv'))] : undefined;
-      if (hit && hit !== current && hit.state === 'open') show(hit);
+      if (hit && hit !== current && hit.state === 'open' && !current?.draft) show(hit);
     };
     // On the window, so before the page's own and edit-on-page.js.
     const events = ['click', 'mousedown', 'dblclick', 'keydown', 'focusin', 'focusout', 'selectionchange', 'beforeinput', 'input', 'paste', 'dragover', 'drop', 'submit'];
@@ -369,7 +402,7 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
     let here: HTMLElement | undefined;
     for (const [i, e] of edits.entries()) {
       const open = review !== null && e.state === 'open';
-      const own = e === current && typed ? typed : null;
+      const own = e === current ? e.draft : undefined;
       const shown = own ?? e.now;
       const html = marks && !own ? markedUp(oldHtml(e), asHtml(e, shown)) : asHtml(e, shown);
       const el = e.spot ? window.shForm?.drawn(e.spot.box) : drawQuestion(doc, open, marks && !own, shown);
@@ -413,12 +446,11 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
 
   // ---- Opening and closing -------------------------------------------------------------------
 
-  /** "Saved", from the editor's own two: the draft's, and the search fields' (which say why when it fails). */
+  /** "Saved" in the review, and why not when it is the search fields (the draft's reason is at the top of the screen). */
   function syncSaved(): void {
     const out = review?.querySelector<HTMLElement>('.save');
-    const all = [byId('save'), byId('seo-save-status')].filter((el): el is HTMLElement => el !== null);
-    const worst = ['error', 'saving'].map((s) => all.find((el) => el.dataset.state === s)).find((el) => el !== undefined);
-    if (out) { out.dataset.state = worst?.dataset.state ?? 'saved'; out.textContent = worst?.textContent ?? 'Saved'; }
+    const { state, text } = saved();
+    if (out) { out.dataset.state = state; out.textContent = text; }
     const problem = byId('seo-save-error');
     const alert = review?.querySelector<HTMLElement>('.rv-alert');
     if (alert) { alert.hidden = !problem || problem.hidden; alert.textContent = alert.hidden ? '' : `${problem?.firstChild?.textContent ?? ''} Go back to editing to try again.`; }
@@ -457,7 +489,7 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
       switch (btn.dataset.rvDo) {
         case 'yes': case 'no': decide(btn.dataset.rvDo); break;
         case 'change': startChanging(); break;
-        case 'cancel': show(current); break;
+        case 'cancel': delete current?.draft; show(current); break;
         case 'mine': if (current && mine) { current.now = mine; current.check = ''; decide('yes'); } break;
         case 'rest': decideRest('yes'); break;
         case 'none': decideRest('no'); break;
@@ -467,38 +499,34 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
     });
     // Someone's own words show on the page while they type.
     review.addEventListener('input', () => {
-      if (!changing) return;
+      if (!current?.draft) return;
       const mine = ownWords();
       review?.querySelector('[data-rv-do="mine"]')?.toggleAttribute('disabled', mine === null);
-      if (mine) { typed = mine; paint(false); }
+      if (mine) { current.draft = mine; paint(false); }
     });
     review.addEventListener('keydown', (e) => { // one line, as in the form
       if (e.key === 'Enter' && e.target instanceof HTMLTextAreaElement) e.preventDefault();
     });
     document.addEventListener('sh-page-drawn', () => { paint(false); }, { signal });
-    document.addEventListener('sh-published', () => { published = true; }, { signal });
     // The editor's own "Saved", scores and Publish button changed: show it here too.
     const watch = new MutationObserver(() => {
       syncSaved();
-      const end = review?.querySelector('.rv-end');
-      if (!current && end) end.outerHTML = doneHtml();
+      refreshEnd();
     });
-    for (const id of ['save', 'seo-save-status', 'seo-save-error', 'seo-pill-search', 'seo-pill-ai', 'publish']) {
+    for (const id of ['save', 'seo-save-status', 'seo-save-error', 'seo-pill-search', 'seo-pill-ai', 'publish', 'livenote']) {
       const el = byId(id);
       if (el) watch.observe(el, { attributes: true, childList: true, characterData: true, subtree: true });
     }
     signal.addEventListener('abort', () => { watch.disconnect(); bar.remove(); });
     if (!sideBySide()) window.scrollTo(0, 0); // the button that opened it was further down
     window.shLook?.(null); // an old version in the preview: show the draft
-    show(edits.find((e) => e.state === 'open') ?? null);
+    show(edits.find((e) => e.draft) ?? edits.find((e) => e.state === 'open') ?? null);
   }
 
   function leave(): void {
     review?.remove();
     review = null;
     current = null;
-    typed = null;
-    changing = false;
     paint(false); // without the marks
     frozen?.thaw();
     frozen = null;

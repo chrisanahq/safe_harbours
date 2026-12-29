@@ -31,6 +31,7 @@ const $ = <T extends HTMLElement>(sel: string, root: ParentNode = document): T =
 let asked: Record<string, unknown>[] = [];
 let answer: { ok: boolean; result?: AiEdits; error?: string };
 let saves: KindAndBody[][] = [];
+let saveAnswer: { status: number; body: Record<string, unknown> };
 
 /** The page editor with these sections, as /admin/edit/<page> has it. */
 async function openEditor(blocks: KindAndBody[]) {
@@ -38,7 +39,7 @@ async function openEditor(blocks: KindAndBody[]) {
     <div id="errbar" hidden><span id="errmsg"></span><button id="retry"></button></div>
     <div class="editor"><section class="pane pane--edit"><h1>About Fostering</h1><span id="save" data-state="saved">Saved</span><button id="publish" disabled>Publish changes</button><p id="livenote"></p>
       <span id="seo-pill-search">Search: Good</span><span id="seo-pill-ai">AI: Good</span>
-      <input id="seo-title"><textarea id="seo-description"></textarea><span id="seo-save-status" data-state="saved">Saved</span><p id="seo-save-error" hidden></p>
+      <input id="seo-title" maxlength="200"><textarea id="seo-description" maxlength="320"></textarea><span id="seo-save-status" data-state="saved">Saved</span><p id="seo-save-error" hidden></p>
       <button id="seo-ai-btn">Suggest edits</button><p id="seo-ai-status" hidden></p><p id="seo-ai-error" hidden></p><div id="seo-ai-output" hidden></div>
       <ol id="composer"></ol><div id="palette"></div></section>
       <section class="pane pane--preview"><div class="preview__bar"></div><iframe id="preview"></iframe></section></div>`;
@@ -47,7 +48,7 @@ async function openEditor(blocks: KindAndBody[]) {
   });
   vi.stubGlobal('fetch', (url: string, init: { body: string }) => {
     const body = JSON.parse(init.body) as Record<string, unknown>;
-    if (url === '/save') saves.push(body.blocks as KindAndBody[]);
+    if (url === '/save') { saves.push(body.blocks as KindAndBody[]); return Promise.resolve({ status: saveAnswer.status, json: () => Promise.resolve(saveAnswer.body) }); }
     if (url.includes('ai-edits')) { asked.push(body); return Promise.resolve({ status: 200, json: () => Promise.resolve(answer) }); }
     return Promise.resolve({ status: 200, json: () => Promise.resolve({ ok: true }) });
   });
@@ -100,6 +101,7 @@ const QUESTION = { question: 'How do I start?', answer: 'Call us & we visit.', w
 
 beforeEach(() => {
   asked = []; saves = [];
+  saveAnswer = { status: 200, body: { ok: true } };
   vi.stubGlobal('ClipboardEvent', class extends Event {});
   vi.stubGlobal('DragEvent', class extends Event {});
 });
@@ -150,6 +152,18 @@ describe('where the texts of other editors are', () => {
       ['title', 'Title', false], ['excerpt', 'Excerpt, also the search description', false], ['body~0', 'Opening text, paragraph 1', false],
       ['body~1', 'Heading “How”', false], ['body~2', 'Text under “How”, paragraph 1', false], ['body~3', 'Text under “How”, paragraph 2', false], ['body~other', 'Tables and quotes', true],
     ]);
+  });
+});
+
+describe('what may not change', () => {
+  it('the facts of a job, wherever its page keeps them, and one of two texts that read the same', async () => {
+    await openEditor([
+      { kind: 'jobApplication', body: JSON.stringify({ title: '', intro: '<p>Join us.</p>', hours: '' }) },
+      { kind: 'largeList', body: JSON.stringify({ heading: 'At a glance', items: [{ heading: 'Hours', text: 'Weekdays only' }] }) },
+      { kind: 'text', body: JSON.stringify({ html: '<p>Contact us.</p><p>Other.</p><p>Contact us.</p>' }) },
+    ]);
+    document.body.insertAdjacentHTML('beforeend', '<input data-page-meta="title" value="Youth worker"><input data-page-meta="description" value="">');
+    expect(pageTexts('campaign', { title: '', description: '' }).filter((t) => t.fixed).map((t) => t.text)).toEqual(['Youth worker', 'At a glance', 'Hours', 'Weekdays only', 'Contact us.', 'Contact us.']);
   });
 });
 
@@ -282,12 +296,99 @@ describe('deciding', () => {
     await openEditor(PAGE);
     await suggest(result(EDITS.slice(1, 2)));
     await press('yes');
-    expect($('.rv-end').textContent).toContain('Visitors see it once you publish.');
+    expect($('.rv-end p').textContent).toBe('Saving…');
+    expect(document.activeElement).toBe($('.rv-end [data-rv-do="publish"]'));
+    await settle(750);
+    expect($('.rv-end p').textContent).toBe('Your draft has the new wording. Visitors see it once you publish.');
     expect($('.rv-end').textContent).toContain('Add a photo description.');
+    expect(document.activeElement).toBe($('.rv-end [data-rv-do="publish"]')); // drawn again, and the cursor stayed
     await press('publish');
     await settle();
-    expect($('.rv-end').textContent).toContain('Published.');
+    expect($('.rv-end p').textContent).toBe('The new wording is on the live site.');
     expect(document.querySelector('.rv-end [data-rv-do="publish"]')).toBeNull();
+
+    // Taken back after that: visitors still see it, so don't say that nothing changed.
+    $('[data-rv-undo="0"]').click();
+    await settle();
+    await press('no');
+    await settle(750);
+    expect($('.rv-end p').textContent).toBe('Your draft has changes that visitors don’t see yet.');
+    expect($<HTMLButtonElement>('.rv-end [data-rv-do="publish"]').disabled).toBe(false);
+  });
+
+  it('doesn’t claim that anything is saved when the save was refused', async () => {
+    await openEditor(PAGE);
+    await suggest(result(EDITS.slice(1, 2)));
+    saveAnswer = { status: 409, body: { ok: false, error: 'Someone else changed this page.' } };
+    await press('yes');
+    await settle(750);
+    expect($('.rv .save').textContent).toBe('Not saved');
+    expect($('.rv-end p').textContent).toBe('Not everything is saved. The reason is above.');
+    expect(document.querySelector('.rv-end [data-rv-do="publish"]')).toBeNull();
+  });
+
+  it('keeps someone’s unfinished words, and lets nothing else be decided meanwhile', async () => {
+    await openEditor(PAGE);
+    await suggest(result(EDITS.slice(1, 4)));
+    await press('change');
+    const write = (text: string) => { const w = $<HTMLTextAreaElement>('.rv-words'); w.value = text; w.dispatchEvent(new Event('input', { bubbles: true })); };
+    write('My own careful words');
+    expect(document.querySelector('.rv-foot')).toBeNull();
+    expect([...document.querySelectorAll<HTMLButtonElement>('.rv-row')].every((b) => b.disabled)).toBe(true);
+    await press('leave');
+    $('#seo-ai-resume').click();
+    await settle();
+    expect($<HTMLTextAreaElement>('.rv-words').value).toBe('My own careful words');
+    await press('cancel');
+    expect(document.querySelector('.rv-foot')).not.toBeNull();
+    await press('rest');
+    expect(box('[data-field="heading"]').value).toBe('About Fostering in Ontario');
+  });
+
+  it('can’t swap the edits under an open review: the way back is gone while Claude is asked again', async () => {
+    await openEditor(PAGE);
+    await suggest(result(EDITS.slice(1, 3)));
+    await press('leave');
+    expect($('#seo-ai-output').hidden).toBe(false);
+    answer = { ok: false, error: 'Busy.' };
+    $('#seo-ai-btn').click();
+    expect($('#seo-ai-output').hidden).toBe(true);
+    await settle();
+    expect($('#seo-ai-output').hidden).toBe(false); // it failed: the old ones are still there
+    await suggest(result(EDITS.slice(4)));
+    expect(rows()).toEqual(['open']);
+  });
+
+  it('won’t take away a question that someone has rewritten since', async () => {
+    await openEditor(PAGE);
+    await suggest(result(EDITS.slice(1, 2), { questions: [QUESTION] }));
+    $('[data-rv-open="1"]').click();
+    await settle();
+    await press('yes');
+    expect(document.querySelector('[data-rv-undo="1"]')).not.toBeNull();
+    await press('leave');
+    const answers = [...document.querySelectorAll<HTMLInputElement>('#composer [data-subfield="a"]')];
+    answers.at(-1)?.closest('.rt')?.dispatchEvent(new CustomEvent('rt-set', { detail: '<p>Written by hand.</p>' }));
+    $('#seo-ai-resume').click();
+    await settle();
+    expect(document.querySelector('[data-rv-undo="1"]')).toBeNull();
+    expect(answers.at(-1)?.value).toContain('Written by hand.');
+  });
+
+  it('keeps to the length a box takes, in Claude’s words and in someone’s own', async () => {
+    await openEditor(PAGE);
+    await suggest(result([{ ...EDITS[0], text: 'x'.repeat(321) }, { id: 'search-title', text: 'Fostering', why: '', check: '' }]));
+    expect(rows()).toEqual(['open']);
+    await press('change');
+    expect($<HTMLTextAreaElement>('.rv-words').maxLength).toBe(200);
+  });
+
+  it('shows a question as words, never as markup', async () => {
+    await openEditor(PAGE);
+    await suggest(result(EDITS.slice(1, 2), { questions: [{ ...QUESTION, question: 'What is <img src=x alt="<" onerror=alert(1)> care?' }] }));
+    expect($('.rv-row__words').textContent).toBe('What is <img src=x alt="<" onerror=alert(1)> care?');
+    await press('yes');
+    expect(document.querySelector('.rv img')).toBeNull();
   });
 });
 
@@ -321,6 +422,16 @@ describe('the page in the preview', () => {
     await press('leave');
     expect(page()).toEqual(clean);
     expect(doc.querySelectorAll('del, ins')).toHaveLength(0);
+  });
+
+  it('keeps the marks when the page is drawn again from an older save', async () => {
+    await openEditor(PAGE);
+    drawPage();
+    await suggest(result(EDITS.slice(1, 4)));
+    await press('yes'); // newer than what the page is drawn from
+    const again = drawPage();
+    expect(again.querySelectorAll('ins').length).toBeGreaterThan(0);
+    expect($('[data-cms-field="heading"]', again).textContent).toBe('About Fostering in Ontario');
   });
 
   it('keeps the marks of the other edits in a text when one of them is accepted', async () => {

@@ -186,19 +186,25 @@ function buildUserPrompt(input: AiEditsInput): string {
   return lines.join('\n');
 }
 
-const hrefs = (html: string): string =>
-  [...html.matchAll(/<a\b[^>]*?\shref=(["'])(.*?)\1/gi)].map((m) => m[2].replace(/&amp;/g, '&')).sort().join('\n');
+const linksIn = (html: string) =>
+  [...html.matchAll(/<a\b[^>]*?\shref=(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => ({ to: m[2].replace(/&amp;/g, '&'), words: cleanHtmlText(m[3]).toLowerCase() }));
+/** The same links in the same order, each with words, and none with the words of another one. */
+function sameLinks(before: string, after: string): boolean {
+  const [old, now] = [linksIn(before), linksIn(after)];
+  return old.length === now.length
+    && now.every((link, i) => link.words !== '' && link.to === old[i].to && !old.some((o) => o.to !== link.to && o.words === link.words));
+}
 const BLOCK_TAG = /<(?:p|h[1-6]|ul|ol|li|table|blockquote|hr)\b/i;
 
-/** Claude's new wording for a text with formatting, or '' when it isn't one text or its links differ. */
+/** Claude's new wording for a text with formatting, or '' when it isn't one text with words, or its links differ. */
 function cleanInline(raw: string, before: string): string {
   const inner = sanitizeRich(raw.trim()).replace(/^<p(?:\s[^>]*)?>([\s\S]*)<\/p>$/i, '$1').trim();
-  return BLOCK_TAG.test(inner) || hrefs(inner) !== hrefs(before) ? '' : inner;
+  return BLOCK_TAG.test(inner) || !cleanHtmlText(inner) || !sameLinks(before, inner) ? '' : inner;
 }
 
 // Numbers, as digits or as a word. "One" is left out: it is hardly ever a number.
-const NUMBER_WORDS = ['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
-const NUMBER = new RegExp(String.raw`\$?\d+(?:[.,:/]\d+)*%?|\b(?:${NUMBER_WORDS.join('|')}|dozens?|fifteen|twenty|thirty|forty|fifty|sixty|ninety|hundreds?|thousands?|millions?)\b`, 'gi');
+const NUMBER_WORDS = ['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
+const NUMBER = new RegExp(String.raw`\$?\d+(?:[.,:/]\d+)*%?|\b(?:${NUMBER_WORDS.join('|')}|thirty|forty|fifty|sixty|seventy|eighty|ninety|half|dozens?|hundreds?|thousands?|millions?)\b`, 'gi');
 const plainNumber = (n: string): string => {
   const word = NUMBER_WORDS.indexOf(n.toLowerCase());
   return word >= 0 ? String(word + 2) : n.toLowerCase().replace(/[$,]/g, '');
@@ -230,7 +236,9 @@ export function readAiEdits(answer: unknown, input: AiEditsInput, model: string)
   for (const e of answer.edits.filter(isRecord)) {
     const of = input.texts.find((t) => t.id === e.id && !t.fixed);
     if (!of || edits.has(of.id)) continue;
-    const after = of.format === 'html' ? cleanInline(str(e.text), of.text) : cleanPlainText(e.text, 1000);
+    let after = of.format === 'html' ? cleanInline(str(e.text), of.text) : cleanPlainText(e.text, 1000);
+    // The site adds its name to an article's title itself.
+    if (input.kind === 'article' && of.id === 'title') after = after.replace(/\s*\|\s*Safe Harbours$/i, '');
     if (!after || after === of.text) continue;
     edits.set(of.id, { id: of.id, text: after, why: cleanPlainText(e.why, 300), check: checkNote(after, page, e.newFact) });
   }

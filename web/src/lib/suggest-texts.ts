@@ -5,7 +5,9 @@
 // formatted box, however long that box is. Browser code without a screen of its own (that
 // is lib/suggest-edits-client.ts). See docs/plans/suggest-edits.md.
 import { diffArrays } from 'diff';
+import { escapeAttribute, escapeText } from 'entities';
 import type { PageText } from './ai-edits';
+import { cleanHtmlText } from './article-contents';
 import { BLOCK_SPECS, isBlockKind, type BlockSpec, type FieldSpec } from './blocks';
 import type { SeoKind } from './seo-meta';
 
@@ -32,9 +34,6 @@ interface Token { t: string; m: string }
 const SAME_TAG: Record<string, string> = { b: 'strong', i: 'em', strong: 'strong', em: 'em', u: 'u', sup: 'sup', sub: 'sub' };
 const TAG_ORDER = ['a', 'strong', 'em', 'u', 'sup', 'sub'];
 const WORD = /\s+|[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*|[^\s\p{L}\p{N}]/gu;
-
-/** Plain words as HTML. */
-export const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 function tokensOf(root: Node, marks: string[] = []): Token[] {
   const m = marks.join(' ');
@@ -66,9 +65,9 @@ function runs<T>(items: T[], of: (item: T) => string): T[][] {
 function htmlOf(tokens: Token[], depth = 0): string {
   return runs(tokens, (x) => x.m.split(' ')[depth] ?? '').map((run) => {
     const tag = run[0].m.split(' ')[depth];
-    if (!tag) return run.map((x) => (x.t === '\n' ? '<br>' : esc(x.t))).join('');
+    if (!tag) return run.map((x) => (x.t === '\n' ? '<br>' : escapeText(x.t))).join('');
     const inner = htmlOf(run, depth + 1);
-    return tag.startsWith('a:') ? `<a href="${esc(tag.slice(2))}">${inner}</a>` : `<${tag}>${inner}</${tag}>`;
+    return tag.startsWith('a:') ? `<a href="${escapeAttribute(tag.slice(2))}">${inner}</a>` : `<${tag}>${inner}</${tag}>`;
   }).join('');
 }
 
@@ -96,7 +95,7 @@ const tokensIn = (html: string): Token[] => {
   return tokensOf(holder.content);
 };
 /** The same words written one way, however the box or Claude writes their tags. */
-export const tidy = (html: string): string => htmlOf(tokensIn(html)).replace(/ {2,}/g, ' ').trim();
+export const tidy = (html: string): string => htmlOf(tokensIn(html)).replace(/ {2,}/g, ' ').replace(/ ?<br> ?/g, '<br>').trim();
 
 type Step = { same: Token[] } | { out: Token[]; in: Token[] };
 
@@ -152,19 +151,20 @@ export function markedUp(before: string, after: string, say = false): string {
 
 // ---- The texts in a formatted box ------------------------------------------------------
 
-const BLOCKS = 'p, h2, h3, h4, ul, ol, li, table, blockquote, figure, hr';
+const NOT_WORDS = 'p, h2, h3, h4, ul, ol, li, table, blockquote, figure, hr, img';
 
-/** The paragraphs, headings and list items that hold words and nothing but words. Tables and quotes stay as they are. */
+/** The paragraphs, headings and list items that hold words and nothing but words: none with a picture in it. Tables and quotes stay as they are. */
 export function leavesOf(root: Element | DocumentFragment): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>('p, h2, h3, h4, li')]
-    .filter((el) => !el.closest('table, figure, blockquote') && !el.querySelector(BLOCKS) && el.textContent.trim() !== '');
+    .filter((el) => !el.closest('table, figure, blockquote') && !el.querySelector(NOT_WORDS) && el.textContent.trim() !== '');
 }
 
-/** Where a run of texts is in `leaves`: at `hint`, or else the nearest place that reads the same. */
+/** Where a run of texts is in `leaves`: at `hint`, or else the one other place that reads the same. -1 when it is gone, or could be several. */
 export function findRun(leaves: Element[], hint: number, texts: string[]): number {
   const now = leaves.map((el) => tidy(el.innerHTML));
   const fits = now.flatMap((_, i) => (texts.every((t, n) => now[i + n] === tidy(t)) ? [i] : []));
-  return fits.sort((a, b) => Math.abs(a - hint) - Math.abs(b - hint)).at(0) ?? -1;
+  if (fits.includes(hint)) return hint;
+  return fits.length === 1 ? fits[0] : -1;
 }
 
 /** Give links back what the words of an edit leave out (a new tab, for example). */
@@ -243,7 +243,6 @@ export function replaceIn(spot: Pick<TextSpot, 'box' | 'leaf'>, was: string[], n
 
 const SPECS: Record<string, BlockSpec> = BLOCK_SPECS;
 const short = (s: string): string => (s.length > 40 ? `${s.slice(0, 39).trimEnd()}…` : s);
-const plain = (html: string): string => tokensIn(html).map((x) => (x.t === '\n' ? ' ' : x.t)).join('').replace(/\s+/g, ' ').trim();
 
 /** The texts of one formatted box. `under` is the heading it belongs to. */
 function textsInBox(box: Box, id: string, name: (part: string) => string, under: string, fixed: boolean): TextSpot[] {
@@ -253,20 +252,23 @@ function textsInBox(box: Box, id: string, name: (part: string) => string, under:
   let heading = under;
   const inBox = (tag: string) => leaves.filter((el) => el.localName === tag).length;
   const seen: Record<string, number> = {}; // under this heading
+  const all = leaves.map((el) => tidy(el.innerHTML));
   leaves.forEach((el, leaf) => {
-    const words = plain(el.innerHTML);
+    const words = cleanHtmlText(el.innerHTML);
     const tag = el.localName;
     const headed = /^h[2-4]$/.test(tag);
     if (headed) { heading = words; seen.p = seen.li = 0; }
     const nth = seen[tag] = (seen[tag] ?? 0) + 1;
     const part = inBox(tag) > 1 ? `, ${tag === 'li' ? 'item' : 'paragraph'} ${nth}` : '';
     const what = headed ? `Heading “${short(words)}”` : heading === under ? name(part) : `Text under “${short(heading)}”${part}`;
-    // A paragraph that is one link and nothing else is a button.
+    // A paragraph that is one link and nothing else is a button. And of two that read the
+    // same, the wrong one could be changed.
     const button = tokensOf(el).every((x) => x.m.startsWith('a:') || !/[\p{L}\p{N}]/u.test(x.t));
-    out.push({ id: `${id}~${leaf}`, where: what, format: 'html', text: tidy(el.innerHTML), fixed: fixed || button, box, leaf, raw: el.innerHTML, paragraph: el.localName === 'p', live: false });
+    const twice = all.indexOf(all[leaf]) !== all.lastIndexOf(all[leaf]);
+    out.push({ id: `${id}~${leaf}`, where: what, format: 'html', text: all[leaf], fixed: fixed || button || twice, box, leaf, raw: el.innerHTML, paragraph: el.localName === 'p', live: false });
   });
   // What can't be edited here, for context: Claude should know what a table already says.
-  const others = [...root.querySelectorAll('table, blockquote')].map((el) => plain(el.innerHTML)).filter(Boolean);
+  const others = [...root.querySelectorAll('table, blockquote')].map((el) => cleanHtmlText(el.innerHTML)).filter(Boolean);
   if (others.length > 0) out.push({ id: `${id}~other`, where: 'Tables and quotes', format: 'line', text: others.join(' '), fixed: true, box, leaf: -1, raw: '', paragraph: false, live: false });
   return out;
 }
@@ -283,7 +285,7 @@ const isHeading = (f: FieldSpec): boolean => f.seo === 'h1' || f.seo === 'h2';
  */
 function textsInFields(scope: Element, fields: FieldSpec[], id: string, about: string, item = ''): TextSpot[] {
   const boxOf = (f: FieldSpec) => scope.querySelector<Box>(`[${item ? 'data-subfield' : 'data-field'}="${f.n}"]`);
-  const wordsOf = (f?: FieldSpec) => (f && ['plain', 'text', 'rich'].includes(f.t) ? plain(boxOf(f)?.value ?? '') : '');
+  const wordsOf = (f?: FieldSpec) => (f && ['plain', 'text', 'rich'].includes(f.t) ? cleanHtmlText(boxOf(f)?.value ?? '') : '');
   // An item is known by its first line: the title of a card, the question of an answer.
   const own = item ? fields.find((f) => f.t === 'plain' && !f.fixed && wordsOf(f)) : undefined;
   let heading = wordsOf(own) || about;
@@ -331,18 +333,20 @@ export function pageTexts(kind: SeoKind, standard: Standard): TextSpot[] {
   }
   const [title, description] = kind === 'page' ? [byId('seo-title'), byId('seo-description')] : [meta('title'), meta('description')];
   const live = kind === 'page';
+  // A job page takes facts from its list of facts and, without a job title, from its title (lib/job-pages.ts).
+  const job = document.querySelector('#composer > [data-kind="jobApplication"]') !== null;
   let above = ''; // the last heading, for a section that has none of its own
   const sections = [...document.querySelectorAll<HTMLElement>('#composer > [data-block]')].flatMap((li, i) => {
     const type = li.dataset.kind ?? '';
     if (li.dataset.raw !== undefined || !isBlockKind(type)) return [];
     const { fields } = SPECS[type];
     const head = fields.find(isHeading);
-    const texts = textsInFields(li, fields, `s${i}`, head ? '' : above);
+    const texts = textsInFields(li, fields, `s${i}`, head ? '' : above).map((t) => (job && type === 'largeList' ? { ...t, fixed: true } : t));
     if (head) above = typedIn(li.querySelector<Box>(`[data-field="${head.n}"]`)) || above;
     return texts;
   });
   return [
-    ...search('search-title', 'Search title', title, { live, text: typedIn(title) || standard.title }),
+    ...search('search-title', 'Search title', title, { live, fixed: job, text: typedIn(title) || standard.title }),
     ...search('search-description', 'Search description', description, { live, text: typedIn(description) || standard.description }),
     ...sections,
   ];

@@ -36,7 +36,8 @@
 .rv-list { flex: 1; min-height: 0; margin: 0; padding: 0 0.75rem 1rem; list-style: none; overflow-y: auto; }
 .rv-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 0 0.75rem; width: 100%; padding: 0.68rem 0.75rem; border: 0; border-radius: 9px; background: none; font: inherit; text-align: left; color: inherit; }
 button.rv-row { cursor: pointer; }
-button.rv-row:hover { background: #e9ebf0; }
+button.rv-row:enabled:hover { background: #e9ebf0; }
+:is(.rv-row, .rv-undo):disabled { opacity: 0.5; cursor: default; } /* while someone writes their own words */
 .rv-row b { font-size: 0.95rem; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .rv-row__words { display: block; overflow: hidden; font-size: 0.88rem; line-height: 1.4; color: var(--muted); white-space: nowrap; text-overflow: ellipsis; }
 .rv-row.is-done { padding-block: 0.32rem; }
@@ -90,7 +91,9 @@ button.rv-row:hover { background: #e9ebf0; }
 .rv-scores { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.1rem; }
 .rv-scores .seo-score { padding: 0.3rem 0.8rem 0.3rem 0.45rem; border-radius: 999px; background: var(--mark-bg); }
 .rv-end .rv-tips__head { margin: 1.4rem 0 0.5rem; }
-.rv-end + .rv-list { padding-top: 0.75rem; }
+/* Everything scrolls together here: long tips would leave the list no room. */
+.rv-body:has(.rv-end) { overflow-y: auto; }
+.rv-end + .rv-list { flex: none; padding-top: 0.75rem; overflow: visible; }
 
 @media (prefers-reduced-motion: no-preference) {
   .rv-sheet { animation: rv-sheet 0.2s cubic-bezier(0.2, 0.7, 0.2, 1); }

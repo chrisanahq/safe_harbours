@@ -46,13 +46,18 @@ describe('the texts of a formatted box', () => {
     expect(leaves(body)).toEqual(['Who?', 'First <b>one</b>.', 'Item', 'Inner', 'Last.']);
   });
 
-  it('are found again wherever they are now, the nearest first', () => {
+  it('are found again wherever they are now, but never guessed', () => {
     const div = document.createElement('div');
     div.innerHTML = '<p>Same</p><p>Other</p><p>Same</p>';
     expect(findRun(leavesOf(div), 2, ['Same'])).toBe(2);
     expect(findRun(leavesOf(div), 0, ['Same'])).toBe(0);
-    expect(findRun(leavesOf(div), 5, ['Same'])).toBe(2);
+    expect(findRun(leavesOf(div), 5, ['Other'])).toBe(1);
+    expect(findRun(leavesOf(div), 1, ['Same'])).toBe(-1); // it could be either
     expect(findRun(leavesOf(div), 0, ['Gone'])).toBe(-1);
+  });
+
+  it('leave a paragraph with a picture in it alone', () => {
+    expect(leaves('<p>Our team <img src="/media/uploads/team.jpg" alt="Team"> welcomes you.</p><p>Hello.</p>')).toEqual(['Hello.']);
   });
 
   it('change one at a time: everything else stays exactly as it was', () => {
@@ -75,6 +80,7 @@ describe('the texts of a formatted box', () => {
 
   it('read the same however the box writes its tags', () => {
     expect(tidy('<span style="white-space: pre-wrap;">One </span><b><strong style="white-space: pre-wrap;">two</strong></b>')).toBe('One <strong>two</strong>');
+    expect(tidy('One<br>\n two')).toBe('One<br>two');
     expect(tidy('<a href="/x"><strong>a</strong> b</a>')).toBe('<a href="/x"><strong>a</strong> b</a>');
   });
 
