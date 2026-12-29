@@ -185,6 +185,26 @@ describe('asking', () => {
     expect(saves).toEqual([]);
   });
 
+  it.each([
+    ['a window is open', () => { document.body.insertAdjacentHTML('beforeend', '<dialog open></dialog>'); }],
+    ['someone is typing in the form', () => { box('[data-field="heading"]').focus(); }],
+    ['someone is typing in a formatted box', () => { $('#composer .rt-editor').focus(); }],
+    ['someone is typing on the page', () => { $('#preview').focus(); }],
+  ])('waits to be opened when %s', async (_, start) => {
+    await openEditor(PAGE);
+    answer = { ok: true, result: result(EDITS) };
+    $('#seo-ai-btn').click();
+    start();
+    await settle();
+    expect(document.querySelector('.rv')).toBeNull();
+    expect($('#seo-ai-status').textContent).toBe('Claude’s edits are ready.');
+    document.querySelector('dialog')?.remove();
+    $('#seo-ai-resume').click();
+    await settle();
+    expect(rows()[0]).toBe('open');
+    expect($('#seo-ai-status').hidden).toBe(true);
+  });
+
   it('says so when it fails or finds nothing, and stays in the form', async () => {
     await openEditor(PAGE);
     answer = { ok: false, error: 'Claude is busy right now.' };
@@ -373,6 +393,98 @@ describe('deciding', () => {
     await settle();
     expect(document.querySelector('[data-rv-undo="1"]')).toBeNull();
     expect(answers.at(-1)?.value).toContain('Written by hand.');
+  });
+
+  it('nor one with something added to its answer', async () => {
+    await openEditor(PAGE);
+    await suggest(result(EDITS.slice(1, 2), { questions: [QUESTION] }));
+    $('[data-rv-open="1"]').click();
+    await settle();
+    await press('yes');
+    await press('leave');
+    const last = [...document.querySelectorAll<HTMLInputElement>('#composer [data-subfield="a"]')].at(-1);
+    last?.closest('.rt')?.dispatchEvent(new CustomEvent('rt-set', { detail: `${last.value}<blockquote>Evenings too.</blockquote>` }));
+    $('#seo-ai-resume').click();
+    await settle();
+    expect(document.querySelector('[data-rv-undo="1"]')).toBeNull();
+  });
+
+  it('Undo never touches another paragraph that has come to read the same', async () => {
+    await openEditor([{ kind: 'text', body: JSON.stringify({ html: '<p>Call today.</p><p>Contact us.</p><p>Third one.</p>' }) }]);
+    await suggest(result([{ id: 's0.html~0', text: 'Contact us.', why: '', check: '' }, { id: 's0.html~2', text: 'Last one.', why: '', check: '' }]));
+    await press('yes');
+    await press('leave');
+    $('#composer .rt').dispatchEvent(new CustomEvent('rt-set', { detail: '<p>My own revision.</p><p>Contact us.</p><p>Third one.</p>' }));
+    $('#seo-ai-resume').click();
+    await settle();
+    expect(document.querySelector('[data-rv-undo="0"]')).toBeNull();
+    await press('yes');
+    expect(pageTexts('page', { title: '', description: '' }).filter((t) => t.id.startsWith('s0')).map((t) => t.text)).toEqual(['My own revision.', 'Contact us.', 'Last one.']);
+    // Those words are gone from the page: don't say that they wait for Publish.
+    await settle(750);
+    expect($('.rv-end p').textContent).toBe('Your draft has the new wording. Visitors see it once you publish.'); // the last one stands
+  });
+
+  it('doesn’t credit an edit that someone has replaced', async () => {
+    await openEditor(PAGE);
+    await suggest(result(EDITS.slice(1, 2)));
+    await press('yes');
+    await press('leave');
+    const heading = box('[data-field="heading"]');
+    heading.value = 'My latest title';
+    heading.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle(750);
+    $('#publish').click();
+    await settle();
+    await suggest(result(EDITS.slice(4)));
+    await press('no');
+    expect($('.rv-end p').textContent).toBe('Nothing on the page was changed.');
+  });
+
+  it('keeps an answer someone wrote while its question is still empty', async () => {
+    await openEditor(PAGE);
+    await suggest(result([], { questions: [QUESTION] }));
+    await press('change');
+    const q = $<HTMLTextAreaElement>('.rv-words');
+    q.value = '';
+    q.dispatchEvent(new Event('input', { bubbles: true }));
+    $('.rv-sheet .rt').dispatchEvent(new CustomEvent('rt-set', { detail: '<p>My careful answer.</p>' }));
+    expect($<HTMLButtonElement>('[data-rv-do="mine"]').disabled).toBe(true);
+    await press('leave');
+    $('#seo-ai-resume').click();
+    await settle();
+    expect($<HTMLTextAreaElement>('.rv-words').value).toBe('');
+    expect($<HTMLInputElement>('.rv-sheet .rt-value').value).toContain('My careful answer.');
+    expect($<HTMLButtonElement>('[data-rv-do="mine"]').disabled).toBe(true);
+  });
+
+  it('says why someone’s own words can’t go in when the text has changed, and keeps them', async () => {
+    await openEditor(PAGE);
+    await suggest(result(EDITS.slice(1, 2)));
+    await press('change');
+    const words = $<HTMLTextAreaElement>('.rv-words');
+    words.value = 'My words';
+    words.dispatchEvent(new Event('input', { bubbles: true }));
+    await press('leave');
+    const heading = box('[data-field="heading"]');
+    heading.value = 'Changed in the form';
+    heading.dispatchEvent(new Event('input', { bubbles: true }));
+    $('#seo-ai-resume').click();
+    await settle();
+    expect($('.rv-check').textContent).toContain('has changed since');
+    expect($<HTMLTextAreaElement>('.rv-words').value).toBe('My words');
+    expect($<HTMLButtonElement>('[data-rv-do="mine"]').disabled).toBe(true);
+  });
+
+  it('decides once on a double click, and a link in the wording leads nowhere', async () => {
+    await openEditor(PAGE);
+    await suggest(result(EDITS.slice(1)));
+    $('.rv [data-rv-do="yes"]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    $('.rv [data-rv-do="yes"]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    expect(rows()).toEqual(['yes', 'open', 'wait', 'wait']);
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    $('.rv-text a').dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
   });
 
   it('keeps to the length a box takes, in Claude’s words and in someone’s own', async () => {

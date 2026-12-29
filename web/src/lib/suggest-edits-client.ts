@@ -111,6 +111,12 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
   }
   const tipsHtml = () => (tips.length > 0 ? `<h4 class="rv-tips__head">What new wording can’t fix</h4><ul class="rv-tips">${tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '');
 
+  /** Someone is writing, or has a window open: the review would pull that away from them. They press Continue. */
+  function isBusy(): boolean {
+    const at = document.activeElement;
+    return document.querySelector('dialog[open]') !== null || at?.matches('input, textarea, select, iframe, [contenteditable="true"]') === true;
+  }
+
   let summary = '';
   askBtn.addEventListener('click', () => {
     if (!window.shRequest) return;
@@ -144,7 +150,9 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
       ({ tips, summary } = result);
       if (edits.length === 0) setStatus('Claude has no new wording to suggest for this page.');
       showOutput(summary);
-      if (edits.length > 0) open();
+      if (edits.length === 0) return;
+      if (isBusy()) setStatus('Claude’s edits are ready.');
+      else open();
     });
   });
 
@@ -153,9 +161,20 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
   /** Can it still be accepted: is the old wording where it was? */
   const fits = (e: Edit): boolean => (e.spot ? stillThere(e.spot, e.was) : questionList() !== null);
 
+  /** Put `now` where `was` is. One text that became several moves the ones after it. */
+  function replace(spot: TextSpot, was: string[], now: string[]): boolean {
+    if (!replaceIn(spot, was, now)) return false;
+    const more = now.length - was.length;
+    for (const other of edits) {
+      if (other.spot?.box !== spot.box) continue;
+      other.spot.count += more;
+      if (other.spot.leaf > spot.leaf) other.spot.leaf += more;
+    }
+    return true;
+  }
   function accept(e: Edit): boolean {
     if (e.spot) {
-      if (!replaceIn(e.spot, e.was, e.now)) return false;
+      if (!replace(e.spot, e.was, e.now)) return false;
     } else {
       const list = questionList();
       if (!list || !window.shForm?.addItem) return false;
@@ -169,12 +188,14 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
     const held = (field: string) => item?.querySelector<HTMLInputElement>(`[data-subfield="${field}"]`)?.value ?? '';
     return item?.isConnected === true && held('q') === now[0] && ownTexts(held('a'), false).join('\n') === now.slice(1).map(tidy).join('\n');
   }
-  /** Not when someone has changed the words since: Undo would take theirs away. */
-  const canUndo = (e: Edit): boolean => e.state === 'no' || (e.spot ? stillThere(e.spot, e.now) : questionStands(e));
+  /** Is an accepted edit still on the page, or has someone changed those words since? */
+  const stands = (e: Edit): boolean => (e.spot ? stillThere(e.spot, e.now) : questionStands(e));
+  /** Undo would take someone's own words away. */
+  const canUndo = (e: Edit): boolean => e.state === 'no' || stands(e);
   function undo(e: Edit): void {
     if (!canUndo(e)) { draw('', false); return; }
     if (e.state === 'yes') {
-      if (e.spot) replaceIn(e.spot, e.now, [e.spot.raw]);
+      if (e.spot) replace(e.spot, e.now, [e.spot.raw]);
       else if (e.item) window.shForm?.removeItem?.(e.item);
     }
     e.state = 'open';
@@ -224,7 +245,8 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
       const words = (label: string, value: string) => `<textarea class="field rv-words" rows="2" aria-label="${label}"${max}>${esc(value)}</textarea>`;
       const box = (label: string, value: string[]) => window.shRichBox?.({ label, value: value.map((t) => `<p>${t}</p>`).join('') }) ?? '';
       return `<li class="rv-sheet">${head}${isLine(e) ? words('Your wording', draft[0]) : spot ? box('Your wording', draft) : words('Question', draft[0]) + box('Answer', draft.slice(1))}
-        <div class="rv-do"><button type="button" class="btn btn--primary" data-rv-do="mine">${spot?.live ? 'Use my wording and go live' : 'Use my wording'}</button><button type="button" class="btn btn--quiet" data-rv-do="cancel">Cancel</button></div></li>`;
+        ${fits(e) ? '' : `<p class="rv-check">${ICONS.check}<span>The text on the page has changed since, so your wording can’t go there from here. Copy it if you still need it.</span></p>`}
+        <div class="rv-do"><button type="button" class="btn btn--primary" data-rv-do="mine"${fits(e) && isWhole(draft) ? '' : ' disabled'}>${spot?.live ? 'Use my wording and go live' : 'Use my wording'}</button><button type="button" class="btn btn--quiet" data-rv-do="cancel">Cancel</button></div></li>`;
     }
     const usable = fits(e);
     return `<li class="rv-sheet">${head}<div class="rv-text">${wordingHtml(e)}</div>
@@ -255,7 +277,8 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
   }
 
   function doneHtml(): string {
-    const yes = edits.filter((e) => e.state === 'yes');
+    const accepted = edits.some((e) => e.state === 'yes');
+    const yes = edits.filter((e) => e.state === 'yes' && stands(e));
     const { state } = saved();
     // What the editor itself knows: the draft has something that visitors don't see yet.
     const pending = byId('livenote')?.dataset.pending === 'true';
@@ -266,6 +289,7 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
       : pending ? (drafted ? 'Your draft has the new wording. Visitors see it once you publish.' : 'Your draft has changes that visitors don’t see yet.')
       : drafted ? 'The new wording is on the live site.'
       : yes.length > 0 ? 'Visitors see the new wording within about a minute.'
+      : accepted ? 'The page is up to date with the live site.'
       : 'Nothing on the page was changed.';
     const pills = ['seo-pill-search', 'seo-pill-ai'].map((id) => { const p = byId(id)?.cloneNode(true) as HTMLElement | undefined; p?.removeAttribute('id'); return p?.outerHTML ?? ''; }).join('');
     return `<div class="rv-end"><p>${words}</p><div class="rv-scores">${pills}</div>
@@ -340,17 +364,15 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
     // The formatted box is only made ready a moment after it is added.
     setTimeout(() => { first?.focus(); }, 0);
   }
-  /** What someone wrote: [the text], its paragraphs, or [question, …answer]; null while a part is empty. */
-  function ownWords(): string[] | null {
-    const e = current;
+  /** What someone wrote so far: [the text], its paragraphs, or [question, …answer]. */
+  function ownWords(): string[] {
     const sheet = review?.querySelector('.rv-sheet');
-    if (!e || !sheet) return null;
-    const lineBox = sheet.querySelector<HTMLTextAreaElement>('.rv-words');
-    const richBox = sheet.querySelector<HTMLInputElement>('.rt-value');
-    const words = lineBox ? [oneLine(lineBox.value)] : [];
-    const paragraphs = richBox ? ownTexts(richBox.value, e.spot !== null && !e.spot.paragraph) : [];
-    return (lineBox && !words[0]) || (richBox && paragraphs.length === 0) ? null : [...words, ...paragraphs];
+    const lineBox = sheet?.querySelector<HTMLTextAreaElement>('.rv-words');
+    const richBox = sheet?.querySelector<HTMLInputElement>('.rt-value');
+    return [...(lineBox ? [oneLine(lineBox.value)] : []), ...(richBox ? ownTexts(richBox.value, current?.spot != null && !current.spot.paragraph) : [])];
   }
+  /** Every part of it has words: a question needs its answer too. */
+  const isWhole = (words: string[]): boolean => words.length > (current?.spot ? 0 : 1) && words.every(Boolean);
 
   // ---- The page in the preview -------------------------------------------------------------
 
@@ -410,7 +432,7 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
       let at: HTMLElement | null = el;
       if (e.spot && !isLine(e)) {
         const leaves = leavesOf(el);
-        const place = findRun(leaves, e.spot.leaf, e.was);
+        const place = findRun(leaves, e.spot.leaf, e.was, e.spot.count);
         at = el.querySelector<HTMLElement>(`[data-rv="${i}"]`) ?? (place < 0 ? null : leaves[place]);
       }
       if (!at) continue;
@@ -460,6 +482,7 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
     if (review || !editor || !pane) return;
     closing = new AbortController();
     const { signal } = closing;
+    setStatus('');
     review = document.createElement('section');
     review.className = 'rv';
     review.setAttribute('aria-label', 'Suggested edits');
@@ -481,16 +504,18 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
     editor.classList.add('is-reviewing');
 
     review.addEventListener('click', (e) => {
+      if ((e.target as Element).closest('.rv-text a')) e.preventDefault(); // it would leave the review
       const btn = (e.target as Element).closest<HTMLElement>('[data-rv-do], [data-rv-open], [data-rv-undo]');
       if (!btn) return;
       if (btn.dataset.rvOpen !== undefined) { show(edits[Number(btn.dataset.rvOpen)]); return; }
       if (btn.dataset.rvUndo !== undefined) { undo(edits[Number(btn.dataset.rvUndo)]); return; }
-      const mine = ownWords();
+      // The second click of a double click would decide on an edit nobody has read yet.
+      if (e.detail > 1 && btn.matches('[data-rv-do="yes"], [data-rv-do="no"], [data-rv-do="mine"], [data-rv-do="rest"], [data-rv-do="none"]')) return;
       switch (btn.dataset.rvDo) {
         case 'yes': case 'no': decide(btn.dataset.rvDo); break;
         case 'change': startChanging(); break;
         case 'cancel': delete current?.draft; show(current); break;
-        case 'mine': if (current && mine) { current.now = mine; current.check = ''; decide('yes'); } break;
+        case 'mine': if (current) { current.now = ownWords(); current.check = ''; decide('yes'); } break;
         case 'rest': decideRest('yes'); break;
         case 'none': decideRest('no'); break;
         case 'publish': byId('publish')?.click(); break;
@@ -500,9 +525,9 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
     // Someone's own words show on the page while they type.
     review.addEventListener('input', () => {
       if (!current?.draft) return;
-      const mine = ownWords();
-      review?.querySelector('[data-rv-do="mine"]')?.toggleAttribute('disabled', mine === null);
-      if (mine) { current.draft = mine; paint(false); }
+      current.draft = ownWords();
+      review?.querySelector('[data-rv-do="mine"]')?.toggleAttribute('disabled', !isWhole(current.draft) || !fits(current));
+      paint(false);
     });
     review.addEventListener('keydown', (e) => { // one line, as in the form
       if (e.key === 'Enter' && e.target instanceof HTMLTextAreaElement) e.preventDefault();

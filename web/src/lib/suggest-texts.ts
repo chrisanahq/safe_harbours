@@ -16,8 +16,9 @@ type Box = HTMLInputElement | HTMLTextAreaElement;
 /** A text and where it is kept. */
 export interface TextSpot extends PageText {
   box: Box;
-  /** In a formatted box: the how-manieth of its texts it is. */
+  /** In a formatted box: the how-manieth of its texts it is, and how many there are. */
   leaf: number;
+  count: number;
   /** What the box holds for it now: '' for a search title that is still the standard one. */
   raw: string;
   /** A paragraph, so someone's own wording may be more than one. */
@@ -159,12 +160,18 @@ export function leavesOf(root: Element | DocumentFragment): HTMLElement[] {
     .filter((el) => !el.closest('table, figure, blockquote') && !el.querySelector(NOT_WORDS) && el.textContent.trim() !== '');
 }
 
-/** Where a run of texts is in `leaves`: at `hint`, or else the one other place that reads the same. -1 when it is gone, or could be several. */
-export function findRun(leaves: Element[], hint: number, texts: string[]): number {
+/**
+ * Where a run of texts is in `leaves`: at `hint`, or else as far from it as texts came or
+ * went since there were `count`. -1 when it is gone or could be several: another text that
+ * happens to read the same is not it.
+ */
+export function findRun(leaves: Element[], hint: number, texts: string[], count: number): number {
   const now = leaves.map((el) => tidy(el.innerHTML));
   const fits = now.flatMap((_, i) => (texts.every((t, n) => now[i + n] === tidy(t)) ? [i] : []));
   if (fits.includes(hint)) return hint;
-  return fits.length === 1 ? fits[0] : -1;
+  const more = leaves.length - count;
+  const moved = fits.length === 1 ? fits[0] - hint : 0;
+  return moved !== 0 && Math.sign(moved) === Math.sign(more) && Math.abs(moved) <= Math.abs(more) ? fits[0] : -1;
 }
 
 /** Give links back what the words of an edit leave out (a new tab, for example). */
@@ -178,11 +185,13 @@ function keepLinks(el: Element, from: Element): void {
   }
 }
 
+type Place = Pick<TextSpot, 'leaf' | 'count'>;
+
 /** A box's contents with the run of texts `was` replaced by `now`, or null when `was` isn't there any more. */
-export function replaceTexts(value: string, hint: number, was: string[], now: string[]): string | null {
+export function replaceTexts(value: string, { leaf, count }: Place, was: string[], now: string[]): string | null {
   const root = contentsOf(value);
   const leaves = leavesOf(root);
-  const at = findRun(leaves, hint, was);
+  const at = findRun(leaves, leaf, was, count);
   if (at < 0 || now.length === 0) return null;
   const [first, ...rest] = leaves.slice(at, at + was.length);
   const old = first.cloneNode(true) as Element;
@@ -203,7 +212,8 @@ export function replaceTexts(value: string, hint: number, was: string[], now: st
 
 /** The texts in the box where someone wrote their own wording: one for a heading or list item, any number for a paragraph. */
 export function ownTexts(value: string, single: boolean): string[] {
-  const texts = leavesOf(contentsOf(value)).map((el) => tidy(el.innerHTML)).filter(Boolean);
+  // All of it, unlike leavesOf: a quotation someone pasted is their wording too.
+  const texts = [...contentsOf(value).querySelectorAll('p, h2, h3, h4, li, blockquote')].filter((el) => !el.querySelector('p, h2, h3, h4, li, blockquote')).map((el) => tidy(el.innerHTML)).filter((t) => cleanHtmlText(t) !== '');
   return single && texts.length > 1 ? [texts.join(' ')] : texts;
 }
 
@@ -223,17 +233,17 @@ export function fillBox(box: Box, value: string): void {
 }
 
 /** Is `texts` still what the box holds there? */
-export function stillThere(spot: Pick<TextSpot, 'box' | 'leaf'>, texts: string[]): boolean {
+export function stillThere(spot: Place & Pick<TextSpot, 'box'>, texts: string[]): boolean {
   if (!spot.box.isConnected) return false;
   if (!isFormatted(spot.box)) return spot.box.value.trim() === texts[0].trim();
-  return findRun(leavesOf(contentsOf(spot.box.value)), spot.leaf, texts) >= 0;
+  return findRun(leavesOf(contentsOf(spot.box.value)), spot.leaf, texts, spot.count) >= 0;
 }
 
 /** Replace `was` by `now` in its box. False when `was` isn't there any more. */
-export function replaceIn(spot: Pick<TextSpot, 'box' | 'leaf'>, was: string[], now: string[]): boolean {
+export function replaceIn(spot: Place & Pick<TextSpot, 'box'>, was: string[], now: string[]): boolean {
   if (!stillThere(spot, was)) return false;
   if (!isFormatted(spot.box)) { fillBox(spot.box, now[0]); return true; }
-  const value = replaceTexts(spot.box.value, spot.leaf, was, now);
+  const value = replaceTexts(spot.box.value, spot, was, now);
   if (value === null) return false;
   fillBox(spot.box, value);
   return true;
@@ -265,16 +275,16 @@ function textsInBox(box: Box, id: string, name: (part: string) => string, under:
     // same, the wrong one could be changed.
     const button = tokensOf(el).every((x) => x.m.startsWith('a:') || !/[\p{L}\p{N}]/u.test(x.t));
     const twice = all.indexOf(all[leaf]) !== all.lastIndexOf(all[leaf]);
-    out.push({ id: `${id}~${leaf}`, where: what, format: 'html', text: all[leaf], fixed: fixed || button || twice, box, leaf, raw: el.innerHTML, paragraph: el.localName === 'p', live: false });
+    out.push({ id: `${id}~${leaf}`, where: what, format: 'html', text: all[leaf], fixed: fixed || button || twice, box, leaf, count: leaves.length, raw: el.innerHTML, paragraph: el.localName === 'p', live: false });
   });
   // What can't be edited here, for context: Claude should know what a table already says.
   const others = [...root.querySelectorAll('table, blockquote')].map((el) => cleanHtmlText(el.innerHTML)).filter(Boolean);
-  if (others.length > 0) out.push({ id: `${id}~other`, where: 'Tables and quotes', format: 'line', text: others.join(' '), fixed: true, box, leaf: -1, raw: '', paragraph: false, live: false });
+  if (others.length > 0) out.push({ id: `${id}~other`, where: 'Tables and quotes', format: 'line', text: others.join(' '), fixed: true, box, leaf: -1, count: 0, raw: '', paragraph: false, live: false });
   return out;
 }
 
 const line = (id: string, where: string, box: Box, o: Partial<TextSpot> = {}): TextSpot =>
-  ({ id, where, format: 'line', text: box.value.trim(), fixed: false, box, leaf: 0, raw: box.value, paragraph: false, live: false, ...o });
+  ({ id, where, format: 'line', text: box.value.trim(), fixed: false, box, leaf: 0, count: 0, raw: box.value, paragraph: false, live: false, ...o });
 
 const label = (f: FieldSpec): string => f.l.replace(/ \(.*\)$/, '');
 const isHeading = (f: FieldSpec): boolean => f.seo === 'h1' || f.seo === 'h2';

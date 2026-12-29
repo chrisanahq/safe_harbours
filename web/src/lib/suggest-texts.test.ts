@@ -49,11 +49,13 @@ describe('the texts of a formatted box', () => {
   it('are found again wherever they are now, but never guessed', () => {
     const div = document.createElement('div');
     div.innerHTML = '<p>Same</p><p>Other</p><p>Same</p>';
-    expect(findRun(leavesOf(div), 2, ['Same'])).toBe(2);
-    expect(findRun(leavesOf(div), 0, ['Same'])).toBe(0);
-    expect(findRun(leavesOf(div), 5, ['Other'])).toBe(1);
-    expect(findRun(leavesOf(div), 1, ['Same'])).toBe(-1); // it could be either
-    expect(findRun(leavesOf(div), 0, ['Gone'])).toBe(-1);
+    expect(findRun(leavesOf(div), 2, ['Same'], 3)).toBe(2);
+    expect(findRun(leavesOf(div), 0, ['Same'], 3)).toBe(0);
+    expect(findRun(leavesOf(div), 1, ['Same'], 3)).toBe(-1); // it could be either
+    expect(findRun(leavesOf(div), 0, ['Other'], 2)).toBe(1); // a paragraph was added above it
+    expect(findRun(leavesOf(div), 2, ['Other'], 4)).toBe(1); // or one was taken away
+    expect(findRun(leavesOf(div), 0, ['Other'], 3)).toBe(-1); // nothing came or went, so this is another one
+    expect(findRun(leavesOf(div), 0, ['Gone'], 3)).toBe(-1);
   });
 
   it('leave a paragraph with a picture in it alone', () => {
@@ -61,20 +63,20 @@ describe('the texts of a formatted box', () => {
   });
 
   it('change one at a time: everything else stays exactly as it was', () => {
-    const changed = replaceTexts(body, 1, ['First <strong>one</strong>.'], ['A <strong>new</strong> one.']);
+    const changed = replaceTexts(body, { leaf: 1, count: 9 }, ['First <strong>one</strong>.'], ['A <strong>new</strong> one.']);
     expect(changed).toBe(body.replace('First <b>one</b>.', 'A <strong>new</strong> one.'));
-    expect(replaceTexts(changed ?? '', 1, ['A <strong>new</strong> one.'], ['First <b>one</b>.'])).toBe(body);
-    expect(replaceTexts(body, 1, ['Not there'], ['x'])).toBeNull();
+    expect(replaceTexts(changed ?? '', { leaf: 1, count: 9 }, ['A <strong>new</strong> one.'], ['First <b>one</b>.'])).toBe(body);
+    expect(replaceTexts(body, { leaf: 1, count: 9 }, ['Not there'], ['x'])).toBeNull();
   });
 
   it('may become several paragraphs, and go back to one', () => {
-    const two = replaceTexts('<p>A</p><p>B</p>', 0, ['A'], ['One', 'Two']);
+    const two = replaceTexts('<p>A</p><p>B</p>', { leaf: 0, count: 9 }, ['A'], ['One', 'Two']);
     expect(two).toBe('<p>One</p><p>Two</p><p>B</p>');
-    expect(replaceTexts(two ?? '', 0, ['One', 'Two'], ['A'])).toBe('<p>A</p><p>B</p>');
+    expect(replaceTexts(two ?? '', { leaf: 0, count: 9 }, ['One', 'Two'], ['A'])).toBe('<p>A</p><p>B</p>');
   });
 
   it('keep a link opening in a new tab', () => {
-    expect(replaceTexts('<p>See <a href="/x" target="_blank" rel="noopener">this</a></p>', 0, ['See <a href="/x">this</a>'], ['Read <a href="/x">this one</a>']))
+    expect(replaceTexts('<p>See <a href="/x" target="_blank" rel="noopener">this</a></p>', { leaf: 0, count: 9 }, ['See <a href="/x">this</a>'], ['Read <a href="/x">this one</a>']))
       .toBe('<p>Read <a href="/x" target="_blank" rel="noopener">this one</a></p>');
   });
 
@@ -88,5 +90,6 @@ describe('the texts of a formatted box', () => {
     expect(ownTexts('<p>One</p><p><br></p><p>Two</p>', false)).toEqual(['One', 'Two']);
     expect(ownTexts('<p>One</p><p>Two</p>', true)).toEqual(['One Two']);
     expect(ownTexts('<p><br></p>', false)).toEqual([]);
+    expect(ownTexts('<p>Thanks.</p><blockquote>We have evening <b>times</b>.</blockquote>', false)).toEqual(['Thanks.', 'We have evening <strong>times</strong>.']);
   });
 });

@@ -64,6 +64,24 @@ describe('Claude’s answer', () => {
     expect(kept('See <a href="/training"></a> and <a href="/support">support</a>.')).toBe(0);
   });
 
+  it('drops an edit that leaves a link open, which would add one', () => {
+    const none: AiEditsInput = { ...input, texts: [{ id: 'a', where: '', format: 'html', text: 'Read more.', fixed: false }] };
+    expect(readAiEdits(answer([edit('a', 'Read <a href="/info">more')]), none, 'm')?.edits).toEqual([]);
+  });
+
+  it('drops an edit that changes, adds or loses an e-mail address or a phone number', () => {
+    const contact: AiEditsInput = { ...input, texts: [
+      { id: 'a', where: '', format: 'html', text: 'Write to <a href="mailto:info@example.org">info@example.org</a> or call 905-555-0100.', fixed: false },
+      { id: 'b', where: '', format: 'line', text: 'Call us any time.', fixed: false },
+    ] };
+    const kept = (id: string, text: string) => readAiEdits(answer([edit(id, text)]), contact, 'm')?.edits.length;
+    expect(kept('a', 'Call (905) 555-0100, or e-mail <a href="mailto:info@example.org">info@example.org</a>.')).toBe(1);
+    expect(kept('a', 'Write to <a href="mailto:info@example.org">help@example.org</a> or call 905-555-0100.')).toBe(0);
+    expect(kept('a', 'Write to <a href="mailto:info@example.org">us</a> or call 905-555-0100.')).toBe(0);
+    expect(kept('a', 'Write to <a href="mailto:info@example.org">info@example.org</a> or call 905-555-0199.')).toBe(0);
+    expect(kept('b', 'Call us any time at 905 555 0100.')).toBe(0);
+  });
+
   it('drops markup without words', () => {
     const plain: AiEditsInput = { ...input, texts: [{ id: 'a', where: '', format: 'html', text: 'Some words.', fixed: false }] };
     for (const text of ['<br>', '<strong> </strong>', '&nbsp;']) expect(readAiEdits(answer([edit('a', text)]), plain, 'm')?.edits).toEqual([]);
@@ -108,7 +126,11 @@ describe('newNumber', () => {
     ['$1,200 a month', '1200 dollars', ''],
     ['About 95% of families', 'families', '95% of'],
     ['Applicants must be eighteen or older', 'Applicants', 'eighteen or'],
-    ['Seventy families', '70 families', 'Seventy families'],
+    ['Seventy families', '70 families', ''],
+    ['90 days', 'ninety days', ''],
+    ['We train twenty-five people', 'twenty people in five towns', 'twenty-five people'],
+    ['We train twenty one people', '20 people', 'twenty one people'],
+    ['Twenty-five people', '25 people', ''],
     ['One of our workers', 'workers', ''],
     ['Someone', '', ''],
   ])('%s / %s → %s', (after, page, found) => { expect(newNumber(after, page)).toBe(found); });

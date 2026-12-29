@@ -188,13 +188,18 @@ function buildUserPrompt(input: AiEditsInput): string {
 
 const linksIn = (html: string) =>
   [...html.matchAll(/<a\b[^>]*?\shref=(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => ({ to: m[2].replace(/&amp;/g, '&'), words: cleanHtmlText(m[3]).toLowerCase() }));
-/** The same links in the same order, each with words, and none with the words of another one. */
+/** The same links in the same order, each closed and with words, and none with the words of another one. */
 function sameLinks(before: string, after: string): boolean {
   const [old, now] = [linksIn(before), linksIn(after)];
-  return old.length === now.length
+  return old.length === now.length && now.length === (after.match(/<a\b/gi) ?? []).length
     && now.every((link, i) => link.words !== '' && link.to === old[i].to && !old.some((o) => o.to !== link.to && o.words === link.words));
 }
 const BLOCK_TAG = /<(?:p|h[1-6]|ul|ol|li|table|blockquote|hr)\b/i;
+
+// An e-mail address or a phone number, wherever it is written.
+const CONTACT = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\+?\d[\d\s().-]{7,}\d/g;
+const contactsIn = (words: string): string =>
+  (words.match(CONTACT) ?? []).map((c) => (c.includes('@') ? c.toLowerCase() : c.replace(/\D/g, ''))).sort().join(' ');
 
 /** Claude's new wording for a text with formatting, or '' when it isn't one text with words, or its links differ. */
 function cleanInline(raw: string, before: string): string {
@@ -202,13 +207,17 @@ function cleanInline(raw: string, before: string): string {
   return BLOCK_TAG.test(inner) || !cleanHtmlText(inner) || !sameLinks(before, inner) ? '' : inner;
 }
 
-// Numbers, as digits or as a word. "One" is left out: it is hardly ever a number.
-const NUMBER_WORDS = ['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
-const NUMBER = new RegExp(String.raw`\$?\d+(?:[.,:/]\d+)*%?|\b(?:${NUMBER_WORDS.join('|')}|thirty|forty|fifty|sixty|seventy|eighty|ninety|half|dozens?|hundreds?|thousands?|millions?)\b`, 'gi');
-const plainNumber = (n: string): string => {
-  const word = NUMBER_WORDS.indexOf(n.toLowerCase());
-  return word >= 0 ? String(word + 2) : n.toLowerCase().replace(/[$,]/g, '');
-};
+// Numbers, as digits or in words ("twenty-five"). "One" is left out: it is hardly ever a number.
+const ONES = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+const TEENS = ['ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+const NUMBER = new RegExp(String.raw`\$?\d+(?:[.,:/]\d+)*%?|\b(?:(?:${TENS.join('|')})(?:[\s-](?:${ONES.join('|')}))?|${[...TEENS, ...ONES.slice(1)].join('|')}|half|dozens?|hundreds?|thousands?|millions?)\b`, 'gi');
+function plainNumber(found: string): string {
+  const [first, second = ''] = found.toLowerCase().split(/[\s-]/);
+  if (TENS.includes(first)) return String((TENS.indexOf(first) + 2) * 10 + ONES.indexOf(second) + 1);
+  if (TEENS.includes(first)) return String(TEENS.indexOf(first) + 10);
+  return ONES.includes(first) ? String(ONES.indexOf(first) + 1) : first.replace(/[$,]/g, '');
+}
 const numbersIn = (words: string): Set<string> => new Set((words.match(NUMBER) ?? []).map(plainNumber));
 
 /** The first number in `after` that the page doesn't have, with the word that follows it: '30 hours'. */
@@ -239,7 +248,7 @@ export function readAiEdits(answer: unknown, input: AiEditsInput, model: string)
     let after = of.format === 'html' ? cleanInline(str(e.text), of.text) : cleanPlainText(e.text, 1000);
     // The site adds its name to an article's title itself.
     if (input.kind === 'article' && of.id === 'title') after = after.replace(/\s*\|\s*Safe Harbours$/i, '');
-    if (!after || after === of.text) continue;
+    if (!after || after === of.text || contactsIn(cleanHtmlText(after)) !== contactsIn(cleanHtmlText(of.text))) continue;
     edits.set(of.id, { id: of.id, text: after, why: cleanPlainText(e.why, 300), check: checkNote(after, page, e.newFact) });
   }
   const questions = (input.takesQuestions && Array.isArray(answer.questions) ? answer.questions : []).filter(isRecord).flatMap((q) => {
