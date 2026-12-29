@@ -153,6 +153,9 @@ describe('asking Claude', () => {
     expect(content).toContain('[s0.heading] Page title (line)\nAbout Fostering');
     expect(content).toContain('[s1.items0.quote] Quote (keep)');
     expect(content).toContain('- Wording is very general.');
+    // The owner, 2026-12-29: "our agency isn't limited to just Hamilton, Ontario. That's just where our office is."
+    expect(body.system).toContain('isn\'t limited to Hamilton');
+    expect(body.system).not.toMatch(/agency in Hamilton/);
     // Every object of the schema names all its parts and allows no others, as the API asks.
     const objects = (s: unknown): Record<string, unknown>[] => (s && typeof s === 'object' ? [...('properties' in s ? [s as Record<string, unknown>] : []), ...Object.values(s).flatMap(objects)] : []);
     const all = objects((body.output_config as { format: { schema: unknown } }).format.schema);
