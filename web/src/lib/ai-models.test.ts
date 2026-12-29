@@ -3,29 +3,30 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { env } from '../../test/cloudflare-workers';
 import { testDb } from '../../test/d1';
 import { GET as models } from '../pages/api/admin/seo/ai-models';
-import { POST as review } from '../pages/api/admin/seo/ai-review';
+import { POST as suggest } from '../pages/api/admin/seo/ai-edits';
 import { POST as saveSettings } from '../pages/api/admin/settings';
+import { resetAiRateLimit } from './ai-edits';
 import { AI_MODEL_KEY, DEFAULT_AI_REVIEW_MODEL, listAiModels, menuModels, resolveAiModel } from './ai-models';
-import { resetAiRateLimit } from './ai-review';
 import { getSettingsStrict, setSettings } from './content';
 
 /** A model as Anthropic lists it, with the fields the menu reads. */
 const model = (id: string, line: string | null, about: Record<string, unknown> = {}) => ({
   type: 'model', id, line, display_name: id.replace(/-/g, ' '), lifecycle: 'active',
-  capabilities: { effort: { supported: true, low: { supported: true } } }, ...about,
+  capabilities: { effort: { supported: true, medium: { supported: true } }, structured_outputs: { supported: true } }, ...about,
 });
 const LIST = { data: [
   model('claude-opus-9', 'opus', { display_name: 'Claude <b>Opus 9</b>' }),
   model('claude-haiku-9', 'haiku'),
   model('claude-opus-8', 'opus'),
   model('claude-opus-7', 'opus', { lifecycle: 'deprecated' }),
-  model('claude-haiku-4-5', 'haiku', { capabilities: { effort: { supported: false, low: { supported: false } } } }),
+  model('claude-haiku-4-5', 'haiku', { capabilities: { effort: { supported: false, medium: { supported: false } } } }),
   model('claude-odd', null, { capabilities: null }),
+  model('claude-no-set-form', null, { capabilities: { effort: { supported: true, medium: { supported: true } }, structured_outputs: { supported: false } } }),
   model('claude-new-kind', null),
 ] };
 
 describe('the menu of models', () => {
-  it('keeps the models a review can use, and marks the newest of each kind', () => {
+  it('keeps the models that can suggest edits, and marks the newest of each kind', () => {
     expect(menuModels(LIST)).toEqual([
       { id: 'claude-opus-9', name: 'Claude Opus 9', newest: true },
       { id: 'claude-haiku-9', name: 'claude haiku 9', newest: true },
@@ -65,7 +66,7 @@ describe('picking a model in Settings', () => {
     Object.assign(env, { DB: testDb().d1, ADMIN_TOKEN: 'pw', ANTHROPIC_API_KEY: 'sk-ant-test' });
     vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
       asked.push({ url, ...(typeof init?.body === 'string' ? { model: (JSON.parse(init.body) as { model: unknown }).model } : {}) });
-      const reply = { stop_reason: 'end_turn', content: [{ type: 'text', text: '{"summary":"Fine."}' }] };
+      const reply = { stop_reason: 'end_turn', content: [{ type: 'text', text: '{"summary":"Fine.","edits":[],"questions":[],"tips":[]}' }] };
       return Promise.resolve(new Response(JSON.stringify(url.includes('/v1/models') ? LIST : reply)));
     });
   });
@@ -74,14 +75,14 @@ describe('picking a model in Settings', () => {
     for (const k of ['DB', 'ADMIN_TOKEN', 'ANTHROPIC_API_KEY', 'AI_REVIEW_MODEL']) Reflect.deleteProperty(env, k);
   });
 
-  const call = async (route: typeof review, body?: unknown, signedIn = true) => {
+  const call = async (route: typeof suggest, body?: unknown, signedIn = true) => {
     const request = new Request('https://x.example/api', {
       method: body === undefined ? 'GET' : 'POST', headers: signedIn ? { cookie: 'sh_admin=pw' } : {}, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const res = await route({ request } as APIContext);
     return { status: res.status, body: await res.json<Record<string, unknown>>() };
   };
-  const page = { kind: 'page', path: '/about-fostering', title: 'About Fostering', plainText: 'Fostering in Ontario.' };
+  const page = { kind: 'page', path: '/about-fostering', texts: [{ id: 's0.heading', where: 'Page title', format: 'line', text: 'About Fostering' }] };
 
   it('lists the models for a signed-in editor only', async () => {
     expect((await call(models, undefined, false)).status).toBe(401);
@@ -101,19 +102,19 @@ describe('picking a model in Settings', () => {
     expect((await getSettingsStrict())[AI_MODEL_KEY]).toBe('claude-opus-9');
   });
 
-  it('reviews with the pick, before that with AI_REVIEW_MODEL, and before that with the default', async () => {
-    await call(review, page);
+  it('asks the picked model, before that with AI_REVIEW_MODEL, and before that with the default', async () => {
+    await call(suggest, page);
     Object.assign(env, { AI_REVIEW_MODEL: 'claude-haiku-9' });
-    await call(review, page);
+    await call(suggest, page);
     await setSettings({ [AI_MODEL_KEY]: 'claude-opus-9' });
-    expect((await call(review, page)).body).toMatchObject({ ok: true, review: { model: 'claude-opus-9' } });
+    expect((await call(suggest, page)).body).toMatchObject({ ok: true, result: { model: 'claude-opus-9' } });
     expect(asked.map((a) => a.model)).toEqual([DEFAULT_AI_REVIEW_MODEL, 'claude-haiku-9', 'claude-opus-9']);
   });
 
   it('sends nothing when the settings can’t be read', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     Reflect.deleteProperty(env, 'DB');
-    expect((await call(review, page)).status).toBe(503);
+    expect((await call(suggest, page)).status).toBe(503);
     expect(asked).toEqual([]);
   });
 });

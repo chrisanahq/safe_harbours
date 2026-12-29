@@ -313,7 +313,7 @@ runs `.github/workflows/deploy.yml`: `npm ci --ignore-scripts`,
   each enquiry to FileDrop `FILEDROP_URL` and `FILEDROP_CONNECTION_CODE` (set both, or
   neither: a code without an address sends an alert on every enquiry), optional
   `ALERT_TO`; for job applications `HR_TO` and, once FileDrop's job applicants
-  are live, `FILEDROP_JOB_APPLICATIONS=on`; for “Ask AI to review” `ANTHROPIC_API_KEY`; for the editing console `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`; optional `CF_PURGE_TOKEN`
+  are live, `FILEDROP_JOB_APPLICATIONS=on`; for “Suggest edits” `ANTHROPIC_API_KEY`; for the editing console `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`; optional `CF_PURGE_TOKEN`
   and `CF_ZONE_ID` for a global cache purge on publish. Leave `ADMIN_TOKEN` unset
   in production: it is the local sign-in password. (It is refused once both
   Access settings are present, but a Worker with the password and without Access

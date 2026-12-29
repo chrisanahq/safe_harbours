@@ -40,7 +40,7 @@ CONTACT_FROM=Safe Harbours <noreply@safeharbours.ca>
 # in through Cloudflare Access; once that is configured the password is refused.
 ADMIN_TOKEN=change-me-to-a-long-random-string
 
-# Optional: "Ask AI to review" button in /admin's Search & AI panel (lib/ai-review.ts).
+# Optional: the "Suggest edits" button in /admin's Search & AI panel (lib/ai-edits.ts).
 # Off while ANTHROPIC_API_KEY is unset; the instant local Search & AI checks still work.
 # Production: set ANTHROPIC_API_KEY via `wrangler secret put ANTHROPIC_API_KEY`.
 # ANTHROPIC_API_KEY=

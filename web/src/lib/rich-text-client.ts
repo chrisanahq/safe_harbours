@@ -182,23 +182,26 @@ function attach(rt: Element) {
 
   // Seed from the stored HTML, THEN start tracking — so the initial seed can
   // never create a spurious draft just by opening the page.
+  const $fill = (html: string) => {
+    const root = $getRoot();
+    root.clear();
+    if (!html) return;
+    const dom = new DOMParser().parseFromString(html, 'text/html');
+    const nodes = $generateNodesFromDOM(editor, dom);
+    root.select();
+    $insertNodes(nodes);
+    // Leave no cursor behind: it would take the focus and scroll the form down to
+    // whichever box was filled last, every time a page is opened.
+    $setSelection(null);
+  };
   const initial = (value.value || '').trim();
-  editor.update(
-    () => {
-      const root = $getRoot();
-      root.clear();
-      if (initial) {
-        const dom = new DOMParser().parseFromString(initial, 'text/html');
-        const nodes = $generateNodesFromDOM(editor, dom);
-        root.select();
-        $insertNodes(nodes);
-        // Leave no cursor behind: it would take the focus and scroll the form down to
-        // whichever box was filled last, every time a page is opened.
-        $setSelection(null);
-      }
-    },
-    { onUpdate: () => { startTracking(); startHistory(); } },
-  );
+  editor.update(() => { $fill(initial); }, { onUpdate: () => { startTracking(); startHistory(); } });
+  // New contents from outside (an accepted edit, lib/suggest-texts.ts): written to the form
+  // at once, and one step to undo.
+  el.addEventListener('rt-set', (e) => {
+    const html = (e as CustomEvent<string>).detail;
+    editor.update(() => { $fill(html); }, { discrete: true, tag: HISTORY_PUSH_TAG });
+  });
 
   // Links: the box shows where the link goes now, takes an address the way people
   // type one (completeUrl), and says so when it can't be used.

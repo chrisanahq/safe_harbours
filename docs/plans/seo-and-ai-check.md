@@ -28,6 +28,9 @@ title & description, and per-page focus phrases) live in the existing `settings`
 key/value table under `seo_meta` (JSON), matching `marketing_pixels` and
 `form_conversions`.
 
+> **Since then:** “Suggest edits” replaced the “Ask AI to review” tips described below. See
+> [suggest-edits.md](suggest-edits.md).
+
 ## Walkthrough diagram
 
 ```mermaid
@@ -45,10 +48,10 @@ flowchart LR
 | Saved SEO metadata (`seo_meta` in `settings`) | `web/src/lib/seo-meta.ts`, `web/src/lib/main-page-meta.ts` | Validates & cleans custom main-page title/description and per-page focus phrases; finds duplicate focus phrases; carries entries across address changes (`lib/page-actions.ts`). |
 | Shared Search + AI checker | `web/src/lib/seo-check.ts` | Pure TypeScript, zero Worker/Node deps. Extracts text, headings, paragraphs, lists, FAQs, images, links, and schema cues from blocks or articles. Runs identically in the browser editor, `/admin/seo`, and Vitest. |
 | Structured data builders | `web/src/lib/structured-data.ts` | Pure Schema.org JSON-LD builders for `Organization` (with `@id`), `Article`, `FAQPage`, and `BreadcrumbList`. |
-| Anthropic AI review | `web/src/lib/ai-review.ts`, `web/src/pages/api/admin/seo/ai-review.ts` | Calls Anthropic Messages API (the model picked in `/admin/settings`, else the Worker setting `AI_REVIEW_MODEL`, else `claude-sonnet-5-6`) using `ANTHROPIC_API_KEY` Worker secret. Only sends visible page text when clicked; caps input size; rate-limited per isolate; returns structured JSON tips + copy/apply suggestions. |
-| Model menu | `web/src/lib/ai-models.ts`, `web/src/pages/api/admin/seo/ai-models.ts`, `web/src/pages/admin/settings.astro` | The options are Anthropic's own list (`GET /v1/models`, free, sends only the key), read when Settings opens. Leaves out models being retired and those without the low effort a review asks for. The pick is `ai_review_model` in the `settings` table. |
+| Claude's new wording | see [suggest-edits.md](suggest-edits.md) | “Suggest edits” in the live editor panel. Uses the model picked in `/admin/settings`, else the Worker setting `AI_REVIEW_MODEL`, else `claude-sonnet-5-6`. |
+| Model menu | `web/src/lib/ai-models.ts`, `web/src/pages/api/admin/seo/ai-models.ts`, `web/src/pages/admin/settings.astro` | The options are Anthropic's own list (`GET /v1/models`, free, sends only the key), read when Settings opens. Leaves out models being retired, and those without the effort setting or the set form of answer that “Suggest edits” asks for. The pick is `ai_review_model` in the `settings` table. |
 | Admin SEO save endpoint | `web/src/pages/api/admin/seo.ts` | Authed, strict settings read before write, flushes edge cache for edited main pages. |
-| Live editor panel | `web/src/components/SeoPanel.astro`, `web/src/lib/seo-panel-client.ts` | Mounted in main-page (except `menu`), campaign-page, and article editors. Scores on its top line; inside, what needs attention first (passed checks are folded away), then the search-result preview with the main-page title/description and focus phrase (+ duplicate warning), then "Ask AI to review". |
+| Live editor panel | `web/src/components/SeoPanel.astro`, `web/src/lib/seo-panel-client.ts` | Mounted in main-page (except `menu`), campaign-page, and article editors. Scores on its top line; inside, what needs attention first (passed checks are folded away), then the search-result preview with the main-page title/description and focus phrase (+ duplicate warning), then "Suggest edits". |
 | Site-wide Search & AI overview | `web/src/pages/admin/seo/index.astro` | Strict reads (`notLoaded` on failure), a list of every page grouped by type with its Search & AI scores. Beside it, the state of the whole site and "What to fix first" (`siteFixes` in `lib/seo-audit.ts`): each problem once, with its number of pages; picking one narrows the list. What the site does by itself (crawlers, indexes, structured data) is at the bottom. The marks are shared with the panel in `web/src/styles/seo-status.css`. |
 | Public signals | `web/src/layouts/ThemeLayout.astro`, `web/public/robots.txt`, `web/src/lib/llms-txt.ts`, `web/src/lib/sitemap.ts`, public `.astro` pages | Applies main-page SEO overrides, per-article `og:image`/`og:type`, JSON-LD schemas, `Claude-SearchBot`/`Claude-User`/`Perplexity-User` in `robots.txt`, public campaign pages in `/llms.txt`, and `lastmod` in `/sitemap.xml`. |
 

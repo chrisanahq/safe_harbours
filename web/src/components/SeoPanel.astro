@@ -3,10 +3,11 @@
 // Shows the live Search (Yoast-style) and AI citation scores right on its summary
 // bar even while collapsed. Expands to what needs attention first (what already
 // passes is folded away), then the live search-result preview with the fields that
-// change it, and the optional "Ask AI to review" button powered by Anthropic Claude.
+// change it, and "Suggest edits" (lib/suggest-edits-client.ts).
 import type { KindAndBody } from '../lib/blocks';
 import { todayInOrg } from '../lib/dates';
 import type { OtherPhraseEntry } from '../lib/seo-audit';
+import { LEGAL_PAGES } from '../lib/seo-check';
 import { MAX_FOCUS_PHRASE, MAX_SEO_DESCRIPTION, MAX_SEO_TITLE, type PageSeoMeta, type SeoKind } from '../lib/seo-meta';
 import { jsonForScript } from '../lib/script-json';
 import { workerSetting } from '../lib/worker-env';
@@ -52,6 +53,7 @@ const {
 } = Astro.props;
 
 const aiConfigured = workerSetting('ANTHROPIC_API_KEY') !== '';
+const legal = kind === 'page' && LEGAL_PAGES.has(item);
 
 const savedEntry: PageSeoMeta = {
   ...(editableMeta && customTitle ? { title: customTitle } : {}),
@@ -74,7 +76,6 @@ const config = {
   today: todayInOrg(),
   ...(publishedArticleSlugs ? { publishedArticleSlugs } : {}),
   otherPhrases,
-  aiConfigured,
   ...(initialBlocks ? { initialBlocks } : {}),
 };
 
@@ -174,16 +175,19 @@ const CHECKS = [
     <p class="seo-note" id="seo-dup-note" role="status" hidden></p>
   </section>
 
-  <section class="seo-part" aria-labelledby="seo-head-review">
+  <section class="seo-part" aria-labelledby="seo-head-edits">
     <div class="seo-part__head">
-      <h3 id="seo-head-review">Ask AI to review</h3>
-      {aiConfigured && <button type="button" class="btn btn--ghost seo-ask" id="seo-ai-btn">Review this page</button>}
+      <h3 id="seo-head-edits">Better wording</h3>
+      {aiConfigured && !legal && <button type="button" class="btn btn--ghost seo-ask" id="seo-ai-btn">Suggest edits</button>}
     </div>
     <p class="seo-hint muted">
-      {aiConfigured
-        ? 'Sends only this page’s text to Claude when you click, for deeper tips and draft wording you can copy or apply.'
-        : <Fragment>Not turned on yet. <a href="/admin/seo#auto-title">How to turn it on</a></Fragment>}
+      {legal
+        ? 'Not offered on this page, because its words are legal text.'
+        : aiConfigured
+        ? 'Sends this page’s text to Claude, and shows its edits for you to accept, change or discard.'
+        : <Fragment>“Suggest edits” is not turned on yet. <a href="/admin/seo#auto-title">How to turn it on</a></Fragment>}
     </p>
+    <p class="seo-hint" id="seo-ai-status" role="status" hidden></p>
     <p class="seo-error" id="seo-ai-error" role="alert" hidden></p>
     <div class="seo-ai-output" id="seo-ai-output" hidden></div>
   </section>
@@ -308,6 +312,7 @@ const CHECKS = [
   .seo-note { color: var(--warn); background: var(--warn-bg); }
   .seo-error { color: var(--danger); background: var(--danger-bg); }
 
+  .seo-panel :global(.seo-again) { padding: 0.2rem 0.55rem; font-size: 0.82rem; }
   .seo-ask { margin-left: auto; padding: 0.35rem 0.8rem; font-size: 0.88rem; }
   .seo-stats { margin: 0; padding: 0.6rem 1.1rem; border-top: 1px solid var(--line); font-size: 0.82rem; }
 
@@ -315,94 +320,6 @@ const CHECKS = [
     display: grid;
     gap: 0.65rem;
     font-size: 0.88rem;
-  }
-
-  .seo-panel :global(.seo-ai-summary) {
-    margin: 0;
-    font-weight: 600;
-    color: var(--brand-deep);
-  }
-
-  .seo-panel :global(.seo-subhead) {
-    margin: 0.4rem 0 0;
-    font-size: 0.86rem;
-    color: var(--brand-deep);
-  }
-
-  .seo-panel :global(.seo-ai-tips) {
-    margin: 0;
-    padding-left: 1.15rem;
-    display: grid;
-    gap: 0.3rem;
-  }
-
-  .seo-panel :global(.seo-ai-cards) {
-    display: grid;
-    gap: 0.55rem;
-  }
-
-  .seo-panel :global(.seo-ai-card) {
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 0.65rem 0.75rem;
-    display: grid;
-    gap: 0.35rem;
-  }
-
-  .seo-panel :global(.seo-ai-card__head) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.4rem;
-  }
-
-  .seo-panel :global(.seo-ai-card__title) {
-    font-size: 0.84rem;
-    font-weight: 700;
-    color: var(--brand-deep);
-  }
-
-  .seo-panel :global(.seo-ai-card__actions) {
-    display: flex;
-    gap: 0.3rem;
-  }
-
-  .seo-panel :global(.seo-ai-card__btn) {
-    font-size: 0.82rem;
-    padding: 0.2rem 0.55rem;
-  }
-
-  .seo-panel :global(.seo-ai-card__text) {
-    margin: 0;
-    font-size: 0.86rem;
-    color: var(--ink);
-  }
-
-  .seo-panel :global(.seo-ai-questions) {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: 0.35rem;
-  }
-
-  .seo-panel :global(.seo-ai-question) {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    padding: 0.4rem 0.6rem;
-    font-size: 0.84rem;
-  }
-
-  .seo-panel :global(.seo-ai-foot) {
-    margin: 0;
-    font-size: 0.8rem;
   }
 
   @media (width <= 520px) {

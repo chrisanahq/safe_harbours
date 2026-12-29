@@ -23,7 +23,7 @@ already in the repo.
 | Resources | `/admin/articles`, `/admin/articles/<slug>` | Blog/resource articles |
 | Search & AI | `/admin/seo` | Site-wide SEO & AI-citation overview; live panel also inside each page & article editor |
 | Redirects | `/admin/redirects` | Old→new same-origin redirects |
-| Settings | `/admin/settings` | Google tag IDs, marketing pixels, form conversions, the Claude model for “Ask AI to review” |
+| Settings | `/admin/settings` | Google tag IDs, marketing pixels, form conversions, the Claude model for “Suggest edits” |
 
 Pages, campaign pages and articles are **draft → publish**: edits autosave to a private `draft`; the public
 site reads `published`; **Publish** copies draft→published and flushes the edge
@@ -72,8 +72,9 @@ description.
 | "Publish later" | `lib/later.ts` (tests on a real SQLite: `lib/later.test.ts`), `components/EditorHead.astro` (the top of all three editors), `public/assets/page-actions.js` (tests: `lib/publish-later-box.test.ts`), `pages/api/admin/later.ts`; the look on a visit is in `middleware.ts` |
 | The formatted text box | `lib/rich-text-client.ts` (Lexical; undo, links, dividing lines), `lib/word-paste.ts` |
 | Admin shell / editors | `layouts/AdminLayout.astro`, `pages/admin/**` |
-| Search & AI evaluation, structured data, and optional Claude review | `lib/seo-check.ts`, `lib/seo-meta.ts`, `lib/main-page-meta.ts`, `lib/seo-audit.ts`, `lib/structured-data.ts`, `lib/ai-review.ts`, `lib/ai-models.ts`, `components/SeoPanel.astro`, `lib/seo-panel-client.ts`, `styles/seo-status.css`, `pages/admin/seo/index.astro`, `pages/api/admin/seo.ts`, `pages/api/admin/seo/ai-review.ts`, `pages/api/admin/seo/ai-models.ts` |
-| Write endpoints | `pages/api/admin/{blocks,publish,settings,seo,seo/ai-review,upload,pages,pages/publish,redirects,articles,articles/publish,versions,page-actions,later}.ts` (plus `login.ts` and `logout.ts` for the local password sign-in) |
+| Search & AI evaluation and structured data | `lib/seo-check.ts`, `lib/seo-meta.ts`, `lib/main-page-meta.ts`, `lib/seo-audit.ts`, `lib/structured-data.ts`, `components/SeoPanel.astro`, `lib/seo-panel-client.ts`, `styles/seo-status.css`, `pages/admin/seo/index.astro`, `pages/api/admin/seo.ts` |
+| “Suggest edits”: Claude's new wording for a page, as tracked changes to accept, change or discard (rules: [plans/suggest-edits.md](plans/suggest-edits.md)) | `lib/ai-edits.ts`, `lib/ai-models.ts`, `pages/api/admin/seo/ai-edits.ts`, `pages/api/admin/seo/ai-models.ts`, `lib/suggest-texts.ts`, `lib/suggest-edits-client.ts`, `styles/suggest-edits.css` (tests: `lib/ai-edits.test.ts`, `lib/suggest-texts.test.ts`, `lib/suggest-edits-client.test.ts`) |
+| Write endpoints | `pages/api/admin/{blocks,publish,settings,seo,seo/ai-edits,upload,pages,pages/publish,redirects,articles,articles/publish,versions,page-actions,later}.ts` (plus `login.ts` and `logout.ts` for the local password sign-in) |
 | Tag / pixel / conversion injection | `layouts/ThemeLayout.astro` |
 | Consent gating | `components/ConsentBanner.astro` (Google Consent Mode v2 + a `sh-consent-granted` event) |
 | Edge cache + flush | `middleware.ts`, `lib/cache.ts`, `lib/cache-key.ts` |
@@ -184,6 +185,8 @@ form's cards, list items and boxes (`matchPage` in `composer.js`):
   put in its box in the form, which saves it as if it was typed there.
 - **Formatted text** (`rich`) is edited in its box only: a click opens the box with
   the cursor at the same word.
+- **While “Suggest edits” is open** the page only shows the marks: nothing can be typed on it
+  (`freeze` in `lib/suggest-edits-client.ts`), or the marks would be saved with the words.
 - A new component needs only those marks. A text with a `data-cms-field` must be
   drawn exactly as stored, with nothing added inside the element.
 - While a section that was added, moved or removed is still being saved, the page

@@ -3,12 +3,12 @@
 // reuses window.shEl / window.shCollectBlocks / window.shCollectMeta /
 // window.shCollectArticle, serializes atomic SEO saves with `expected` + `mine`
 // (for lost-reply and mid-save keepalive recovery), coordinates with
-// editor-save.js via window.shRegisterSaver, and wires "Ask AI to review".
-import type { AiReviewResult } from './ai-review';
+// editor-save.js via window.shRegisterSaver, and starts "Suggest edits".
 import type { KindAndBody } from './blocks';
 import type { OtherPhraseEntry } from './seo-audit';
-import { evaluateSeo, scoreWords, STATUS_WORDS, type CategorySummary, type EvaluateInput, type SeoCheckId, type SeoCheckItem, type SeoReport } from './seo-check';
+import { evaluateSeo, scoreWords, STATUS_WORDS, type CategorySummary, type EvaluateInput, type SeoCheckId, type SeoCheckItem } from './seo-check';
 import { normalizePhrase, sameSeoEntry, type PageSeoMeta, type SeoKind } from './seo-meta';
+import { initSuggestEdits } from './suggest-edits-client';
 
 interface SeoPanelConfig {
   kind: SeoKind;
@@ -25,7 +25,6 @@ interface SeoPanelConfig {
   today: string;
   publishedArticleSlugs?: string[];
   otherPhrases: OtherPhraseEntry[];
-  aiConfigured: boolean;
   initialBlocks?: KindAndBody[];
 }
 
@@ -195,109 +194,6 @@ function buildEvaluateInput(cfg: SeoPanelConfig): EvaluateInput {
   };
 }
 
-function setFieldValue(target: HTMLInputElement | HTMLTextAreaElement | null, value: string): void {
-  if (!target) return;
-  target.value = value;
-  target.dispatchEvent(new Event('input', { bubbles: true }));
-  target.dispatchEvent(new Event('change', { bubbles: true }));
-}
-
-async function copyText(text: string, btn: HTMLButtonElement): Promise<void> {
-  const prev = btn.textContent;
-  try {
-    await navigator.clipboard.writeText(text);
-    btn.textContent = 'Copied';
-  } catch {
-    btn.textContent = 'Copy manually';
-  }
-  setTimeout(() => { btn.textContent = prev; }, 1600);
-}
-
-function makeSuggestionCard(
-  shEl: ShEl,
-  heading: string,
-  text: string,
-  onUse?: () => void,
-  useLabel = 'Use this',
-): HTMLElement {
-  const actions = shEl('div', { className: 'seo-ai-card__actions' });
-  if (onUse) {
-    const useBtn = shEl('button', { type: 'button', className: 'btn btn--ghost seo-ai-card__btn', textContent: useLabel });
-    useBtn.addEventListener('click', () => {
-      onUse();
-      useBtn.textContent = 'Applied';
-      setTimeout(() => { useBtn.textContent = useLabel; }, 1600);
-    });
-    actions.appendChild(useBtn);
-  }
-  const copyBtn = shEl('button', { type: 'button', className: 'btn btn--quiet seo-ai-card__btn', textContent: 'Copy' });
-  copyBtn.addEventListener('click', () => { void copyText(text, copyBtn); });
-  actions.appendChild(copyBtn);
-
-  const top = shEl(
-    'div',
-    { className: 'seo-ai-card__head' },
-    shEl('span', { className: 'seo-ai-card__title', textContent: heading }),
-    actions,
-  );
-  return shEl('div', { className: 'seo-ai-card' }, top, shEl('p', { className: 'seo-ai-card__text', textContent: text }));
-}
-
-function renderAiReview(shEl: ShEl, container: HTMLElement, review: AiReviewResult, cfg: SeoPanelConfig): void {
-  container.replaceChildren();
-  container.hidden = false;
-
-  if (review.summary) {
-    container.appendChild(shEl('p', { className: 'seo-ai-summary', textContent: review.summary }));
-  }
-
-  const addTips = (title: string, tips: string[]) => {
-    if (tips.length === 0) return;
-    container.appendChild(shEl('h4', { className: 'seo-subhead', textContent: title }));
-    container.appendChild(shEl('ul', { className: 'seo-ai-tips' }, ...tips.map((tip) => shEl('li', { textContent: tip }))));
-  };
-  addTips('Search suggestions', review.searchTips);
-  addTips('AI citation suggestions', review.aiCitationTips);
-
-  const suggestionsWrap = shEl('div', { className: 'seo-ai-cards' });
-  if (review.suggestedTitle) {
-    const applyTitle = () => {
-      if (cfg.kind === 'page') setFieldValue(document.getElementById('seo-title') as HTMLInputElement | null, review.suggestedTitle);
-      else if (cfg.kind === 'campaign') setFieldValue(document.querySelector<HTMLInputElement>('[data-page-meta="title"]'), review.suggestedTitle);
-      else setFieldValue(document.getElementById('f-title') as HTMLInputElement | null, review.suggestedTitle.replace(/\s*\|\s*Safe Harbours\s*$/i, '').trim());
-    };
-    suggestionsWrap.appendChild(makeSuggestionCard(shEl, 'Suggested search title', review.suggestedTitle, applyTitle));
-  }
-  if (review.suggestedDescription) {
-    const applyDesc = () => {
-      if (cfg.kind === 'page') setFieldValue(document.getElementById('seo-description') as HTMLTextAreaElement | null, review.suggestedDescription);
-      else if (cfg.kind === 'campaign') setFieldValue(document.querySelector<HTMLInputElement>('[data-page-meta="description"]'), review.suggestedDescription);
-      else setFieldValue(document.getElementById('f-excerpt') as HTMLTextAreaElement | null, review.suggestedDescription);
-    };
-    suggestionsWrap.appendChild(makeSuggestionCard(shEl, 'Suggested search description', review.suggestedDescription, applyDesc));
-  }
-  if (review.suggestedLeadAnswer) {
-    suggestionsWrap.appendChild(makeSuggestionCard(shEl, 'Clearer AI-quotable opening paragraph', review.suggestedLeadAnswer));
-  }
-  if (suggestionsWrap.childElementCount > 0) {
-    container.appendChild(shEl('h4', { className: 'seo-subhead', textContent: 'Ready-to-use drafts (nothing changes unless you click)' }));
-    container.appendChild(suggestionsWrap);
-  }
-
-  if (review.suggestedQuestions.length > 0) {
-    const qList = shEl('ul', { className: 'seo-ai-questions' });
-    for (const q of review.suggestedQuestions) {
-      const copyBtn = shEl('button', { type: 'button', className: 'btn btn--quiet seo-ai-card__btn', textContent: 'Copy' });
-      copyBtn.addEventListener('click', () => { void copyText(q, copyBtn); });
-      qList.appendChild(shEl('li', { className: 'seo-ai-question' }, shEl('span', { textContent: q }), copyBtn));
-    }
-    container.appendChild(shEl('h4', { className: 'seo-subhead', textContent: 'Question headings / FAQ ideas people ask AI' }));
-    container.appendChild(qList);
-  }
-
-  container.appendChild(shEl('p', { className: 'seo-ai-foot muted', textContent: `Reviewed by ${review.model}. Suggestions stay only for this editing session.` }));
-}
-
 function applyLocalPatch(base: PageSeoMeta, patch: Record<string, string>): PageSeoMeta {
   const next: PageSeoMeta = { ...base };
   for (const key of ['title', 'description', 'focusPhrase'] as const) {
@@ -336,13 +232,11 @@ export function initSeoPanel(): void {
   const saveErr = document.getElementById('seo-save-error');
   const dupNote = document.getElementById('seo-dup-note');
 
-  let lastReport: SeoReport | null = null;
   let evalTimer: ReturnType<typeof setTimeout> | undefined;
 
   function render(): void {
     const input = buildEvaluateInput(cfg);
     const report = evaluateSeo(input);
-    lastReport = report;
 
     setPill(searchPill, 'Search', report.search);
     setPill(aiPill, 'AI', report.ai);
@@ -440,7 +334,7 @@ export function initSeoPanel(): void {
     if (action === 'reload' || action === 'retry') {
       const btn = shEl('button', {
         type: 'button',
-        className: 'btn btn--ghost seo-ai-card__btn',
+        className: 'btn btn--ghost seo-again',
         textContent: action === 'reload' ? 'Reload' : 'Try again',
       });
       btn.style.marginLeft = '0.5rem';
@@ -610,45 +504,18 @@ export function initSeoPanel(): void {
     }
   });
 
-  // Optional "Ask AI to review" button (calls Anthropic Claude via /api/admin/seo/ai-review).
-  const aiBtn = document.getElementById('seo-ai-btn') as HTMLButtonElement | null;
-  const aiOut = document.getElementById('seo-ai-output');
-  const aiErr = document.getElementById('seo-ai-error');
-
-  aiBtn?.addEventListener('click', () => {
-    if (!window.shRequest || !aiOut) return;
-    render();
-    const input = buildEvaluateInput(cfg);
-    const report = lastReport ?? evaluateSeo(input);
-
-    aiBtn.disabled = true;
-    const origLabel = aiBtn.textContent;
-    aiBtn.textContent = 'Reviewing with AI…';
-    if (aiErr) aiErr.hidden = true;
-
-    void window.shRequest('/api/admin/seo/ai-review', {
-      json: {
-        kind: cfg.kind,
-        path: cfg.path,
-        title: input.title,
-        description: report.snippet.usingFallbackDesc ? '' : input.description,
+  initSuggestEdits({
+    kind: cfg.kind,
+    path: cfg.path,
+    standard: { title: cfg.defaultTitle, description: cfg.defaultDescription },
+    about: () => {
+      const input = buildEvaluateInput(cfg);
+      const { search, ai } = evaluateSeo(input);
+      return {
         focusPhrase: input.focusPhrase ?? '',
-        plainText: report.plainText,
-        headings: report.headings,
-        faqCount: report.stats.faqCount,
-        noindex: Boolean(input.noindex),
-      },
-      timeout: 100_000,
-    }).then((r) => {
-      aiBtn.disabled = false;
-      aiBtn.textContent = origLabel;
-      if (r.ok && r.data && typeof r.data.review === 'object' && r.data.review !== null) {
-        renderAiReview(shEl, aiOut, r.data.review as AiReviewResult, cfg);
-      } else if (aiErr) {
-        aiErr.textContent = r.error ?? 'Could not run AI review right now.';
-        aiErr.hidden = false;
-      }
-    });
+        problems: [...search.items, ...ai.items].filter((i) => i.status !== 'good').map((i) => `${i.label}. ${i.detail}`),
+      };
+    },
   });
 
   render();

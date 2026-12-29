@@ -68,9 +68,6 @@ export interface SeoReport {
     usingFallbackDesc: boolean;
   };
   stats: SeoStats;
-  /** Compact plain-text extract for the optional "Ask AI to review" endpoint. */
-  plainText: string;
-  headings: string[];
 }
 
 export interface ExtractedContent {
@@ -143,7 +140,8 @@ export interface EvaluateInput {
 
 // Utility / action pages where brief, focused copy is intentional.
 const BRIEF_PAGES = new Set(['contact-us', 'book-an-appointment', 'thank-you-fostering', 'resources']);
-const LEGAL_PAGES = new Set(['privacy-policy', 'terms-conditions', 'complaints']);
+/** Pages whose words are legal text: brief advice only, and no suggested edits. */
+export const LEGAL_PAGES: ReadonlySet<string> = new Set(['privacy-policy', 'terms-conditions', 'complaints']);
 const STOP_WORDS = new Set(['a', 'an', 'and', 'are', 'as', 'at', 'be', 'by', 'for', 'from', 'in', 'is', 'it', 'of', 'on', 'or', 'that', 'the', 'to', 'with', 'your']);
 
 const QUESTION_HEADING_RE = /^(?:how|what|who|when|where|why|can|do|does|is|are|will|should|could)\b/i;
@@ -1296,7 +1294,5 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
       internalLinks: extracted.internalLinks.length,
       externalLinks: extracted.externalLinks.length,
     },
-    plainText: extracted.fullText,
-    headings: [...extracted.h1s, ...extracted.subheadings],
   };
 }

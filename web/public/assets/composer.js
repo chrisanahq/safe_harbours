@@ -56,6 +56,7 @@
       matchPage(again ? null : doc);
       if (again) return;
       if (newer) repaint();
+      document.dispatchEvent(new CustomEvent('sh-page-drawn', { detail: doc }));
       // Typed since that save, in a text that wasn't on the page then: once more.
       const missing = newer && [...unseen].some((box) => box.isConnected && box.value && !drawn.has(box));
       unseen.clear();
@@ -108,7 +109,7 @@
     // data-words: what the box holds is shown on the page as it is (paint).
     if (f.t === 'plain' || f.t === 'url') return `<label class="mini">${f.l}</label><input class="field" ${f.t === 'plain' ? 'data-words' : f.hosts ? '' : 'list="site-addresses"'} ${attr}="${f.n}" aria-label="${esc(f.l)}" value="${esc(v)}">`;
     if (f.t === 'text') return `<label class="mini">${f.l}</label><textarea class="field" rows="3" data-words ${attr}="${f.n}" aria-label="${esc(f.l)}">${esc(v)}</textarea>`;
-    if (f.t === 'rich') return `<label class="mini">${f.l}</label><div class="rt" data-rt-label="${esc(f.l)}"><div class="rt-toolbar" role="toolbar" aria-label="Text formatting"><button type="button" data-rt="bold" aria-label="Bold" aria-pressed="false"><b>B</b></button><button type="button" data-rt="italic" aria-label="Italic" aria-pressed="false"><i>I</i></button><button type="button" data-rt="link" aria-label="Link">Link</button>${f.lists ? '<button type="button" data-rt="ul" aria-label="Bullet list">•</button>' : ''}<button type="button" data-rt="undo" title="Undo" aria-label="Undo" disabled>↶</button><button type="button" data-rt="redo" title="Redo" aria-label="Redo" disabled>↷</button></div><div class="rt-editor"></div><input type="hidden" class="rt-value" data-words ${attr}="${f.n}" value="${esc(v)}"></div>`;
+    if (f.t === 'rich') return `<label class="mini">${f.l}</label>${window.shRichBox({ label: f.l, value: v, attrs: `data-words ${attr}="${f.n}"`, lists: f.lists })}`;
     if (f.t === 'toggle') return `<label class="rev"><input type="checkbox" ${attr}="${f.n}" ${v ? 'checked' : ''}> ${f.l}</label>`;
     if (f.t === 'date') return `<label class="mini">${f.l}</label><input class="field" type="date" ${attr}="${f.n}" aria-label="${esc(f.l)}" value="${esc(v)}">`;
     if (f.t === 'select') return `<label class="mini">${f.l}</label><select class="kind" ${attr}="${f.n}" aria-label="${esc(f.l)}">${f.opts.map((o) => `<option value="${o[0]}" ${v === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>`;
@@ -417,18 +418,28 @@
     if (e.target.matches('[data-remove]')) { const li = e.target.closest('[data-block]'); confirmRemove(li, () => { li.remove(); renumber(); syncMoveButtons(); saveAndReload(); }); return; }
     if (e.target.matches('[data-rep-remove]')) { const item = e.target.closest('[data-rep-item]'); confirmRemove(item, () => { removeItem(item); syncMoveButtons(); saveAndReload(); }, underIt(item).length ? 'Delete only this one?' : undefined); return; }
     if (e.target.matches('[data-rep-add]')) {
-      const li = e.target.closest('[data-block]');
-      const f = specOf(li.dataset.kind).fields.find((x) => x.n === e.target.getAttribute('data-rep-add'));
-      const wrap = li.querySelector(`[data-rep="${f.n}"]`);
-      const def = {}; for (const sf of f.item) def[sf.n] = subDefault(sf);
-      const tmp = document.createElement('div'); tmp.innerHTML = repeaterItemHtml(f, def);
-      const node = tmp.firstElementChild; wrap.appendChild(node);
-      showPictures(node);
-      ensureRepSortable(wrap); syncMoveButtons();
-      focusFirst(node, true);
-      saveAndReload();
+      focusFirst(addItem(e.target.closest('[data-block]'), e.target.getAttribute('data-rep-add')), true);
     }
   });
+  /** Add an item at the end of a section's list. `data`: what it holds, when not the empty state. */
+  function addItem(li, name, data = {}) {
+    const f = specOf(li.dataset.kind).fields.find((x) => x.n === name);
+    const wrap = li.querySelector(`[data-rep="${f.n}"]`);
+    const def = {}; for (const sf of f.item) def[sf.n] = data[sf.n] ?? subDefault(sf);
+    const tmp = document.createElement('div'); tmp.innerHTML = repeaterItemHtml(f, def);
+    const node = tmp.firstElementChild; wrap.appendChild(node);
+    showPictures(node);
+    ensureRepSortable(wrap); syncMoveButtons();
+    saveAndReload();
+    return node;
+  }
+  // For "Suggest edits" (src/lib/suggest-edits-client.ts), as is the event sh-page-drawn:
+  // where a box or a section is on the page, and one more question or one fewer.
+  window.shForm = {
+    drawn: (part) => drawn.get(part),
+    addItem,
+    removeItem: (item) => { removeItem(item); syncMoveButtons(); saveAndReload(); },
+  };
   // Working in a section's form: bring that part of the page into view, unless it is.
   list.addEventListener('focusin', (e) => {
     const li = e.target.closest('[data-block]');
