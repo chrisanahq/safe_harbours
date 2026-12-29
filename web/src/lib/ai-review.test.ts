@@ -168,6 +168,20 @@ describe('requestAiReview', () => {
     if (!refused.ok) expect(refused.error).toContain('declined');
   });
 
+  it('says what to do when trying again would not help', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const answers = (status: number): typeof fetch => () => Promise.resolve(new Response('{}', { status }));
+    const cases: [typeof fetch, string][] = [
+      [answers(402), 'Billing'],
+      [answers(400), 'another model under Settings'],
+      [() => Promise.reject(new DOMException('slow', 'TimeoutError')), 'quicker model'],
+      [() => Promise.reject(new TypeError('offline')), 'Couldn’t reach'],
+    ];
+    for (const [fetchImpl, words] of cases) {
+      expect(await requestAiReview({ apiKey: 'k', input: sampleInput, fetchImpl })).toMatchObject({ ok: false, status: 502, error: expect.stringContaining(words) as string });
+    }
+  });
+
   it('handles upstream auth failures and rate limiting gracefully', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const unauthorized = await requestAiReview({

@@ -173,7 +173,25 @@ const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_
     const errEl = document.getElementById('err');
     const ai = document.getElementById('ai-model'); // not there while the AI review is off
     let aiPicked = ''; // sent only when picked here, so another tab's pick is not put back
+    // One save at a time, because the server keeps whichever arrives last. What changes
+    // while one runs goes with the next, and "saved" waits for that one.
     let timer;
+    let unsaved = false; // changed since the last save started
+    let saving = false;
+    let queued = false;
+    function changed(wait) {
+      unsaved = true;
+      setState('dirty');
+      clearTimeout(timer);
+      timer = setTimeout(save, wait);
+    }
+    async function save() {
+      queued = saving;
+      if (saving) return;
+      saving = true;
+      do { queued = false; await saveOnce(); } while (queued);
+      saving = false;
+    }
     function setState(s) {
       saveEl.dataset.state = s;
       saveEl.textContent = s === 'saving' ? 'Saving…' : s === 'dirty' ? 'Unsaved changes' : 'All changes saved';
@@ -193,7 +211,8 @@ const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_
       });
       ai?.setAttribute('aria-invalid', inv.indexOf('ai_review_model') !== -1 ? 'true' : 'false');
     }
-    async function save() {
+    async function saveOnce() {
+      unsaved = false;
       setState('saving');
       const payload = { marketing_pixels: {}, form_conversions: {} };
       document.querySelectorAll('input[data-key]').forEach((el) => { payload[el.dataset.key] = el.value; });
@@ -205,33 +224,43 @@ const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_
         const k = el.dataset.formThanks; (payload.form_conversions[k] = payload.form_conversions[k] || {}).thankYou = el.value;
       });
       const picked = aiPicked;
+      aiPicked = '';
       if (picked) payload.ai_review_model = picked;
+      let error = 'Could not reach the server.';
+      let invalid;
       try {
         const res = await fetch('/api/admin/settings', {
           method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload),
         });
         const data = await res.json().catch(() => ({}));
-        if (res.ok && data.ok) {
-          if (aiPicked === picked) aiPicked = '';
-          setState('saved'); showErr('');
-        }
-        else { setState('dirty'); showErr(data.error || 'Could not save.', data.invalid); }
-      } catch { setState('dirty'); showErr('Could not reach the server.'); }
+        error = res.ok && data.ok ? '' : data.error || 'Could not save.';
+        invalid = data.invalid;
+      } catch {}
+      if (error) {
+        unsaved = true;
+        aiPicked ||= picked; // goes with the next save, unless there is a newer pick
+      }
+      setState(unsaved ? 'dirty' : 'saved');
+      showErr(error, invalid);
     }
     document.querySelectorAll('input[data-key], input[data-pixel], input[data-form-event], input[data-form-thanks]').forEach((el) => {
-      el.addEventListener('input', () => { setState('dirty'); clearTimeout(timer); timer = setTimeout(save, 700); });
+      el.addEventListener('input', () => changed(700));
     });
 
     // The models to choose from, as Anthropic lists them now.
+    const note = document.getElementById('ai-note');
+    const again = document.getElementById('ai-again');
+    let loading = false;
     async function loadModels() {
+      if (loading) return;
+      loading = true;
       const now = ai.dataset.now;
-      const note = document.getElementById('ai-note');
-      const again = document.getElementById('ai-again');
       const option = (text, id) => window.shEl('option', { value: id, textContent: text });
-      again.hidden = true;
-      note.textContent = '';
+      const retry = !again.hidden;
+      if (retry) note.textContent = 'Loading the list…';
       ai.replaceChildren(option('Loading the list from Anthropic…', now));
       const r = await window.shRequest('/api/admin/seo/ai-models');
+      loading = false;
       if (!r.ok) {
         ai.replaceChildren(option(now, now));
         note.textContent = `${r.error} The model stays as it is.`;
@@ -241,16 +270,20 @@ const aiModel = resolveAiModel(settings[AI_MODEL_KEY], workerSetting('AI_REVIEW_
       const { models } = r.data;
       const group = (label, list) => (list.length ? [window.shEl('optgroup', { label }, ...list.map((m) => option(m.name, m.id)))] : []);
       ai.replaceChildren(
-        ...(models.some((m) => m.id === now) ? [] : [option(`${now} (in use now)`, now)]),
+        ...(models.some((m) => m.id === now) ? [] : [option(`${now} (no longer offered)`, now)]),
         ...group('Newest of each kind', models.filter((m) => m.newest)),
         ...group(models.some((m) => m.newest) ? 'Earlier versions' : 'Models', models.filter((m) => !m.newest)),
       );
       ai.value = now;
       ai.disabled = false;
+      note.textContent = retry ? 'The list is loaded.' : '';
+      if (document.activeElement === again) ai.focus(); // the button goes away
+      again.hidden = true;
     }
     if (ai) {
-      ai.addEventListener('change', () => { aiPicked = ai.value; clearTimeout(timer); void save(); });
-      document.getElementById('ai-again').addEventListener('click', loadModels);
+      // A short wait: the arrow keys pass over the models in between.
+      ai.addEventListener('change', () => { aiPicked = ai.value; changed(300); });
+      again.addEventListener('click', loadModels);
       void loadModels();
     }
   </script>

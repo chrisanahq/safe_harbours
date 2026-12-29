@@ -19,7 +19,7 @@ const EFFORT = 'low';
 // The two that take no `output_config.effort`. The menu in Settings offers neither
 // (lib/ai-models.ts), but AI_REVIEW_MODEL can still name one.
 const NO_EFFORT = /claude-(?:haiku|sonnet)-4-5/i;
-const TIMEOUT_MS = 45_000;
+const TIMEOUT_MS = 90_000; // the larger models take longer; the panel waits a little more than this
 
 // Soft per-isolate guard against accidental rapid double-clicks or runaway loops.
 const RATE_WINDOW_MS = 60_000;
@@ -224,11 +224,14 @@ export async function requestAiReview(opts: {
     });
   } catch (err) {
     console.error('[ai-review] request failed', err);
+    const slow = err instanceof Error && err.name === 'TimeoutError';
     return {
       ok: false,
       status: 502,
       configured: true,
-      error: 'Couldn’t reach the AI review service right now. Please try again in a moment.',
+      error: slow
+        ? 'The AI review took too long. Try again, or pick a quicker model under Settings.'
+        : 'Couldn’t reach the AI review service right now. Please try again in a moment.',
     };
   }
 
@@ -240,6 +243,22 @@ export async function requestAiReview(opts: {
         status: 502,
         configured: true,
         error: KEY_REJECTED,
+      };
+    }
+    if (res.status === 402) {
+      return {
+        ok: false,
+        status: 502,
+        configured: true,
+        error: 'The Claude account has a billing problem, such as no credit left. Check Billing in the Claude Console, then try again.',
+      };
+    }
+    if (res.status === 400) {
+      return {
+        ok: false,
+        status: 502,
+        configured: true,
+        error: 'Claude didn’t accept this review. Check that the Claude account has credit, or pick another model under Settings.',
       };
     }
     if (res.status === 404) {

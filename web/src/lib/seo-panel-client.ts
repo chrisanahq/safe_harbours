@@ -638,7 +638,7 @@ export function initSeoPanel(): void {
         faqCount: report.stats.faqCount,
         noindex: Boolean(input.noindex),
       },
-      timeout: 55_000,
+      timeout: 100_000,
     }).then((r) => {
       aiBtn.disabled = false;
       aiBtn.textContent = origLabel;
