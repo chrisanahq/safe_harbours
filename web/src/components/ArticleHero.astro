@@ -1,8 +1,4 @@
 ---
-// Resource-article hero: a "Resources" breadcrumb, the article title, and under
-// it the author and reading time (as the WordPress theme shows them), over a
-// background image, with the theme's decorative circle. The title is plain text
-// and is printed as text.
 import { bgImageSet } from '../lib/picture';
 interface Props {
   title: string;
@@ -12,32 +8,16 @@ interface Props {
 }
 const { title, image, author, minutes } = Astro.props;
 ---
-<div class="page-hero blog" data-cms-field="heroImage">
-  <div class="grid-container">
-    <div class="overlay"></div>
-    <div class="background-image" style={`background-image: ${bgImageSet(image)};`}></div>
-    <div class="grid-x">
-      <div class="cell medium-10">
-        <div class="content">
-          <p class="lead"><a class="breadcrumb" href="/resources">Resources</a></p>
-          <h1 data-cms-field="title">{title}</h1>
-          <div class="page-hero__meta">
-            {author && (
-              <div class="page-hero__author">
-                <img src="/assets/theme/img/icons/author.svg" width="48" height="48" alt="" />
-                <span>{author}</span>
-              </div>
-            )}
-            <div class="page-hero__read-time">
-              <img src="/assets/theme/img/icons/clock.svg" width="14" height="14" alt="" />
-              <span>{minutes} min read</span>
-            </div>
-          </div>
-        </div>
-      </div>
+<section class="sh-section sh-paper">
+  <div class="sh-wrap sh-pair">
+    <div class="sh-stack">
+      <a href="/resources">← Resources</a>
+      <h1 data-cms-field="title">{title}</h1>
+      <p>{author && <Fragment>{author} · </Fragment>}{minutes} min read</p>
     </div>
-    <svg class="circle-1 show-for-large" xmlns="http://www.w3.org/2000/svg" width="179" height="179" viewBox="0 0 179 179" fill="none">
-      <circle cx="89.2938" cy="89.5107" r="87" transform="rotate(-91.5314 89.2938 89.5107)" fill="#DAB527" fill-opacity="0.89"></circle>
-    </svg>
+    {image && <div class="sh-photo" data-cms-field="heroImage" style={`background-image: ${bgImageSet(image)}`}></div>}
   </div>
-</div>
+</section>
+<style>
+  .sh-section h1 { font-size: clamp(1.9rem, 3.5vw, 3rem); }
+</style>

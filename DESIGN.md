@@ -9,6 +9,7 @@ colors:
   coral: "#f7908c"
   deep-coral: "#c0392b"
   white: "#fff"
+  paper: "#fcf8ef"
   cloud: "#e3e7ee"
   line: "#c8ced6"
   field-border: "#c9ced8"
@@ -99,7 +100,7 @@ The public site pairs large headings and rounded shapes with familiar language. 
 
 Use the role variables in [tokens.css](web/src/styles/tokens.css). Pair `--sh-action` with `--sh-on-action` and `--sh-secondary` with `--sh-on-secondary`. The two pairs exchange places on hover and focus. Keep gold and light coral out of small text on white.
 
-Use `--sh-text` on `--sh-surface`, and `--sh-on-dark` on `--sh-surface-dark`. Cloud softens supporting text on dark surfaces. Use `--sh-error` for a written explanation on white. The field border, field focus, invalid border and consent action each have their own colour. The console keeps its status colours in [AdminLayout](web/src/layouts/AdminLayout.astro).
+Pair `--sh-text` with warm `--sh-paper` for introductions and enquiry pages. Use `--sh-text` on `--sh-surface`, and `--sh-on-dark` on `--sh-surface-dark`. Cloud softens supporting text on dark surfaces. Use `--sh-error` for a written explanation on white. The field border, field focus, invalid border and consent action each have their own colour. The console keeps its status colours in [AdminLayout](web/src/layouts/AdminLayout.astro).
 
 ## Typography
 
@@ -125,7 +126,7 @@ Open `/design-system` in development to try the actual components. [The CSS guid
 - **TextField** pairs a visible label with a text, telephone or email input in a `.sh-form`. Supply a unique ID, the submitted name and a length limit. Required fields include a linked error message. Keep the message beside the field when validation fails.
 - **SiteNav** uses the current path to identify the active link. Preserve the current page announcement, menu order and keyboard access.
 - **PostCard** links the whole image, title, excerpt and date to one resource. Keep the title meaningful on its own.
-- **Faqs** groups short questions. The compact variant uses native disclosure controls, so the question remains readable while the answer is closed.
+- **Faqs** groups short questions. Both layouts use native disclosure controls, so the question remains readable while the answer is closed.
 
 ## Do's and Don'ts
 

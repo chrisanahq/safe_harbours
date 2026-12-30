@@ -1,12 +1,13 @@
 ---
-// global-cta band: heading + rich body + a link, beside the decorative
-// "Get Started" illustration. Markup/classes + the decorative circles/image are
-// copied from the mirror so the theme CSS styles it identically.
+import { normalizePath } from '../data/nav';
 import type { CtaData } from '../lib/content';
 import CmsImage from './CmsImage.astro';
 import { pictureImg, STANDARD_PICTURES } from '../lib/picture';
 type Props = CtaData & { compact?: boolean };
 const { heading = '', body = '', label = '', href = '', img: picture = pictureImg(STANDARD_PICTURES.cta.src) } = Astro.props;
+// A link back to this page should take the visitor to the form, even with the original menu URL.
+const enquiry = normalizePath(href) === '/become-a-foster-parent';
+const target = enquiry ? '/become-a-foster-parent#enquiry' : href;
 ---
 {Astro.props.compact ? (
   <section class="job-copy">
@@ -15,39 +16,19 @@ const { heading = '', body = '', label = '', href = '', img: picture = pictureIm
       {label && <a href={href || '#apply'} data-cms-field="label" data-cta={label}>{label}</a>}
     </section>
 ) : (
-<section class="global-cta">
-  <div class="grid-container">
-    <div class="grid-x grid-padding-x">
-      <div class="medium-6 medium-order-2 content-container">
-        <div class="content">
-          <h3 data-cms-field="heading">{heading}</h3>
-          <div data-cms-field="body" set:html={body}></div>
-          {label && (
-            <p><a href={href || '#'} data-cms-field="label" data-cta={label || 'cta'}>{label}</a></p>
-          )}
-        </div>
+  <section class="sh-section sh-paper">
+    <div class="sh-wrap sh-pair">
+      {picture.jpg && <div class="sh-picture"><CmsImage img={picture} field="img" sizes="(min-width: 800px) 38vw, 95vw" /></div>}
+      <div class="sh-stack">
+        <h2 data-cms-field="heading">{heading}</h2>
+        <div class="sh-prose" data-cms-field="body" set:html={body}></div>
+        {label && (
+          <div class="sh-actions">
+            <a class="button" href={target || '#'} data-cms-field="label" data-cta={label}>{label}</a>
+            {enquiry && <a href="/contact-us">Ask about fostering</a>}
+          </div>
+        )}
       </div>
-      {picture.jpg && <div class="medium-6 medium-order-1">
-        <div class="image">
-          <span class="circle-1">
-            <svg xmlns="http://www.w3.org/2000/svg" width="261" height="261" viewBox="0 0 261 261" fill="none">
-              <path d="M251.597 177.225C225.787 244.054 150.689 277.307 83.8591 251.498C17.0296 225.688 -16.2237 150.59 9.5858 83.7602C35.3953 16.9308 110.494 -16.3225 177.323 9.48695C244.153 35.2964 277.406 110.395 251.597 177.225Z" fill="#F88E8A" fill-opacity="0.85"></path>
-            </svg>
-          </span>
-          <span class="circle-2">
-            <svg xmlns="http://www.w3.org/2000/svg" width="341" height="341" viewBox="0 0 341 341" fill="none">
-              <circle cx="170.5" cy="170.5" r="170.5" fill="#DAB527" fill-opacity="0.89"></circle>
-            </svg>
-          </span>
-          <span class="circle-3">
-            <svg xmlns="http://www.w3.org/2000/svg" width="168" height="168" viewBox="0 0 168 168" fill="none">
-              <circle opacity="0.7" cx="83.7881" cy="84.284" r="83.3794" transform="rotate(21.1165 83.7881 84.284)" fill="#ECD455"></circle>
-            </svg>
-          </span>
-          <CmsImage img={picture} field="img" />
-        </div>
-      </div>}
     </div>
-  </div>
-</section>
+  </section>
 )}

@@ -5,11 +5,14 @@
 // original are: the meaningless server-sniffed `gf_browser_*` class is dropped,
 // and the former agency's credit and backlink are gone (owner, 2026-12-09).
 import SiteNav from './SiteNav.astro';
-import { socialMenu, type NavItem } from '../data/nav';
+import { normalizePath, socialMenu, type NavItem } from '../data/nav';
 import { todayInOrg } from '../lib/dates';
 
 interface Props { path: string; menu: NavItem[] }
 const { path, menu } = Astro.props;
+const complaints = '/program-description/complaints';
+const links = menu.some(item => normalizePath(item.href) === complaints) ? menu
+  : [...menu, { label: 'Make a complaint', href: complaints, liClass: 'menu-item' }];
 ---
 <footer class="site-footer">
   <div class="grid-container">
@@ -17,7 +20,7 @@ const { path, menu } = Astro.props;
       <div class="cell small-12 medium-order-1 large-2">
         <div class="logo-wrap">
           <a href="/" rel="home" class="site-footer__logo">
-            <img alt="home-logo-alt" class="svg" src="/assets/uploads/2024/10/home-logo-alt.svg" decoding="async" loading="lazy" />
+            <img alt="Safe Harbours home" class="svg" src="/assets/uploads/2024/10/home-logo-alt.svg" decoding="async" loading="lazy" />
           </a>
         </div>
       </div>
@@ -25,7 +28,7 @@ const { path, menu } = Astro.props;
         <div class="footer-menu-row">
           <div class="footer-column">
             <div class="menu-footer-menu-1-container">
-              <SiteNav items={menu} ulId="menu-footer-menu-1" ulClass="footer-menu" path={path} />
+              <SiteNav items={links} ulId="menu-footer-menu-1" ulClass="footer-menu" path={path} />
             </div>
           </div>
         </div>

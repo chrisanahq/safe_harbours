@@ -1,23 +1,15 @@
 ---
-// large-image-block: a big image beside a heading + rich body. Markup/classes
-// copied from the mirror so the theme CSS styles it identically.
 import CmsImage from './CmsImage.astro';
 import type { ImageBlockData } from '../lib/content';
 type Props = ImageBlockData;
 const { img = {}, heading = '', body = '' } = Astro.props;
 ---
-<section class="large-image-block">
-  <div class="large-image-block-container">
-    {img.jpg && <div class="cell image-container medium-5 medium-order-2">
-      <div class="image">
-        <CmsImage img={img} field="img" />
-      </div>
-    </div>}
-    <div class="medium-6 large-6 medium-order-1  content-container">
-      <div class="content">
-        <h3 data-cms-field="heading">{heading}</h3>
-        <div data-cms-field="body" set:html={body}></div>
-      </div>
+<section class="sh-section sh-paper">
+  <div class="sh-wrap sh-pair">
+    <div class="sh-stack">
+      <h2 data-cms-field="heading">{heading}</h2>
+      <div class="sh-prose" data-cms-field="body" set:html={body}></div>
     </div>
+    {img.jpg && <div class="sh-picture"><CmsImage img={img} field="img" sizes="(min-width: 800px) 42vw, 95vw" /></div>}
   </div>
 </section>

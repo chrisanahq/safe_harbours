@@ -202,6 +202,7 @@ export const BLOCK_SPECS = {
   testimonials: {
     label: 'Testimonials',
     fields: [
+      { n: 'heading', t: 'plain', l: 'Section heading (optional)', seo: 'h2' },
       {
         n: 'items',
         t: 'repeater',
@@ -214,7 +215,7 @@ export const BLOCK_SPECS = {
         ],
       },
     ],
-    defaults: { items: [{ quote: '', author: 'Name', role: 'Role' }] },
+    defaults: { heading: '', items: [{ quote: '', author: 'Name', role: 'Role' }] },
   },
   logos: {
     label: 'Logos',
@@ -345,7 +346,7 @@ export const BLOCK_SPECS = {
       { n: 'featureHeading', t: 'plain', l: 'Feature heading', seo: 'h2' },
       { n: 'featureBody', t: 'rich', l: 'Feature text' },
       { n: 'img', t: 'image', l: 'Feature picture', shows: STANDARD_PICTURES.home.src },
-      { n: 'bg', t: 'bgimage', l: 'Photo behind the title on phones (a computer plays the video)', shows: STANDARD_PICTURES.homePhone.src },
+      { n: 'bg', t: 'bgimage', l: 'Photo beside the title', shows: STANDARD_PICTURES.homeLead.src },
     ],
     defaults: { heading: 'New heading', intro: '<p></p>', featureHeading: '', featureBody: '<p></p>' },
   },

@@ -13,6 +13,7 @@
   /* Colour roles */
   --sh-text: var(--sh-navy);
   --sh-surface: var(--sh-white);
+  --sh-paper: #fcf8ef;
   --sh-surface-dark: var(--sh-navy);
   --sh-on-dark: var(--sh-white);
   --sh-action: var(--sh-gold);

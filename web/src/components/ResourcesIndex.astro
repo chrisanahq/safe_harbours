@@ -2,7 +2,7 @@
 // The Resources page: its one section (lib/pages.ts). Editors change its words and
 // photo; the articles, the search and category filter over their cards, and the
 // sign-up form are always there. The featured post is the article flagged
-// `featured`, else the newest. Markup and classes match the captured theme.
+// `featured`, else the newest. Search and category work together on every article.
 import PostCard from './PostCard.astro';
 import { cardMeta } from '../lib/format';
 import type { ResourcesData } from '../lib/content';
@@ -23,73 +23,53 @@ const categories = [...new Set(listed.map((a) => a.category).filter(Boolean))].s
 const featuredHref = featured ? `/resources/${featured.slug}` : '#';
 const searchText = (a: Article) => `${a.title} ${a.excerpt} ${a.category}`;
 ---
-<div class="page-hero blog" data-cms-field={bg ? 'bg' : undefined}>
-  <div class="grid-container">
-    <div class="overlay"></div>
-    {bg && <div class="background-image" style={`background-image: ${background(bg)};`}></div>}
-    <div class="grid-x">
-      <div class="cell medium-10">
-        <div class="content">
-          <p class="lead" data-cms-field="lead">{lead}</p>
-          <h1 data-cms-field="heading">{heading}</h1>
-          <p data-cms-field="intro">{intro}</p>
-          <div class="filter">
-            <label class="sr-only" for="res-search">Search resources</label>
-            <input id="res-search" class="res-search" type="search" placeholder="Search resources…" autocomplete="off" />
-          </div>
-        </div>
+<section class="sh-section sh-paper">
+  <div class="sh-wrap sh-pair">
+    <div class="sh-stack">
+      {lead && <p class="sh-label" data-cms-field="lead">{lead}</p>}
+      <h1 data-cms-field="heading">{heading}</h1>
+      <p data-cms-field="intro">{intro}</p>
+      <div class="filters">
+        <label>Search resources
+          <input id="res-search" type="search" placeholder="Try “training”" autocomplete="off" />
+        </label>
+        <label>Topic
+          <select id="res-cat">
+            <option value="">All categories</option>
+            {categories.map((c) => <option value={c}>{c}</option>)}
+          </select>
+        </label>
       </div>
+      <p id="res-count" aria-live="polite"></p>
     </div>
-    <svg class="circle-1 show-for-large" xmlns="http://www.w3.org/2000/svg" width="179" height="179" viewBox="0 0 179 179" fill="none">
-      <circle cx="89.2938" cy="89.5107" r="87" transform="rotate(-91.5314 89.2938 89.5107)" fill="#DAB527" fill-opacity="0.89"></circle>
-    </svg>
+    {bg && <div class="sh-photo" data-cms-field="bg" style={`background-image: ${background(bg)}`}></div>}
   </div>
-</div>
-
-{/* As in the captured theme, the grid and the sign-up are inside this one too. */}
-<div class="feature-post__container">
-  {featured && (
-    <div class="feature-post" data-res-card data-category={featured.category} data-search={searchText(featured)}>
-      <div class="feature-post__border grid-x">
-        <div class="cell medium-6 large-7">
-          <a class="feature-post__thumbnail-wrap" href={featuredHref} title={featured.title}>
-            <p class="badge">Featured Post</p>
-            <div class="feature-post__thumbnail" style={`background-image: ${bgImageSet(featured.thumbnail || featured.heroImage, 800)};`}></div>
-          </a>
-        </div>
-        <div class="cell medium-6 large-5 align-center-middle">
-          <a class="content" href={featuredHref} title={featured.title}>
-            <div class="title"><h2 class="m-h3">{featured.title}</h2></div>
-            {featured.excerpt && <div class="excerpt">{featured.excerpt}</div>}
-            <div class="meta"><p>{cardMeta(featured.date, featured.author)}</p></div>
-          </a>
-        </div>
+</section>
+<section class="sh-section">
+  <div class="sh-wrap sh-stack">
+    {featured && (
+      <div data-res-card data-category={featured.category} data-search={searchText(featured)}>
+        <a class="sh-pair featured-resource" href={featuredHref}>
+          <div class="sh-photo" style={`background-image: ${bgImageSet(featured.thumbnail || featured.heroImage, 800)}`}></div>
+          <div class="sh-stack">
+            <p class="sh-label">Featured {featured.category && ' · ' + featured.category}</p>
+            <h2>{featured.title}</h2>
+            {featured.excerpt && <p>{featured.excerpt}</p>}
+            <p class="sh-label">{cardMeta(featured.date, featured.author)}</p>
+          </div>
+        </a>
       </div>
-    </div>
-  )}
-
-<div class="grid-container">
-  <div class="grid-x">
-    <div class="cell">
-      <div class="filter-drop">
-        <label for="res-cat">Show a category</label>
-        <select id="res-cat">
-          <option value="">All categories</option>
-          {categories.map((c) => <option value={c}>{c}</option>)}
-        </select>
-        <span class="res-count" id="res-count" aria-live="polite"></span>
-      </div>
-    </div>
-    <div class="grid-x grid-padding-x grid-padding-y" id="res-grid">
-      {gridPosts.map((p, i) => (
-        <div class="cell medium-6 large-4" data-res-card data-category={p.category} data-search={searchText(p)}>
-          <PostCard article={p} variant={i === 0 ? 'index' : 'related'} />
+    )}
+    <div id="res-grid">
+      {gridPosts.map((p) => (
+        <div data-res-card data-category={p.category} data-search={searchText(p)}>
+          <PostCard article={p} variant="index" />
         </div>
       ))}
     </div>
-    <p class="res-empty" id="res-empty" hidden>No resources match your search. <button type="button" id="res-clear">Clear filters</button></p>
+    <p id="res-empty" hidden>No resources match your search. <button type="button" id="res-clear">Clear filters</button></p>
   </div>
-</div>
+</section>
 
 <section class="blog-newsletter">
   <div class="grid-container">
@@ -131,20 +111,24 @@ const searchText = (a: Article) => `${a.title} ${a.excerpt} ${a.category}`;
     </div>
   </div>
 </section>
-</div>
 
 <style>
-  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-  [data-res-card][hidden] { display: none; }
-  .res-search { width: 100%; max-width: 30rem; border-radius: 1rem; border: 1px solid #fff; padding: 0.6rem 1.25rem; font-family: var(--sh-font-heading), sans-serif; font-size: 1rem; color: var(--sh-ink); background: var(--sh-surface); }
-  .res-search::placeholder { color: #565d68; opacity: 1; }
-  .res-search:focus { outline: 2px solid var(--sh-action); }
-  .filter-drop { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
-  .filter-drop label { font-size: 16px; font-family: var(--sh-font-heading), sans-serif; margin: 0; }
-  .filter-drop select { padding: 0.4rem 1rem; font-family: var(--sh-font-heading), sans-serif; }
-  .res-count { font-size: 0.9rem; color: #6b7280; margin-left: auto; }
-  .res-empty { text-align: center; padding: 2rem 0 3rem; font-size: 1.05rem; color: var(--sh-text); }
-  .res-empty button { font: inherit; color: #1779ba; background: none; border: 0; text-decoration: underline; cursor: pointer; padding: 0; }
+  .filters { display: grid; gap: var(--sh-space-md); grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+  .filters label { font: inherit; font-weight: 600; color: inherit; }
+  .filters :is(input, select) { margin: 0; min-height: 52px; height: auto; padding: 0.6rem 1.6rem 0.6rem 0.75rem; width: 100%; font: inherit; font-weight: 400; background-color: var(--sh-surface); color: inherit; border: 1px solid var(--sh-slate); border-radius: var(--sh-radius-field); }
+  .filters input::placeholder { color: var(--sh-slate); opacity: 1; }
+  .filters select { background-position: right 0.5rem center; }
+  .filters :is(input, select):focus { outline: 3px solid var(--sh-slate); outline-offset: 2px; }
+  #res-count { margin-top: var(--sh-space-sm); font-size: 1rem; }
+  #res-grid { display: grid; gap: var(--sh-space-xl); grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr)); }
+  #res-grid:empty { display: none; }
+  #res-grid :global(.post-card) { margin: 0; font-weight: 400; text-decoration: none; border: 1px solid var(--sh-cloud); box-shadow: var(--sh-shadow-subtle); height: 100%; max-width: 34rem; }
+  #res-grid :global(.post-card .content) { padding: var(--sh-space-lg); }
+  #res-grid :global(.post-card h3) { line-height: 1.3; font-size: 1.3rem; }
+  #res-grid :global(.post-card:hover h3), .featured-resource:hover h2 { text-decoration: underline; }
+  .sh-section .featured-resource { text-decoration: none; font-weight: 400; }
+  .featured-resource .sh-photo { aspect-ratio: 1.6; }
+  #res-clear { font: inherit; color: var(--sh-text); text-decoration: underline; cursor: pointer; padding-block: var(--sh-space-sm); }
 </style>
 
 <script is:inline>
@@ -171,7 +155,7 @@ const searchText = (a: Article) => `${a.title} ${a.excerpt} ${a.category}`;
     };
     search.addEventListener('input', apply);
     cat.addEventListener('change', apply);
-    document.getElementById('res-clear').addEventListener('click', () => { search.value = ''; cat.value = ''; apply(); });
+    document.getElementById('res-clear').addEventListener('click', () => { search.value = ''; cat.value = ''; apply(); search.focus(); });
     apply();
   }
 </script>

@@ -1,24 +1,23 @@
 ---
-// logos strip: a heading + a row of logo images. Each logo is a repeater item.
-// Markup/classes copied from the mirror so the theme CSS styles it identically.
 import CmsImage from './CmsImage.astro';
 import type { LogosData } from '../lib/content';
 type Props = LogosData;
 const { heading = '', logos = [] } = Astro.props;
 ---
-<section class="logos">
-  <div class="grid-container">
-    <div class="grid-x">
-      <div class="cell text-center">
-        <div class="section-title text-center">
-          <h4 data-cms-field="heading">{heading}</h4>
-        </div>
-        <ul>
-          {logos.map((l, i) => (
-            <li data-cms-item={i}><CmsImage img={l.img} field="img" /></li>
-          ))}
-        </ul>
-      </div>
-    </div>
+<section class="sh-section partners">
+  <div class="sh-wrap">
+    <h2 data-cms-field="heading">{heading}</h2>
+    <ul role="list">
+      {logos.map((l, i) => (
+        <li data-cms-item={i}><CmsImage img={l.img} field="img" sizes="140px" /></li>
+      ))}
+    </ul>
   </div>
 </section>
+<style>
+  .partners { padding-block: var(--sh-space-xl); text-align: center; }
+  .partners h2 { font-size: 1.3rem; margin-bottom: var(--sh-space-lg); }
+  .partners ul { padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sh-space-lg); list-style: none; }
+  .partners li { width: min(135px, 42%); }
+  .partners :global(img) { width: 100%; height: 65px; object-fit: contain; }
+</style>

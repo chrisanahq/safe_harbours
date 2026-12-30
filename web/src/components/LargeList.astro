@@ -1,34 +1,26 @@
 ---
-import ActionLink from './ActionLink.astro';
-// large-list: a heading + a term/description list + a button (on the dark band).
-// Each list entry is a repeater item. Markup/classes copied from the mirror.
 import type { LargeListData } from '../lib/content';
-type Props = LargeListData;
+type Props = LargeListData & { fostering?: boolean };
 const { heading = '', items = [], label = '', href = '' } = Astro.props;
 ---
-<section class="large-list">
-  <div class="grid-container">
-    <div class="grid-x grid-padding-x">
-      <div class="cell small-12">
-        <div class="section-title text-center">
-          <h2 data-cms-field="heading">{heading}</h2>
+<section class="sh-section sh-dark">
+  <div class="sh-wrap sh-stack">
+    <h2 data-cms-field="heading">{heading}</h2>
+    {Astro.props.fostering && <p class="sh-prose sh-lead">Every child has their own story. Your case manager can help you understand what a child may be telling you through their behaviour and find support that fits.</p>}
+    <dl>
+      {items.map((it, i) => (
+        <div data-cms-item={i}>
+          <dt data-cms-field="heading">{it.heading}</dt>
+          <dd data-cms-field="text">{it.text}</dd>
         </div>
-      </div>
-      <div class="cell">
-        <ul class="large-list-items">
-          {items.map((it, i) => (
-            <li data-cms-item={i}>
-              <p class="heading" data-cms-field="heading">{it.heading}</p>
-              <p class="text" data-cms-field="text">{it.text}</p>
-            </li>
-          ))}
-        </ul>
-      </div>
-      {label && (
-        <div class="cell text-center">
-          <ActionLink variant="secondary" href={href || '#'} target="_self" data-cms-field="label">{label}</ActionLink>
-        </div>
-      )}
-    </div>
+      ))}
+    </dl>
+    {label && <div class="sh-actions"><a class="button" href={href || '#'} data-cms-field="label">{label}</a></div>}
   </div>
 </section>
+<style>
+  dl { font: inherit; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr)); gap: var(--sh-space-lg) var(--sh-space-xl); margin-bottom: 0; }
+  dl > div { padding-top: 1rem; border-top: 1px solid color-mix(in srgb, var(--sh-cloud) 40%, transparent); }
+  dt { font-size: 1.2rem; color: var(--sh-on-dark); line-height: 1.3; }
+  .sh-section dd { color: var(--sh-cloud); }
+</style>

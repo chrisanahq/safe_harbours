@@ -66,6 +66,10 @@ interface Props {
   jobDetail?: boolean;
   jobs?: Opening[] | null; // the Careers page's openings (Careers.astro)
   subHeading?: boolean;
+  anchor?: string;
+  complaints?: boolean;
+  questions?: boolean;
+  fostering?: boolean;
 }
 const { block, index, jobDetail, jobs, subHeading = false } = Astro.props;
 
@@ -108,8 +112,8 @@ const careers = block.kind === 'careers' ? parse<CareersData>(block.body) : null
 const resources = block.kind === 'resources' ? parse<ResourcesData>(block.body) : null;
 const menu = block.kind === 'menu' ? menuIn([block]) : null;
 ---
-<div class="cms-block-wrap" data-cms-block={index}>
-  {hero && <Hero lead={hero.lead} heading={hero.heading} intro={hero.intro} bg={hero.bg} variant={hero.variant} />}
+<div class="cms-block-wrap" data-cms-block={index} id={Astro.props.anchor}>
+  {hero && <Hero lead={hero.lead} heading={hero.heading} intro={hero.intro} bg={hero.bg} variant={hero.variant} questions={Astro.props.questions} complaints={Astro.props.complaints} />}
 
   {row && (
     <section class:list={['zig-zag no-bg', jobDetail ? 'job-copy job-row' : 'composed-row']}>
@@ -156,7 +160,7 @@ const menu = block.kind === 'menu' ? menuIn([block]) : null;
 
   {team && <Team heading={team.heading} members={team.members} label={team.label} href={team.href} />}
 
-  {testimonials && <Testimonials items={testimonials.items} />}
+  {testimonials && <Testimonials heading={testimonials.heading} items={testimonials.items} />}
 
   {logos && <Logos heading={logos.heading} logos={logos.logos} />}
 
@@ -164,7 +168,7 @@ const menu = block.kind === 'menu' ? menuIn([block]) : null;
 
   {steps && <Steps heading={steps.heading} steps={steps.steps} sectionClass={steps.sectionClass} />}
 
-  {largeList && <LargeList heading={largeList.heading} items={largeList.items} label={largeList.label} href={largeList.href} />}
+  {largeList && <LargeList fostering={Astro.props.fostering} heading={largeList.heading} items={largeList.items} label={largeList.label} href={largeList.href} />}
 
   {safety && <Safety content={safety.content} cards={safety.cards} important={safety.important} img={safety.img} />}
 
@@ -230,9 +234,9 @@ const menu = block.kind === 'menu' ? menuIn([block]) : null;
 
   /* A heading and "Image + text" are sections of their own here, but belong together on
      the page, as in the theme's "How it Works": the space is around the group. */
-  .composed-heading { padding-top: 7.5rem; }
+  .composed-heading { padding-top: var(--sh-space-section); }
   .composed-heading .section-title { margin-bottom: 0; padding-inline: 0.9375rem; }
-  .composed-heading h2 { color: #2d3648; font-size: 2.625rem; line-height: 1.4; overflow-wrap: anywhere; }
+  .composed-heading h2 { color: var(--sh-text); font-size: clamp(1.7rem, 3vw, 2.55rem); line-height: 1.2; overflow-wrap: anywhere; }
 
   /* Over plain text it stands in the text's own column. */
   .cms-block-wrap:has(+ .cms-block-wrap .composed-text) > .composed-heading .section-title { max-width: var(--sh-measure); margin-inline: auto; padding-inline: 0; }
@@ -240,15 +244,11 @@ const menu = block.kind === 'menu' ? menuIn([block]) : null;
   .cms-block-wrap:has(> .composed-heading, > .composed-row) + .cms-block-wrap > .composed-row { padding-top: 0; }
   .cms-block-wrap:has(+ .cms-block-wrap > .composed-row) > .composed-row { padding-bottom: 0; }
 
-  /* Room under a heading or a text, unless what follows belongs to it. The cards of
-     "Testimonials" stand out above their own section, over what is there: room for them too. */
-  .composed-heading, .composed-text { --room: var(--sh-space-section); }
-  .cms-block-wrap:not(:has(+ .cms-block-wrap :is(.composed-heading, .composed-row, .composed-text))) :is(.composed-heading, .composed-text) { padding-bottom: var(--room); }
-  .cms-block-wrap:has(> .composed-heading, .composed-text, > .composed-row) + .cms-block-wrap > .testimonial { margin-top: 110px; }
+  .cms-block-wrap:not(:has(+ .cms-block-wrap :is(.composed-heading, .composed-row, .composed-text))) :is(.composed-heading, .composed-text) { padding-bottom: var(--sh-space-section); }
 
-  /* First on a page: clear of the header, which stays over the top of it. */
-  .cms-block-wrap:first-child :is(.composed-heading, .composed-text) { padding-top: 10rem; }
-  .cms-block-wrap:first-child > .composed-row { padding-top: 7.5rem; }
+  /* Opening spacing below the in-flow header. */
+  .cms-block-wrap:first-child :is(.composed-heading, .composed-text) { padding-top: var(--sh-space-section); }
+  .cms-block-wrap:first-child > .composed-row { padding-top: var(--sh-space-section); }
 
   /* On a job page they are in the column of its text, like the other sections there
      (JobApplication.astro). A heading is close to what belongs to it: their margins overlap. */
@@ -258,17 +258,11 @@ const menu = block.kind === 'menu' ? menuIn([block]) : null;
   .job-row .grid-x { margin-inline: -0.9375rem; }
   .job-row h4 { color: inherit; font-size: 1.25rem; margin-bottom: 0.75rem; }
 
-  @media (width < 1024px) {
-    .cms-block-wrap:has(> .composed-heading, .composed-text, > .composed-row) + .cms-block-wrap > .testimonial { margin-top: 50px; }
-  }
-
   @media (width < 640px) {
-    .composed-heading { padding-top: 4rem; }
+    .composed-heading { padding-top: var(--sh-space-xl); }
     .composed-heading .section-title { padding-inline: 0.625rem; }
-    .composed-heading, .composed-text { --room: var(--sh-space-xl); }
     .zig-zag.composed-row { padding-block: 1.5rem; }
-    .cms-block-wrap:first-child :is(.composed-heading, .composed-text) { padding-top: 7.5rem; }
-    .cms-block-wrap:first-child > .composed-row { padding-top: 6.375rem; }
+    .cms-block-wrap:first-child > .composed-row { padding-top: var(--sh-space-xl); }
     .job-row .grid-x { margin-inline: -0.625rem; }
     :is(.composed-row, .job-row) .zig-zag-image { margin-bottom: 1.25rem; }
   }

@@ -121,14 +121,14 @@ export interface RichSectionData {
   innerClass?: string; // extra classes on the inner grid-container
 }
 
-/** The home hero: an autoplay background video + content + a feature row. */
+/** The home hero: a photograph, introductory copy and a feature. */
 export interface HomeHeroData {
   heading?: string;
   intro?: string;
   featureHeading?: string;
   featureBody?: string;
   img?: ZigImage;
-  bg?: string; // behind the title on a phone; missing: the site's own photo
+  bg?: string; // opening photograph; missing: the site's own photo
 }
 
 /** The Careers page's own words and pictures. Its jobs come from lib/careers.ts. */
@@ -249,6 +249,7 @@ export interface Testimonial {
   role?: string;
 }
 export interface TestimonialsData {
+  heading?: string;
   items?: Testimonial[];
 }
 

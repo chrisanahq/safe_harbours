@@ -1,68 +1,68 @@
 ---
 import TextField from './TextField.astro';
-// page-hero with the recruitment form beside it (the Become a Foster Parent top).
-// Heading + intro are editable; the form is fixed functional furniture — its
-// markup matches the mirror so the site-wide forms.js wires it up (validation,
-// Turnstile, POST to /api/contact). The four screening questions are WordPress's;
-// the answers go to the team and to FileDrop, and no answer turns anyone away
-// (owner, 2026-12-08: "Accept, and pass the answers on").
 import type { HeroFormData } from '../lib/content';
 import { FOSTER_PARENT_ROLE, MAX_MESSAGE, MAX_TEXT, SCREENING_QUESTIONS } from '../lib/enquiry';
 import { background } from '../lib/picture';
 type Props = HeroFormData;
 const { heading = '', intro = '', bg = '' } = Astro.props;
 ---
-<div class="page-hero " data-cms-field={bg ? 'bg' : undefined}>
-  <div class="grid-container">
-    <div class="overlay"></div>
-    {bg && <div class="background-image" style={`background-image: ${background(bg)};`}></div>}
-    <div class="grid-x">
-      <div class="cell medium-9 large-7">
-        <div class="content">
-          <h1 data-cms-field="heading">{heading}</h1>
-          <div class="hero-intro" data-cms-field="intro" set:html={intro}></div>
-        </div>
-      </div>
-      <div class="cell medium-12 large-5">
-        <div class="gform_wrapper gravity-theme gform-theme--no-framework" id="gform_wrapper_4">
-          <div id="gf_4" class="gform_anchor" tabindex="-1"></div>
-          <div class="gform_heading">
-            <h2 class="gform_title">Interested In Becoming a Foster Parent?</h2>
-            <p class="gform_required_legend">"<span class="gfield_required gfield_required_asterisk">*</span>" indicates required fields</p>
-          </div>
-          <form class="sh-form" data-endpoint="/api/contact" data-role={FOSTER_PARENT_ROLE} data-success="Thanks for your interest! A member of our team will be in touch soon." novalidate>
-            <div class="sh-form-row">
-              <TextField label="First Name" id="fp-first" name="first" maxlength={80} required autocomplete="given-name" />
-              <TextField label="Last Name" id="fp-last" name="last" maxlength={80} required autocomplete="family-name" />
-            </div>
-            <div class="sh-form-row">
-              <TextField label="Email" id="fp-email" name="email" type="email" maxlength={MAX_TEXT} required autocomplete="email" />
-              <TextField label="Phone" id="fp-phone" name="phone" type="tel" maxlength={40} required autocomplete="tel" />
-            </div>
-            <TextField label="Closest Major City or Region" id="fp-city" name="city" maxlength={100} required />
-            <p class="sh-screening-intro">We need to screen some initial information. Please answer each question.</p>
-            {SCREENING_QUESTIONS.map((q) => (
-              <fieldset class="sh-field sh-choice">
-                <legend>{q.question} <span class="sh-req" aria-hidden="true">*</span></legend>
-                <label><input type="radio" name={q.key} value="yes" required /> Yes</label>
-                <label><input type="radio" name={q.key} value="no" required /> No</label>
-                <span class="sh-err" role="alert"></span>
-              </fieldset>
-            ))}
-            <div class="sh-field"><label for="fp-msg">Message</label><textarea id="fp-msg" name="msg" maxlength={MAX_MESSAGE}></textarea></div>
-            <div class="cf-turnstile" data-size="flexible"></div>
-            <p class="sh-hp" aria-hidden="true"><label>Leave this field empty<input type="text" name="hp" tabindex="-1" autocomplete="off" /></label></p>
-            <button type="submit" class="button">Submit</button>
-            <p class="sh-form-error" role="alert"></p>
-          </form>
-        </div>
-      </div>
+<section class="sh-section sh-paper sh-enquiry">
+  <div class="sh-wrap sh-pair">
+    <div class="sh-stack">
+      <h1 data-cms-field="heading">{heading}</h1>
+      <div class="sh-prose" data-cms-field="intro" set:html={intro}></div>
+      <p class="sh-rule">Not sure if fostering fits your family? <a href="/contact-us">Ask us a question first</a>.</p>
+      {bg && <div class="sh-photo" data-cms-field="bg" style={`background-image: ${background(bg, 1000)}`}></div>}
     </div>
-    <svg class="circle-1 show-for-large" xmlns="http://www.w3.org/2000/svg" width="179" height="179" viewBox="0 0 179 179" fill="none">
-      <circle cx="89.2938" cy="89.5107" r="87" transform="rotate(-91.5314 89.2938 89.5107)" fill="#DAB527" fill-opacity="0.89"></circle>
-    </svg>
-    <svg class="circle-2 show-for-large" xmlns="http://www.w3.org/2000/svg" width="112" height="112" viewBox="0 0 112 112" fill="none">
-      <circle cx="55.9621" cy="55.937" r="54.5" transform="rotate(-91.5314 55.9621 55.937)" fill="#F9A5A2"></circle>
-    </svg>
+    <div class="sh-sheet" id="enquiry" tabindex="-1">
+      <h2>Start a fostering enquiry</h2>
+      <p>Tell us how to reach you and answer four questions about your household. Our team will contact you to talk through the next steps.</p>
+      <p class="required-note">To ask a question without screening, <a href="/contact-us">use our contact form</a>.</p>
+      <p class="required-note">Fields marked * are required.</p>
+      <form class="sh-form" data-endpoint="/api/contact" data-role={FOSTER_PARENT_ROLE} data-success="Thanks for your interest! A member of our team will be in touch soon." novalidate>
+        <h3>Your contact details</h3>
+        <div class="sh-form-row">
+          <TextField label="First Name" id="fp-first" name="first" maxlength={80} required autocomplete="given-name" />
+          <TextField label="Last Name" id="fp-last" name="last" maxlength={80} required autocomplete="family-name" />
+        </div>
+        <div class="sh-form-row">
+          <TextField label="Email" id="fp-email" name="email" type="email" maxlength={MAX_TEXT} required autocomplete="email" />
+          <TextField label="Phone" id="fp-phone" name="phone" type="tel" maxlength={40} required autocomplete="tel" />
+        </div>
+        <TextField label="Closest Major City or Region" id="fp-city" name="city" maxlength={100} required />
+        <div class="sh-prose sh-rule">
+          <h3>About your household</h3>
+          <p>We ask about everyone in your home to help plan for a child’s safety. A “yes” doesn’t automatically rule you out.</p>
+          <p>Your answers go to our team with your contact details. You can talk through anything sensitive when we call. <a href="/privacy-policy">Read our privacy policy</a>.</p>
+        </div>
+        {SCREENING_QUESTIONS.map((q) => (
+          <fieldset class="sh-field sh-choice">
+            <legend>{q.question} <span class="sh-req" aria-hidden="true">*</span></legend>
+            <label><input type="radio" name={q.key} value="yes" required /> Yes</label>
+            <label><input type="radio" name={q.key} value="no" required /> No</label>
+            <span class="sh-err" role="alert"></span>
+          </fieldset>
+        ))}
+        <div class="sh-field"><label for="fp-msg">Message (optional)</label><textarea id="fp-msg" name="msg" maxlength={MAX_MESSAGE}></textarea></div>
+        <div class="cf-turnstile" data-size="flexible"></div>
+        <p class="sh-hp" aria-hidden="true"><label>Leave this field empty<input type="text" name="hp" tabindex="-1" autocomplete="off" /></label></p>
+        <button type="submit" class="button">Send my enquiry</button>
+        <p class="sh-form-error" role="alert"></p>
+      </form>
+    </div>
   </div>
-</div>
+</section>
+
+<style>
+  .sh-sheet .sh-choice > label { min-height: 44px; padding-inline-end: var(--sh-space-md); margin-bottom: 0; }
+  .sh-sheet .sh-choice > legend { margin: 0; line-height: 1.4; }
+  .sh-sheet .sh-choice { padding: 0; }
+  .sh-sheet h3 { margin: 0 0 var(--sh-space-md); }
+  .sh-sheet .sh-prose { margin-bottom: var(--sh-space-lg); }
+  .sh-sheet .sh-prose p { margin: var(--sh-space-sm) 0; }
+  .sh-sheet .sh-choice input { accent-color: var(--sh-navy); }
+
+  @media (width < 900px) {
+    .sh-enquiry .sh-photo { display: none; }
+  }
+</style>

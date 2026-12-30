@@ -1,39 +1,40 @@
 ---
-// faqs: a heading + a Foundation accordion of question/answer items (a repeater).
-// Markup/classes copied from the mirror so the theme JS (loaded per page) wires
-// up the expand/collapse and the theme CSS styles it identically.
 import type { FaqsData } from '../lib/content';
 type Props = FaqsData & { compact?: boolean };
-const { heading = '', items = [] } = Astro.props;
+const { heading = '', items = [], compact } = Astro.props;
 ---
-{Astro.props.compact ? (
-  <section class="job-copy">
-      <h2 data-cms-field="heading">{heading}</h2>
-      {items.map((item, i) => (
-        <details data-cms-item={i}>
-          <summary data-cms-field="q">{item.q}</summary>
-          <div data-cms-field="a" set:html={item.a}></div>
-        </details>
-      ))}
-    </section>
-) : (
-<section class="faqs">
-  <div class="grid-container">
-    <div class="grid-x grid-padding-x align-center">
-      <div class="cell large-10 text-center">
-        <div class="section-title text-center">
-          <h3 data-cms-field="heading">{heading}</h3>
-        </div>
-        <ul class="accordion" data-accordion data-multi-expand="true" data-allow-all-closed="true">
-          {items.map((it, i) => (
-            <li class={`accordion-item${i === 0 ? ' is-active' : ''}`} data-accordion-item data-cms-item={i}>
-              <a href="#" class="accordion-title" data-cms-field="q">{it.q}</a>
-              <div class="accordion-content" data-tab-content data-cms-field="a" set:html={it.a}></div>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
+<section class={compact ? 'job-copy' : 'sh-section questions'}>
+  <div class:list={[!compact && 'sh-wrap']}>
+    <h2 data-cms-field="heading">{heading}</h2>
+    {items.map((item, i) => (
+      <details data-cms-item={i}>
+        <summary data-cms-field="q">{item.q}</summary>
+        <div class="sh-prose" data-cms-field="a" set:html={item.a}></div>
+      </details>
+    ))}
   </div>
 </section>
-)}
+<style>
+  .questions .sh-wrap { max-width: 56rem; }
+  .questions h2 { margin-bottom: var(--sh-space-lg); }
+  .questions details { border-bottom: 1px solid var(--sh-line); }
+
+  .questions summary {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--sh-space-md);
+    align-items: center;
+    cursor: pointer;
+    list-style: none;
+    font-size: 1.3rem;
+    font-weight: var(--sh-weight-action);
+    line-height: 1.3;
+    padding-block: var(--sh-space-md);
+  }
+
+  .questions summary::-webkit-details-marker { display: none; }
+  .questions summary::after { content: "+" / ""; font-size: 1.6rem; }
+  .questions details[open] summary::after { content: "−" / ""; }
+  .questions summary:hover { text-decoration: underline; text-underline-offset: 4px; }
+  .questions .sh-prose { padding-bottom: var(--sh-space-lg); }
+</style>

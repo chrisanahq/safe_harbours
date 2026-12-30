@@ -15,12 +15,11 @@ const { ga4Id = '', gtmId = '' } = Astro.props;
 ---
 <div class="consent" id="consent" role="region" aria-label="Cookie consent" hidden>
   <p class="consent-text">
-    We use Google Analytics to understand how visitors find and use our site. May we turn on
-    analytics cookies? You can read more in our <a href="/privacy-policy">Privacy Policy</a>.
+    May we use cookies for analytics and advertising? <a href="/privacy-policy">Privacy policy</a>
   </p>
   <div class="consent-actions">
-    <button type="button" class="btn btn-out btn-sm" id="consent-decline">Decline</button>
-    <button type="button" class="btn btn-coral btn-sm" id="consent-accept">Accept</button>
+    <button type="button" class="consent-option" id="consent-decline">Decline</button>
+    <button type="button" class="consent-option" id="consent-accept">Accept</button>
   </div>
 </div>
 
@@ -66,16 +65,9 @@ const { ga4Id = '', gtmId = '' } = Astro.props;
     var banner = document.getElementById('consent');
     if (!banner) return;
     banner.hidden = false;
-    // Next frame so the entrance transition runs.
-    requestAnimationFrame(function () { banner.classList.add('show'); });
-
     function decide(value) {
       try { localStorage.setItem(KEY, value); } catch (e) {}
-      banner.classList.remove('show');
-      var hide = function () { banner.hidden = true; banner.removeEventListener('transitionend', hide); };
-      banner.addEventListener('transitionend', hide);
-      // Fallback in case transitionend doesn't fire (reduced motion, etc.).
-      setTimeout(hide, 400);
+      banner.hidden = true;
       if (value === 'granted') enable();
     }
 
@@ -85,87 +77,31 @@ const { ga4Id = '', gtmId = '' } = Astro.props;
 </script>
 
 <style>
-  .consent {
-    position: fixed;
-    left: clamp(12px, 3vw, 24px);
-    bottom: clamp(12px, 3vw, 24px);
-    z-index: 2000;
-    max-width: 26rem;
-    background: var(--sh-slate);
-    color: var(--sh-cloud);
-    border: 1px solid rgb(255 255 255 / 16%);
-    border-radius: 14px;
-    padding: 18px 20px 16px;
-    font-family: var(--sh-font-body), system-ui, -apple-system, sans-serif;
-    box-shadow: 0 14px 40px -12px rgb(13 24 33 / 55%);
-    opacity: 0;
-    transform: translateY(12px);
-    transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1), transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .consent.show {
-    opacity: 1;
-    transform: translateY(0);
-  }
-
-  .consent-text {
-    margin: 0 0 14px;
-    font-size: 0.92rem;
-    line-height: var(--sh-leading-body);
-    color: var(--sh-cloud);
-  }
-
-  /* Use the shared tokens, keeping the banner independent of theme button rules. */
-  .consent .btn {
-    display: inline-flex; align-items: center; justify-content: center;
-    font-weight: 800; border: 1.5px solid transparent; border-radius: var(--sh-radius-control);
-    cursor: pointer; font-family: inherit; line-height: 1.2; transition: filter 0.2s, background 0.2s, color 0.2s;
-  }
-  .consent .btn-coral { background: var(--sh-consent-action); color: var(--sh-on-dark); }
-  .consent .btn-coral:hover { filter: brightness(1.06); }
-
-  .consent-text a {
-    color: var(--sh-on-dark);
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-
-  .consent-actions {
+  .consent:not([hidden]) {
     display: flex;
-    gap: 10px;
-    justify-content: flex-end;
-  }
-
-  .consent .btn-sm {
-    padding: 8px 18px;
-    font-size: 0.9rem;
-  }
-
-  /* Keep the decline (ghost) button legible on the dark card. */
-  .consent .btn-out {
-    color: var(--sh-cloud);
-    border-color: rgb(227 231 238 / 45%);
-    background: transparent;
-  }
-
-  .consent .btn-out:hover {
-    background: color-mix(in oklch, white, transparent 88%);
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: var(--sh-space-sm) var(--sh-space-lg);
+    padding: var(--sh-space-sm) var(--sh-space-md);
+    background: var(--sh-surface-dark);
     color: var(--sh-on-dark);
   }
 
-  @media (width <= 520px) {
-    .consent {
-      left: 10px;
-      right: 10px;
-      max-width: none;
-    }
+  .consent .consent-text { font-size: 1rem; line-height: 1.35; color: inherit; text-align: center; margin: 0; }
+  .consent-text a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+  .consent-actions { display: flex; gap: var(--sh-space-sm); }
+
+  .consent .consent-option {
+    min-height: 44px;
+    padding-inline: var(--sh-space-md);
+    color: inherit;
+    border: 1px solid var(--sh-line);
+    border-radius: var(--sh-radius-control);
+    font: inherit;
+    font-weight: var(--sh-weight-action);
+    cursor: pointer;
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .consent {
-      transition: opacity 0.2s linear;
-      transform: none;
-    }
-    .consent.show { transform: none; }
-  }
+  .consent-option:is(:hover, :focus-visible) { background: var(--sh-surface); color: var(--sh-text); }
 </style>
