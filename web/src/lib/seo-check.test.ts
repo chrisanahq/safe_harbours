@@ -222,6 +222,7 @@ describe('evaluateSeo', () => {
     expect(legal.search.items.find((i) => i.id === 'headings')).toMatchObject({ status: 'good', label: 'Heading structure optional on policy pages' });
     expect(legal.search.items.find((i) => i.id === 'readability')).toMatchObject({ status: 'good', label: 'Legal wording kept as written' });
     expect(legal.search.items.find((i) => i.id === 'links')).toMatchObject({ status: 'good', label: 'Internal links optional on policy pages' });
+    expect(legal.ai.items.find((i) => i.id === 'ai-lead')).toMatchObject({ status: 'good', label: 'Legal policy opening' });
     expect(legal.ai.items.find((i) => i.id === 'ai-facts')).toMatchObject({ status: 'good', label: 'Legal policy text' });
     expect(legal.ai.items.find((i) => i.id === 'ai-scannable')).toMatchObject({ status: 'good', label: 'Policy layout' });
   });

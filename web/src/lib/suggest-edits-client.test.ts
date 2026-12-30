@@ -938,5 +938,18 @@ describe('legal pages, duplicate contact hero headings, and image alt edits', ()
     $('#seo-ai-resume').click();
     await settle();
     expect(document.querySelector('[data-rv-do="yes"]')).toBeNull();
+
+    // After accepting on picture A, replacing it with picture B (even with the same alt) stops Undo from touching B.
+    imgInput.value = JSON.stringify({ jpg: '/assets/uploads/2024/10/Frame-34130-2.jpg', w: 834, h: 468 });
+    await press('leave');
+    $('#seo-ai-resume').click();
+    await settle();
+    await press('yes');
+    const swapped = { jpg: '/assets/uploads/2024/10/Frame-34130-3.jpg', w: 834, h: 468, alt: 'Old picture alt' };
+    imgInput.value = JSON.stringify(swapped);
+    $('.rv-undo').click();
+    await settle();
+    expect(document.querySelector('.rv-undo')).toBeNull();
+    expect(JSON.parse(imgInput.value)).toEqual(swapped);
   });
 });

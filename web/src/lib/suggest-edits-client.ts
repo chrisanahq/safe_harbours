@@ -11,7 +11,7 @@ import type { OpenEdit, Reworded, TalkAnswer, Turn } from './ai-talk';
 import { cleanHtmlText } from './article-contents';
 import { MAX_ALT } from './picture';
 import type { SeoKind } from './seo-meta';
-import { findRun, leavesOf, markedUp, ownTexts, pageImages, pageTexts, questionList, replaceIn, stillThere, tidy, type ImageSpot, type Standard, type TextSpot } from './suggest-texts';
+import { findRun, imageSrcFromJson, leavesOf, markedUp, ownTexts, pageImages, pageTexts, questionList, replaceIn, stillThere, tidy, type ImageSpot, type Standard, type TextSpot } from './suggest-texts';
 import '../styles/suggest-edits.css';
 
 interface Edit {
@@ -98,11 +98,7 @@ const imageData = (img: ImageSpot): Record<string, unknown> | null => {
     return null;
   }
 };
-const imageSrc = (img: ImageSpot): string => {
-  const data = imageData(img);
-  if (!data) return '';
-  return typeof data.jpg === 'string' ? data.jpg : typeof data.src === 'string' ? data.src : typeof data.webp === 'string' ? data.webp : '';
-};
+const imageSrc = (img: ImageSpot): string => imageSrcFromJson(img.box.value);
 const currentAlt = (img: ImageSpot): string => {
   const alt = imageData(img)?.alt;
   return typeof alt === 'string' ? alt.trim() : '';

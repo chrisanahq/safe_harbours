@@ -1027,13 +1027,21 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
       detail: 'Expand the opening to 2–3 clear, self-contained sentences (~25–75 words) that AI assistants can quote directly.',
     });
   } else if (leadWords > 130) {
-    aiItems.push({
-      id: 'ai-lead',
-      category: 'ai',
-      status: 'ok',
-      label: 'Opening paragraph is a long block',
-      detail: 'Tighten the opening to 2–3 crisp sentences (~25–75 words) so AI tools can lift a clean summary.',
-    });
+    aiItems.push(isLegal
+      ? {
+          id: 'ai-lead',
+          category: 'ai',
+          status: 'good',
+          label: 'Legal policy opening',
+          detail: 'Policy pages don’t need to be rewritten into a short marketing summary.',
+        }
+      : {
+          id: 'ai-lead',
+          category: 'ai',
+          status: 'ok',
+          label: 'Opening paragraph is a long block',
+          detail: 'Tighten the opening to 2–3 crisp sentences (~25–75 words) so AI tools can lift a clean summary.',
+        });
   } else if (!leadMentionsFocus) {
     aiItems.push({
       id: 'ai-lead',

@@ -108,9 +108,10 @@ describe('Claude’s answer', () => {
     expect(parseTalkInput({
       ...body,
       path: '/privacy-policy',
-      open: [{ id: 'question-0', text: 'Answer', question: 'Question?' }],
+      texts: [{ id: 'search-title', where: 'Search title', format: 'line', text: 'Privacy Policy | Safe Harbours' }, ...body.texts],
+      open: [{ id: 'search-title', text: 'Title', question: '' }, { id: 'question-0', text: 'Answer', question: 'Question?' }],
       about: 'question-0',
-    }).ok).toBe(false);
+    })).toMatchObject({ ok: false, error: 'Your comment could not be read, so nothing was sent.' });
     const legalBase = parsed({
       path: '/privacy-policy',
       texts: [{ id: 'search-title', where: 'Search title', format: 'line', text: 'Privacy Policy | Safe Harbours' }, ...body.texts],

@@ -31,8 +31,18 @@ export interface TextSpot extends PageText {
 /** A picture field whose alt text is empty, and where its stored JSON lives. */
 export interface ImageSpot extends PageImage {
   box: HTMLInputElement;
-  /** The stored JSON string before accepting an alt text edit. */
-  raw: string;
+}
+
+/** Picture address from a stored ZigImage JSON string, or ''. */
+export function imageSrcFromJson(raw: string): string {
+  try {
+    const data: unknown = JSON.parse(raw || '{}');
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return '';
+    const rec = data as Record<string, unknown>;
+    return typeof rec.jpg === 'string' ? rec.jpg : typeof rec.src === 'string' ? rec.src : typeof rec.webp === 'string' ? rec.webp : '';
+  } catch {
+    return '';
+  }
 }
 
 // ---- Words -------------------------------------------------------------------------
@@ -399,17 +409,17 @@ function imagesInFields(scope: Element, fields: FieldSpec[], id: string, about: 
     try { data = JSON.parse(box.value || '{}'); } catch { return []; }
     if (!data || typeof data !== 'object') return [];
     const rec = data as Record<string, unknown>;
-    const src = typeof rec.jpg === 'string' ? rec.jpg : typeof rec.src === 'string' ? rec.src : typeof rec.webp === 'string' ? rec.webp : '';
+    const src = imageSrcFromJson(box.value);
     const alt = typeof rec.alt === 'string' ? rec.alt.trim() : '';
     if (!src || alt !== '' || !IMAGE_SRC_RE.test(src) || src.includes('..')) return [];
     const where = item && !own
       ? (heading ? `${label(f)} (${item}) under “${short(heading)}”` : `${label(f)} (${item})`)
       : (heading ? `${label(f)} under “${short(heading)}”` : label(f));
-    return [{ id: `img.${id}.${f.n}`, where, src, raw: box.value, box }];
+    return [{ id: `img.${id}.${f.n}`, where, src, box }];
   });
 }
 
-/** Pictures in the open composer editor that have no alt text yet, up to MAX_IMAGES. */
+/** Pictures in the open composer editor that have no alt text yet, up to MAX_AI_IMAGES. */
 export function pageImages(): ImageSpot[] {
   let above = '';
   return [...document.querySelectorAll<HTMLElement>('#composer > [data-block]')].flatMap((li, i) => {

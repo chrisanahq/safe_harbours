@@ -50,21 +50,27 @@ function pickWidth(widths: number[]): number | undefined {
 
 const fitsLimit = (length: number): boolean => length > 0 && length <= MAX_IMAGE_BYTES;
 
-function verifiedBytes(bytes: Uint8Array, expected: MediaType): { bytes: Uint8Array; mediaType: MediaType } | null {
+function verifiedBytes(bytes: Uint8Array, expected: MediaType, path: string): { bytes: Uint8Array; mediaType: MediaType } | null {
   if (!fitsLimit(bytes.byteLength)) return null;
   const detected = detectImageType(bytes);
-  return detected === expected ? { bytes, mediaType: detected } : null;
+  if (detected !== expected) {
+    console.warn(`[ai-images] skipped ${path}: expected ${expected}, detected ${detected ?? 'unknown'}`);
+    return null;
+  }
+  return { bytes, mediaType: detected };
 }
 
 async function readUpload(src: string): Promise<{ bytes: Uint8Array; mediaType: MediaType } | null> {
   const up = uploadedPicture(src);
   const media = mediaBucket();
   if (!up || !media) return null;
-  const w = pickWidth(uploadWidths(up.w)) ?? up.w;
+  const w = pickWidth(uploadWidths(up.w));
+  if (w === undefined) return null;
   for (const [ext, expected] of [['webp', 'image/webp'], ['jpg', 'image/jpeg']] as const) {
-    const obj = await media.get(`uploads/${up.id}-${w}.${ext}`);
+    const key = `uploads/${up.id}-${w}.${ext}`;
+    const obj = await media.get(key);
     if (!obj || obj.size > MAX_IMAGE_BYTES) continue;
-    const verified = verifiedBytes(new Uint8Array(await obj.arrayBuffer()), expected);
+    const verified = verifiedBytes(new Uint8Array(await obj.arrayBuffer()), expected, key);
     if (verified) return verified;
   }
   return null;
@@ -87,7 +93,7 @@ async function readSitePicture(src: string, origin: string): Promise<{ bytes: Ui
     if (!res.ok) continue;
     const headerLen = Number(res.headers.get('content-length') ?? '');
     if (Number.isFinite(headerLen) && headerLen > MAX_IMAGE_BYTES) continue;
-    const verified = verifiedBytes(new Uint8Array(await res.arrayBuffer()), expected);
+    const verified = verifiedBytes(new Uint8Array(await res.arrayBuffer()), expected, path);
     if (verified) return verified;
   }
   return null;

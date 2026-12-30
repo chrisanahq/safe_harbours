@@ -17,6 +17,7 @@ import { isRecord } from './plain-object';
 import { sanitizeRich } from './sanitize';
 import { isLegalPage } from './seo-check';
 import { cleanPlainText } from './seo-meta';
+import { onThisSite } from './redirect-target';
 
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
 // The longest page of the site has about 19,000 characters. A longer one is refused, never cut:
@@ -293,10 +294,15 @@ const editsPrompt = (input: AiEditsInput, context: AiContext): string => {
 
 const linksIn = (html: string) =>
   [...html.matchAll(/<a\b[^>]*?\shref=(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => ({ to: m[2].replace(/&amp;/g, '&').trim(), words: cleanHtmlText(m[3]).toLowerCase() }));
+const normalizedDestination = (href: string): string => {
+  const local = onThisSite(href);
+  return local ? `${local.path}${local.rest}` : href;
+};
+
 /**
  * Every existing link stays in order with its exact href and non-empty words (none swapped).
  * When `allowedPaths` is provided, up to MAX_NEW_LINKS internal links targeting exact paths
- * on that set may be added, with no duplicate hrefs and letters/digits outside the links.
+ * on that set may be added, with no duplicate destinations and letters/digits outside the links.
  */
 function validLinks(before: string, after: string, allowedPaths?: ReadonlySet<string>): boolean {
   const [old, now] = [linksIn(before), linksIn(after)];
@@ -317,19 +323,24 @@ function validLinks(before: string, after: string, allowedPaths?: ReadonlySet<st
   if (added.length === 0) return true;
   if (!allowedPaths || added.length > MAX_NEW_LINKS) return false;
   if (!/[\p{L}\p{N}]/u.test(cleanHtmlText(after.replace(/<a\b[^>]*>[\s\S]*?<\/a>/gi, ' ')))) return false;
-  return added.every((link) => (
-    link.to.startsWith('/')
-    && !link.to.startsWith('//')
-    && allowedPaths.has(link.to)
-    && now.filter((x) => x.to === link.to).length === 1
-  ));
+  return added.every((link) => {
+    const dest = normalizedDestination(link.to);
+    return (
+      link.to.startsWith('/')
+      && !link.to.startsWith('//')
+      && allowedPaths.has(link.to)
+      && now.filter((x) => normalizedDestination(x.to) === dest).length === 1
+    );
+  });
 }
 const BLOCK_TAG = /<(?:p|h[1-6]|ul|ol|li|table|blockquote|hr)\b/i;
 
+// Normalize Unicode hyphens/dashes (e.g. non-breaking hyphen) so alternate dashes cannot evade contact checks.
+const normalizeDashes = (s: string): string => s.replace(/[\u2010-\u2015\u2212\ufe58\ufe63\uff0d]/g, '-');
 // An e-mail address or a phone number, kept within a single line (never merged across texts).
 const CONTACT = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\+?\d[\d \t().-]{7,}\d/g;
 const contactsIn = (words: string): string =>
-  (words.match(CONTACT) ?? []).map((c) => (c.includes('@') ? c.toLowerCase() : c.replace(/\D/g, ''))).sort().join(' ');
+  (normalizeDashes(words).match(CONTACT) ?? []).map((c) => (c.includes('@') ? c.toLowerCase() : c.replace(/\D/g, ''))).sort().join(' ');
 
 /** Claude's new wording for a text with formatting, or '' when it isn't one text with words, or its links break the rules. */
 function cleanInline(raw: string, before: string, allowedPaths?: ReadonlySet<string>): string {
@@ -408,7 +419,7 @@ function checkNote(wording: string, { page, notes }: Known, newFact: unknown): s
   if (place) return `“${place}” isn’t on this page. Accept it only if this page should name it.`;
   const known = `${page}\n${notes}`;
   const contacts = contactsIn(known).split(' ');
-  const found = (after.match(CONTACT) ?? []).find((c) => !contacts.includes(contactsIn(c))) ?? (newNumber(after, known) || newName(after, known));
+  const found = (normalizeDashes(after).match(CONTACT) ?? []).find((c) => !contacts.includes(contactsIn(c))) ?? (newNumber(after, known) || newName(after, known));
   if (found) return `“${found}” isn’t anywhere on this page. Accept it only if you know it’s true.`;
   const fact = cleanPlainText(newFact, 200).replace(/^["“]|["”]$/g, '');
   return fact && !/^(?:none|nothing|n\/a|no)\.?$/i.test(fact) ? `This isn’t on the page yet: “${fact}”. Accept it only if you know it’s true.` : '';
@@ -477,8 +488,9 @@ export function readAiEdits(
     for (const raw of answer.altEdits.filter(isRecord)) {
       const id = str(raw.id);
       if (!images.some((img) => img.id === id) || altById.has(id) || raw.decorative === true) continue;
-      const alt = cleanPlainText(raw.alt, MAX_ALT);
-      if (alt) altById.set(id, { id, alt, why: cleanPlainText(raw.why, 300) });
+      const alt = cleanPlainText(raw.alt, 5000);
+      // Never cut mid-sentence: refuse descriptions over MAX_ALT.
+      if (alt && alt.length <= MAX_ALT) altById.set(id, { id, alt, why: cleanPlainText(raw.why, 300) });
     }
   }
   return {
