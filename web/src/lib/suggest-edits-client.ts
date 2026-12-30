@@ -123,16 +123,18 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
   const setStatus = (text: string) => { if (statusEl) { statusEl.textContent = text; statusEl.hidden = text === ''; } };
   const setError = (text: string) => { if (errorEl) { errorEl.textContent = text; errorEl.hidden = text === ''; } };
 
-  /** Under the button: what Claude said about the page, and the way back to edits that wait. */
-  function showOutput(summary: string): void {
+  /** Under the button: the way back to edits that wait, what Claude said about the page as it was, and what is left to do. */
+  function showOutput(): void {
     if (!outEl) return;
     const left = edits.filter((e) => e.state === 'open').length;
     outEl.innerHTML = `${left > 0 ? `<div class="rv-resume"><span>${left === 1 ? '1 edit' : `${left} edits`} still to decide</span><button type="button" class="btn btn--ghost" id="seo-ai-resume">Continue</button></div>` : ''}
-      ${summary ? `<p class="rv-summary">${esc(summary)}</p>` : ''}${tipsHtml()}`;
-    outEl.hidden = false;
+      ${summary && (left > 0 || edits.length === 0) ? `<p class="rv-summary">${esc(summary)}</p>` : ''}
+      ${tips.length > 0 ? `<details><summary>${TIPS_HEAD} (${tips.length})</summary>${tipList()}</details>` : ''}`;
+    outEl.hidden = outEl.childElementCount === 0;
     byId('seo-ai-resume')?.addEventListener('click', () => { open(); });
   }
-  const tipsHtml = () => (tips.length > 0 ? `<h4 class="rv-tips__head">What new wording can’t fix</h4><ul class="rv-tips">${tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '');
+  const TIPS_HEAD = 'What new wording can’t fix';
+  const tipList = () => `<ul class="rv-tips">${tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
 
   /** Someone is writing, or has a window open: the review would pull that away from them. They press Continue. */
   function isBusy(): boolean {
@@ -178,7 +180,7 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
       asked = page;
       ({ tips, summary } = result);
       if (edits.length === 0) setStatus('Claude has no new wording to suggest for this page.');
-      showOutput(summary);
+      showOutput();
       if (edits.length === 0) return;
       if (isBusy()) setStatus('Claude’s edits are ready.');
       else open();
@@ -430,7 +432,7 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
     const pills = ['seo-pill-search', 'seo-pill-ai'].map((id) => { const p = byId(id)?.cloneNode(true) as HTMLElement | undefined; p?.removeAttribute('id'); return p?.outerHTML ?? ''; }).join('');
     return `<div class="rv-end"><p>${words}</p><div class="rv-scores">${pills}</div>
       <div class="rv-do">${pending && state !== 'error' ? `<button type="button" class="btn btn--primary" data-rv-do="publish"${publishBtn?.disabled ? ' disabled' : ''}>${esc(publishBtn?.textContent ?? 'Publish changes')}</button>` : ''}
-      <button type="button" class="btn btn--ghost" data-rv-do="leave">Back to editing</button></div>${tipsHtml()}</div>`;
+      <button type="button" class="btn btn--ghost" data-rv-do="leave">Back to editing</button></div>${tips.length > 0 ? `<h4 class="rv-tips__head">${TIPS_HEAD}</h4>${tipList()}` : ''}</div>`;
   }
   /** Keep the end of the review true while the editor saves, scores and publishes. */
   function refreshEnd(): void {
@@ -704,7 +706,7 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
       if (el) watch.observe(el, { attributes: true, childList: true, characterData: true, subtree: true });
     }
     signal.addEventListener('abort', () => { watch.disconnect(); bar.remove(); });
-    if (!sideBySide()) window.scrollTo(0, 0); // the button that opened it was further down
+    if (!sideBySide()) window.scrollTo(0, 0); // someone may have gone on working further down
     window.shLook?.(null); // an old version in the preview: show the draft
     show(edits.find((e) => e.draft ?? (e.state === 'open' && e.comment)) ?? edits.find((e) => e.state === 'open') ?? null);
   }
@@ -719,7 +721,7 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
     closing?.abort();
     closing = null;
     editor?.classList.remove('is-reviewing');
-    showOutput(summary);
+    showOutput();
     (byId('seo-ai-resume') ?? askBtn)?.focus();
   }
 }
