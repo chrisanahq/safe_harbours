@@ -137,10 +137,22 @@ body .a11y-skip-content-link:focus ~ div header.site-header { position: relative
 .sh-section .sh-picture img { display: block; max-height: 360px; margin-inline: auto; border-radius: var(--sh-radius-panel); object-fit: contain; }
 .sh-section .sh-rule { padding-top: var(--sh-space-lg); border-top: 1px solid var(--sh-line); }
 
+/* Let the cutouts sit on the section edge while the copy keeps its own space. */
+.sh-pair > .sh-cutout { align-self: end; }
+.sh-wrap.sh-pair > .sh-cutout { margin-bottom: calc(-1 * var(--section-space)); }
+.sh-section .sh-cutout img { max-height: 460px; border-radius: 0; object-position: bottom; }
+
+@media (width >= 900px) {
+  .sh-enquiry .sh-stack:has(> .sh-cutout) { align-self: stretch; display: flex; flex-direction: column; }
+  .sh-enquiry .sh-stack > .sh-cutout { margin-block: auto calc(-1 * var(--section-space)); padding-top: var(--sh-space-lg); }
+}
+
 @media (width < 800px) {
   .sh-pair { grid-template-columns: minmax(0, 1fr); }
   .sh-photo { aspect-ratio: 16 / 9; }
   .sh-section .sh-picture img { max-height: 220px; }
+  .sh-wrap.sh-pair > .sh-cutout { order: 1; }
+  .sh-section .sh-cutout img { max-height: 300px; }
 }
 
 @media (width < 520px) {

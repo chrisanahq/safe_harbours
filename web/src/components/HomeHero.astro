@@ -39,7 +39,7 @@ const { heading = '', intro = '', featureHeading = '', featureBody = '', img: pi
 {(featureHeading || featureBody || picture.jpg) && (
   <section class="sh-section sh-paper">
     <div class="sh-wrap sh-pair">
-      {picture.jpg && <div class="sh-picture"><CmsImage img={picture} field="img" sizes="(min-width: 800px) 42vw, 95vw" /></div>}
+      {picture.jpg && <div class:list={['sh-picture', { 'sh-cutout': picture.jpg === STANDARD_PICTURES.home.src }]}><CmsImage img={picture} field="img" sizes="(min-width: 800px) 42vw, 95vw" /></div>}
       <div class="sh-stack">
         <h2 data-cms-field="featureHeading">{featureHeading}</h2>
         <div class="sh-prose" data-cms-field="featureBody" set:html={featureBody}></div>

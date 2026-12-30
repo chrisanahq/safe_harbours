@@ -31,7 +31,7 @@ const hasIntro = toPlainText(description) !== '';
           <li><strong>Address:</strong><div class="hero-contact-address" data-cms-field="address" set:html={address}></div></li>
         </ul>
       )}
-      {picture.jpg && <div class="sh-picture"><CmsImage img={picture} field="img" sizes="(min-width: 900px) 36vw, 95vw" /></div>}
+      {picture.jpg && <div class:list={['sh-picture', { 'sh-cutout': picture.jpg === STANDARD_PICTURES.contact.src }]}><CmsImage img={picture} field="img" sizes="(min-width: 900px) 36vw, 95vw" /></div>}
     </div>
     <div class="sh-sheet">
       <h2>Ask our team a question</h2>
