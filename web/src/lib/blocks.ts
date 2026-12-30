@@ -854,3 +854,23 @@ export function cleanBlocks(input: unknown, stored: Set<string>): CleanBlocksRes
   }
   return { ok: true, blocks, notes };
 }
+
+/** True when a section before `index` already renders a main heading (H1). */
+export function hasEarlierH1(blocks: KindAndBody[], index: number, jobDetail = false): boolean {
+  for (let i = 0; i < index && i < blocks.length; i++) {
+    const b = blocks[i];
+    if (!isBlockKind(b.kind) || (jobDetail && b.kind === 'textBlock')) continue;
+    const h1Field = SPECS[b.kind].fields.find((f) => f.seo === 'h1');
+    if (!h1Field) continue;
+    try {
+      const data: unknown = JSON.parse(b.body);
+      if (isRecord(data)) {
+        const value = data[h1Field.n];
+        if (typeof value === 'string' && value.trim() !== '') return true;
+      }
+    } catch {
+      continue;
+    }
+  }
+  return false;
+}

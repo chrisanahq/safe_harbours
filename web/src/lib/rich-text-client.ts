@@ -276,7 +276,7 @@ function attach(rt: Element) {
 declare global {
   interface Window {
     /** public/assets/pictures.js */
-    shPictures: { choose: (o: { current?: string; alt?: string; describe?: boolean }) => Promise<{ src: string; alt: string; img: { w?: string | number; h?: string | number } } | null> };
+    shPictures: { choose: (o: { current?: string; alt?: string; describe?: boolean }) => Promise<{ src: string; alt: string; img: { w?: string | number; h?: string | number } } | null>; show?: (input: HTMLInputElement, untouched?: boolean) => void };
   }
 }
 

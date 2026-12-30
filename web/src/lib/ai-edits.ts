@@ -11,9 +11,10 @@ import { anthropicHeaders, KEY_REJECTED, NO_KEY, resolveAiModel } from './ai-mod
 import { ONTARIO_PLACES } from '../data/ontario-places';
 import { cleanHtmlText } from './article-contents';
 import { str } from './json-response';
-import { isItemKind, type ItemKind } from './pages';
+import { isItemKind, EDITABLE_PAGES, type ItemKind } from './pages';
 import { isRecord } from './plain-object';
 import { sanitizeRich } from './sanitize';
+import { isLegalPage } from './seo-check';
 import { cleanPlainText } from './seo-meta';
 
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
@@ -23,6 +24,9 @@ const MAX_CHARS = 60_000;
 const MAX_TEXTS = 500;
 const MAX_EDITS = 12;
 const MAX_QUESTIONS = 3;
+const MAX_IMAGES = 15;
+const MAX_ALT = 300;
+const MAX_NEW_LINKS = 2;
 // Current models think before they answer, and that counts towards max_tokens. They refuse
 // temperature, top_p and top_k.
 const MAX_TOKENS = 16_000;
@@ -59,6 +63,26 @@ export interface PageText {
   fixed: boolean;
 }
 
+export interface PageImage {
+  id: string;
+  /** Where it is on the page, in words an editor knows. */
+  where: string;
+  /** Verified site or uploaded image path (/assets/uploads/… or /media/uploads/…). */
+  src: string;
+}
+
+export interface LoadedImage {
+  id: string;
+  mediaType: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
+  data: string;
+}
+
+export interface SuggestedAlt {
+  id: string;
+  alt: string;
+  why: string;
+}
+
 export interface AiEditsInput {
   kind: ItemKind;
   path: string;
@@ -68,6 +92,10 @@ export interface AiEditsInput {
   /** The page has a list of questions that one can be added to. */
   takesQuestions: boolean;
   texts: PageText[];
+  /** Images on the page missing alt text, for Claude vision. */
+  images?: PageImage[];
+  /** Derived server-side from kind + path: only search title/description and alt text may be suggested. */
+  isLegal?: boolean;
 }
 
 /** What else Claude gets, from the server itself. */
@@ -76,6 +104,10 @@ export interface AiContext {
   notes: string;
   /** The site's other pages. */
   outline: string;
+  /** Exact published, non-noindex paths on this site that new internal links may target. */
+  allowedPaths?: ReadonlySet<string>;
+  /** Vision payloads for `input.images` loaded by the server. */
+  vision?: readonly LoadedImage[];
 }
 
 export interface SuggestedEdit {
@@ -97,12 +129,23 @@ export interface AiEdits {
   summary: string;
   edits: SuggestedEdit[];
   questions: SuggestedQuestion[];
+  altEdits: SuggestedAlt[];
   /** What rewording can't fix. */
   tips: string[];
   model: string;
 }
 
 const ID_RE = /^[\w.~-]{1,60}$/;
+const SEARCH_FIELD_ID = /^(?:search-title|search-description|title|excerpt)$/;
+const LEGAL_EDITABLE_ID = /^(?:search-title|search-description)$/;
+const IMAGE_SRC_RE = /^\/(?:assets|media)\/uploads\/[^\s?#]{1,300}$/;
+
+function isLegalPath(kind: ItemKind, path: string): boolean {
+  if (kind !== 'page') return false;
+  const clean = (path.startsWith('/') ? path : `/${path}`).replace(/\/+$/, '') || '/';
+  const page = EDITABLE_PAGES.find((p) => p.path === clean);
+  return page !== undefined && isLegalPage(kind, page.key);
+}
 
 function readText(raw: unknown): PageText | null {
   if (!isRecord(raw) || typeof raw.id !== 'string' || !ID_RE.test(raw.id) || typeof raw.text !== 'string') return null;
@@ -115,14 +158,38 @@ function readText(raw: unknown): PageText | null {
   };
 }
 
+function readImage(raw: unknown): PageImage | null {
+  if (!isRecord(raw) || typeof raw.id !== 'string' || !ID_RE.test(raw.id) || typeof raw.src !== 'string') return null;
+  const src = raw.src.trim();
+  if (!IMAGE_SRC_RE.test(src) || src.includes('..')) return null;
+  return { id: raw.id, where: cleanPlainText(raw.where, 120), src };
+}
+
 /** Validate the request body of /api/admin/seo/ai-edits. */
 export function parseAiEditsInput(raw: unknown): { ok: true; input: AiEditsInput } | { ok: false; error: string } {
   if (!isRecord(raw)) return { ok: false, error: 'Invalid request body.' };
   if (!isItemKind(raw.kind)) return { ok: false, error: 'Page type must be page, campaign, or article.' };
+  const path = str(raw.path).trim().slice(0, 200) || '/';
+  const isLegal = isLegalPath(raw.kind, path);
   const texts = Array.isArray(raw.texts) ? raw.texts.map(readText) : [];
   if (texts.some((t) => t === null)) return { ok: false, error: 'One of the page’s texts could not be read, so nothing was sent.' };
-  const readable = texts.filter((t): t is PageText => t !== null && t.text !== '');
-  if (!readable.some((t) => !t.fixed)) return { ok: false, error: 'Write some text on the page first.' };
+  const rawImages = raw.images === undefined ? [] : Array.isArray(raw.images) ? raw.images.map(readImage) : [null];
+  if (rawImages.some((i) => i === null)) return { ok: false, error: 'One of the page’s pictures could not be read, so nothing was sent.' };
+  const seenImages = new Set<string>();
+  const images = rawImages.filter((i): i is PageImage => {
+    if (i === null || seenImages.has(i.id)) return false;
+    seenImages.add(i.id);
+    return true;
+  }).slice(0, MAX_IMAGES);
+
+  const readable = texts
+    .filter((t): t is PageText => t !== null && (t.text !== '' || (!t.fixed && SEARCH_FIELD_ID.test(t.id))))
+    .map((t) => (isLegal && !LEGAL_EDITABLE_ID.test(t.id) ? { ...t, fixed: true } : t));
+
+  const hasEditable = isLegal
+    ? (readable.some((t) => !t.fixed) && readable.some((t) => t.text !== '')) || images.length > 0
+    : readable.some((t) => !t.fixed && t.text !== '') || images.length > 0;
+  if (!hasEditable) return { ok: false, error: 'Write some text on the page first.' };
   if (readable.length > MAX_TEXTS || readable.reduce((n, t) => n + t.text.length, 0) > MAX_CHARS) {
     return { ok: false, error: 'This page is too long for suggested edits, so nothing was sent.' };
   }
@@ -130,11 +197,13 @@ export function parseAiEditsInput(raw: unknown): { ok: true; input: AiEditsInput
     ok: true,
     input: {
       kind: raw.kind,
-      path: str(raw.path).trim().slice(0, 200) || '/',
+      path,
       focusPhrase: cleanPlainText(raw.focusPhrase, 120),
       problems: (Array.isArray(raw.problems) ? raw.problems : []).map((p) => cleanPlainText(p, 400)).filter(Boolean).slice(0, 30),
-      takesQuestions: raw.takesQuestions === true,
+      takesQuestions: !isLegal && raw.takesQuestions === true,
       texts: readable,
+      ...(images.length > 0 ? { images } : {}),
+      ...(isLegal ? { isLegal: true } : {}),
     },
   };
 }
@@ -157,7 +226,8 @@ Wording
 
 Format
 - "text" is the whole new text for that id, never a part of it.
-- For a "line" text, write plain words. For an "html" text you may use <strong>, <em>, <br> and <a>. Keep every link of the old text, with its exact href, and add none. Keep e-mail addresses and phone numbers as they are.
+- A text showing "(empty)" is an empty field you can fill in directly (for example, an empty search description or excerpt). Do not tell the editor to ask whoever manages the website to fill it in.
+- For a "line" text, write plain words. For an "html" text you may use <strong>, <em>, <br> and <a>. Keep every existing link of the old text, with its exact href. In an "html" text (never in a "line" text or search field), you may add up to ${MAX_NEW_LINKS} internal links using the exact relative paths listed under "The site's other pages" (never external URLs, never repeating the same path in one text, and always keeping words outside the link). Keep e-mail addresses and phone numbers as they are (in an empty search description, you may use a phone number or e-mail address already on the page).
 - Texts marked "keep" are there so that you know the page. Never return new wording for one.
 - "why" is one short sentence for the person deciding: what this does for a reader or a search.`;
 
@@ -167,11 +237,16 @@ Someone at the agency looks at each of your edits next to the old wording and ac
 
 You get the page as a list of texts, each with an id. Suggest new wording for the ones where it clearly helps, and leave the rest alone. A few edits that matter are better than many small ones: ${MAX_EDITS} at most, and none for a page that is already good.
 
-You also get a list of the site's other pages. It tells you what is covered elsewhere: don't give this page the title, description or subject of another one. Take no facts from it.
+You also get a list of the site's other pages. It tells you what is covered elsewhere: don't give this page the title, description or subject of another one, and only link to paths on that list. Take no facts from it.
 
 ${wordingRules("the page or the agency's notes")}
 
-When a text would be much better with a fact that is missing, leave the fact out and name what is missing in "tips". "tips" holds up to 4 things that rewording can't fix, each in one or two plain sentences. "summary" says in one or two sentences how well the page does now.`;
+Pictures
+- When pictures are attached without alt text, return one entry in "altEdits" for each attached image id.
+- Describe what the picture shows clearly and plainly in under 150 characters, without starting with "Image of" or "Picture of". For a logo, read and write the organization's name followed by "logo".
+- Only set "decorative": true (with "alt": "") when the image is purely decorative (a shape, divider, or generic ornament that adds no meaning).
+
+When a text would be much better with a fact that is missing, leave the fact out and name what is missing in "tips". "tips" holds up to 4 things that rewording can't fix, each in one or two plain sentences. Do not put empty search descriptions, internal links you can add, or attached picture descriptions in "tips". "summary" says in one or two sentences how well the page does now.`;
 
 export const text = { type: 'string' };
 export const object = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
@@ -181,6 +256,7 @@ const ANSWER_SCHEMA = object({
   summary: text,
   edits: list(object({ id: text, text, why: text, newFact: text })),
   questions: list(object({ question: text, answer: text, why: text, newFact: text })),
+  altEdits: list(object({ id: text, alt: text, decorative: { type: 'boolean' }, why: text })),
   tips: list(text),
 });
 
@@ -194,26 +270,62 @@ export function aboutPage(input: AiEditsInput, { notes, outline }: AiContext): s
     '',
     'The texts, in the order of the page:',
   ];
-  for (const t of input.texts) lines.push('', `[${t.id}] ${t.where} (${t.fixed ? 'keep' : t.format})`, t.text);
+  for (const t of input.texts) lines.push('', `[${t.id}] ${t.where} (${t.fixed ? 'keep' : t.format})`, t.text || '(empty)');
   return lines.join('\n');
 }
 
-const editsPrompt = (input: AiEditsInput, context: AiContext): string => [
-  aboutPage(input, context),
-  '',
-  input.problems.length > 0 ? `What an automatic check found on it:\n${input.problems.map((p) => `- ${p}`).join('\n')}` : 'An automatic check found nothing to fix on it.',
-  input.takesQuestions
-    ? `Questions: the page has a list of questions and answers. In "questions", suggest up to ${MAX_QUESTIONS} that people really ask and that the list doesn't have, each answered in two or three sentences from what the page says. Suggest none if the page can't answer one.`
-    : 'Questions: this page has no list of questions, so leave "questions" empty.',
-].join('\n');
+const editsPrompt = (input: AiEditsInput, context: AiContext): string => {
+  const loadedIds = context.vision ? new Set(context.vision.map((v) => v.id)) : null;
+  const attached = (input.images ?? []).filter((img) => !loadedIds || loadedIds.has(img.id));
+  return [
+    aboutPage(input, context),
+    '',
+    input.isLegal
+      ? 'Legal/policy page: leave all policy wording untouched. Only suggest edits for the search title and search description (and altEdits for any attached pictures). Do not suggest rewriting legal paragraphs, adding headings, or adding links inside legal text in "tips".'
+      : '',
+    input.problems.length > 0 ? `What an automatic check found on it:\n${input.problems.map((p) => `- ${p}`).join('\n')}` : 'An automatic check found nothing to fix on it.',
+    input.takesQuestions
+      ? `Questions: the page has a list of questions and answers. In "questions", suggest up to ${MAX_QUESTIONS} that people really ask and that the list doesn't have, each answered in two or three sentences from what the page says. Suggest none if the page can't answer one.`
+      : 'Questions: this page has no list of questions, so leave "questions" empty.',
+    attached.length > 0
+      ? `Pictures missing alt text (attached below in order):\n${attached.map((img, i) => `- Image ${i + 1}: [${img.id}] ${img.where}`).join('\n')}`
+      : 'Pictures: none attached, so leave "altEdits" empty.',
+  ].filter(Boolean).join('\n');
+};
 
 const linksIn = (html: string) =>
-  [...html.matchAll(/<a\b[^>]*?\shref=(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => ({ to: m[2].replace(/&amp;/g, '&'), words: cleanHtmlText(m[3]).toLowerCase() }));
-/** The same links in the same order, each closed and with words, and none with the words of another one. */
-function sameLinks(before: string, after: string): boolean {
+  [...html.matchAll(/<a\b[^>]*?\shref=(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => ({ to: m[2].replace(/&amp;/g, '&').trim(), words: cleanHtmlText(m[3]).toLowerCase() }));
+/**
+ * Every existing link stays in order with its exact href and non-empty words (none swapped).
+ * When `allowedPaths` is provided, up to MAX_NEW_LINKS internal links targeting exact paths
+ * on that set may be added, with no duplicate hrefs and non-link words remaining.
+ */
+function validLinks(before: string, after: string, allowedPaths?: ReadonlySet<string>): boolean {
   const [old, now] = [linksIn(before), linksIn(after)];
-  return old.length === now.length && now.length === (after.match(/<a\b/gi) ?? []).length
-    && now.every((link, i) => link.words !== '' && link.to === old[i].to && !old.some((o) => o.to !== link.to && o.words === link.words));
+  if (now.length !== (after.match(/<a\b/gi) ?? []).length) return false;
+  if (now.some((link) => link.words === '')) return false;
+
+  // Match existing links as an ordered subsequence in `now`.
+  let nextOld = 0;
+  const added: { to: string; words: string }[] = [];
+  for (const link of now) {
+    if (nextOld < old.length && link.to === old[nextOld].to) {
+      if (old.some((o) => o.to !== link.to && o.words === link.words)) return false;
+      nextOld += 1;
+    } else {
+      added.push(link);
+    }
+  }
+  if (nextOld !== old.length) return false;
+  if (added.length === 0) return true;
+  if (!allowedPaths || added.length > MAX_NEW_LINKS) return false;
+  if (cleanHtmlText(after.replace(/<a\b[^>]*>[\s\S]*?<\/a>/gi, ' ')) === '') return false;
+  return added.every((link) => (
+    link.to.startsWith('/')
+    && !link.to.startsWith('//')
+    && allowedPaths.has(link.to)
+    && now.filter((x) => x.to === link.to).length === 1
+  ));
 }
 const BLOCK_TAG = /<(?:p|h[1-6]|ul|ol|li|table|blockquote|hr)\b/i;
 
@@ -222,10 +334,10 @@ const CONTACT = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\+?\d[\d\s().-]{7,}\d/g;
 const contactsIn = (words: string): string =>
   (words.match(CONTACT) ?? []).map((c) => (c.includes('@') ? c.toLowerCase() : c.replace(/\D/g, ''))).sort().join(' ');
 
-/** Claude's new wording for a text with formatting, or '' when it isn't one text with words, or its links differ. */
-function cleanInline(raw: string, before: string): string {
+/** Claude's new wording for a text with formatting, or '' when it isn't one text with words, or its links break the rules. */
+function cleanInline(raw: string, before: string, allowedPaths?: ReadonlySet<string>): string {
   const inner = sanitizeRich(raw.trim()).replace(/^<p(?:\s[^>]*)?>([\s\S]*)<\/p>$/i, '$1').trim();
-  return BLOCK_TAG.test(inner) || !cleanHtmlText(inner) || !sameLinks(before, inner) ? '' : inner;
+  return BLOCK_TAG.test(inner) || !cleanHtmlText(inner) || !validLinks(before, inner, allowedPaths) ? '' : inner;
 }
 
 // Numbers, as digits or in words ("twenty-five"). "One" is left out: it is hardly ever a number.
@@ -306,17 +418,33 @@ function checkNote(wording: string, { page, notes }: Known, newFact: unknown): s
 }
 
 /** Claude's wording for a text, cleaned to what its box takes. */
-export function wordingFor(raw: Record<string, unknown>, of: PageText, { kind }: AiEditsInput): string {
-  const words = of.format === 'html' ? cleanInline(str(raw.text), of.text) : cleanPlainText(raw.text, 1000);
+export function wordingFor(raw: Record<string, unknown>, of: PageText, { kind, isLegal }: AiEditsInput, allowedPaths?: ReadonlySet<string>): string {
+  const words = of.format === 'html'
+    ? cleanInline(str(raw.text), of.text, isLegal ? undefined : allowedPaths)
+    : cleanPlainText(raw.text, 1000);
   // The site adds its name to an article's title itself.
   return kind === 'article' && of.id === 'title' ? words.replace(/\s*\|\s*Safe Harbours$/i, '') : words;
 }
 
 /** New wording for one of the page's texts, or null when it breaks a rule or changes nothing. */
-export function readEdit(raw: Record<string, unknown>, of: PageText | undefined, input: AiEditsInput, known: Known): SuggestedEdit | null {
+export function readEdit(
+  raw: Record<string, unknown>,
+  of: PageText | undefined,
+  input: AiEditsInput,
+  known: Known,
+  allowedPaths?: ReadonlySet<string>,
+): SuggestedEdit | null {
   if (!of || of.fixed) return null;
-  const after = wordingFor(raw, of, input);
-  if (!after || after === of.text || contactsIn(cleanHtmlText(after)) !== contactsIn(cleanHtmlText(of.text))) return null;
+  const after = wordingFor(raw, of, input, allowedPaths);
+  if (!after || after === of.text) return null;
+  const afterContacts = contactsIn(cleanHtmlText(after));
+  if (of.text === '') {
+    // An empty search description may cite contact details that already appear on the page.
+    const pageContacts = new Set(contactsIn(known.page).split(' ').filter(Boolean));
+    if (afterContacts.split(' ').filter(Boolean).some((c) => !pageContacts.has(c))) return null;
+  } else if (afterContacts !== contactsIn(cleanHtmlText(of.text))) {
+    return null;
+  }
   return { id: of.id, text: after, why: cleanPlainText(raw.why, 300), check: checkNote(after, known, raw.newFact) };
 }
 
@@ -328,19 +456,37 @@ export function readQuestion(raw: Record<string, unknown>, known: Known): Sugges
 }
 
 /** Read Claude's answer: only edits that keep the rules, in the order of the page. */
-export function readAiEdits(answer: unknown, input: AiEditsInput, model: string, notes = ''): AiEdits | null {
+export function readAiEdits(
+  answer: unknown,
+  input: AiEditsInput,
+  model: string,
+  notes = '',
+  allowedPaths?: ReadonlySet<string>,
+  loadedImageIds?: ReadonlySet<string>,
+): AiEdits | null {
   if (!isRecord(answer) || !Array.isArray(answer.edits)) return null;
   const known = { page: wordsOn(input), notes };
   const edits = new Map<string, SuggestedEdit>();
   for (const e of answer.edits.filter(isRecord)) {
-    const edit = readEdit(e, input.texts.find((t) => t.id === e.id), input, known);
+    const edit = readEdit(e, input.texts.find((t) => t.id === e.id), input, known, allowedPaths);
     if (edit && !edits.has(edit.id)) edits.set(edit.id, edit);
   }
-  const questions = (input.takesQuestions && Array.isArray(answer.questions) ? answer.questions : []).filter(isRecord).flatMap((q) => readQuestion(q, known) ?? []);
+  const questions = (input.takesQuestions && !input.isLegal && Array.isArray(answer.questions) ? answer.questions : []).filter(isRecord).flatMap((q) => readQuestion(q, known) ?? []);
+  const images = (input.images ?? []).filter((img) => !loadedImageIds || loadedImageIds.has(img.id));
+  const altById = new Map<string, SuggestedAlt>();
+  if (images.length > 0 && Array.isArray(answer.altEdits)) {
+    for (const raw of answer.altEdits.filter(isRecord)) {
+      const id = str(raw.id);
+      if (!images.some((img) => img.id === id) || altById.has(id) || raw.decorative === true) continue;
+      const alt = cleanPlainText(raw.alt, MAX_ALT);
+      if (alt) altById.set(id, { id, alt, why: cleanPlainText(raw.why, 300) });
+    }
+  }
   return {
     summary: cleanPlainText(answer.summary, 600),
     edits: input.texts.flatMap((t) => edits.get(t.id) ?? []).slice(0, MAX_EDITS),
     questions: questions.slice(0, MAX_QUESTIONS),
+    altEdits: images.flatMap((img) => altById.get(img.id) ?? []),
     tips: (Array.isArray(answer.tips) ? answer.tips : []).map((t) => cleanPlainText(t, 400)).filter(Boolean).slice(0, 4),
     model,
   };
@@ -379,6 +525,7 @@ export async function askClaude<T>(opts: {
   model?: string;
   system: string;
   user: string;
+  vision?: readonly LoadedImage[];
   schema: unknown;
   effort?: 'low' | 'medium';
   timeoutMs?: number;
@@ -391,6 +538,15 @@ export async function askClaude<T>(opts: {
   if (!allowAiCall()) return fail('Too many requests to Claude in the last minute. Wait a moment and try again.', 429);
 
   const model = resolveAiModel(opts.model);
+  const content = opts.vision && opts.vision.length > 0
+    ? [
+        { type: 'text', text: opts.user },
+        ...opts.vision.flatMap((img, i) => [
+          { type: 'text', text: `Image ${i + 1} (${img.id}):` },
+          { type: 'image', source: { type: 'base64', media_type: img.mediaType, data: img.data } },
+        ]),
+      ]
+    : opts.user;
   let res: Response;
   let body: unknown;
   try {
@@ -402,7 +558,7 @@ export async function askClaude<T>(opts: {
         max_tokens: MAX_TOKENS,
         output_config: { ...(NO_EFFORT.test(model) ? {} : { effort: opts.effort ?? 'medium' }), format: { type: 'json_schema', schema: opts.schema } },
         system: opts.system,
-        messages: [{ role: 'user', content: opts.user }],
+        messages: [{ role: 'user', content }],
       }),
       signal: AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS),
     });
@@ -436,10 +592,14 @@ export const requestAiEdits = ({ input, context = { notes: '', outline: '' }, ..
   input: AiEditsInput;
   context?: AiContext;
   fetchImpl?: typeof fetch;
-}): Promise<AskOutcome<AiEdits>> => askClaude({
-  ...rest,
-  system: SYSTEM_PROMPT,
-  user: editsPrompt(input, context),
-  schema: ANSWER_SCHEMA,
-  read: (answer, model) => readAiEdits(answer, input, model, context.notes),
-});
+}): Promise<AskOutcome<AiEdits>> => {
+  const loadedImageIds = context.vision ? new Set(context.vision.map((v) => v.id)) : undefined;
+  return askClaude({
+    ...rest,
+    system: SYSTEM_PROMPT,
+    user: editsPrompt(input, context),
+    vision: context.vision,
+    schema: ANSWER_SCHEMA,
+    read: (answer, model) => readAiEdits(answer, input, model, context.notes, context.allowedPaths, loadedImageIds),
+  });
+};

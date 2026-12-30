@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLOCK_KINDS, BLOCK_SPECS, campaignLook, cleanBlocks, cleanDate, formEmptyValue, specsForEditor, storedValues, withLook, type BlockSpec, type FieldSpec, type KindAndBody } from './blocks';
+import { BLOCK_KINDS, BLOCK_SPECS, campaignLook, cleanBlocks, cleanDate, formEmptyValue, hasEarlierH1, specsForEditor, storedValues, withLook, type BlockSpec, type FieldSpec, type KindAndBody } from './blocks';
 import { findPage } from './pages';
 import { readWeb as read, seededPages } from './seed-rows';
 
@@ -289,5 +289,20 @@ describe('a link the site cannot use', () => {
     const r = save('see our website');
     expect(r.ok && (JSON.parse(r.blocks[0].body) as { href: string }).href).toBe('');
     expect(r.ok && r.notes).toEqual(['“Button link” in “Call to action” isn’t an address this site can use, so it was left out: see our website']);
+  });
+});
+
+describe('hasEarlierH1', () => {
+  it('detects a non-empty H1 section before a later section', () => {
+    const blocks = [
+      { kind: 'heading', body: JSON.stringify({ text: 'Small heading' }) },
+      { kind: 'hero', body: JSON.stringify({ heading: '   ' }) },
+      { kind: 'contactHero', body: JSON.stringify({ heading: 'First real H1' }) },
+      { kind: 'contactHero', body: JSON.stringify({ heading: 'Second heading' }) },
+    ];
+    expect(hasEarlierH1(blocks, 0)).toBe(false);
+    expect(hasEarlierH1(blocks, 2)).toBe(false);
+    expect(hasEarlierH1(blocks, 3)).toBe(true);
+    expect(hasEarlierH1([{ kind: 'textBlock', body: '{"heading":"Job section"}' }, { kind: 'contactHero', body: '{"heading":"C"}' }], 1, true)).toBe(false);
   });
 });

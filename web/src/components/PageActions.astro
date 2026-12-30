@@ -4,7 +4,6 @@
 // behaviour of those is in /assets/page-actions.js; the rules are in lib/page-actions.ts.
 import OldVersions from './OldVersions.astro';
 import { findPage } from '../lib/pages';
-import { isLegalPage } from '../lib/seo-check';
 import type { ItemKind } from '../lib/versions';
 import { workerSetting } from '../lib/worker-env';
 
@@ -19,7 +18,7 @@ interface Props {
 }
 const { kind, item, noun, live, address } = Astro.props;
 const canCopy = kind !== 'page' || !findPage(item)?.single;
-const canSuggest = noun !== 'menu' && !isLegalPage(kind, item) && workerSetting('ANTHROPIC_API_KEY') !== '';
+const canSuggest = noun !== 'menu' && workerSetting('ANTHROPIC_API_KEY') !== '';
 ---
 <div class="page-actions" id="page-actions" data-kind={kind} data-item={item}>
   {canSuggest && <button type="button" class="btn btn--ghost page-actions__suggest" id="seo-ai-btn">Suggest edits</button>}

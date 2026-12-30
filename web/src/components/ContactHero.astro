@@ -8,8 +8,8 @@ import { isValidEmail } from '../lib/form';
 import { MAX_MESSAGE, MAX_TEXT } from '../lib/enquiry';
 import { background, pictureImg, STANDARD_PICTURES } from '../lib/picture';
 import CmsImage from './CmsImage.astro';
-type Props = ContactHeroData;
-const { heading = '', phone = '', email = '', address = '', bg = '', variant = '', description = '', showImage = true, img } = Astro.props;
+type Props = ContactHeroData & { subHeading?: boolean };
+const { heading = '', phone = '', email = '', address = '', bg = '', variant = '', description = '', showImage = true, img, subHeading = false } = Astro.props;
 // Its own picture, unless its layout has none; one that was chosen is always shown.
 const picture = img ?? (showImage ? pictureImg(STANDARD_PICTURES.contact.src) : {});
 // The intro replaces the phone, email and address list, so it must hold real
@@ -24,7 +24,9 @@ const hasIntro = toPlainText(description) !== '';
     <div class="grid-x align-middle">
       <div class="cell medium-6 large-5">
         <div class="content">
-          <h1 data-cms-field="heading">{heading}</h1>
+          {subHeading
+            ? <h2 class="hero-subheading" data-cms-field="heading">{heading}</h2>
+            : <h1 data-cms-field="heading">{heading}</h1>}
           {hasIntro ? (
             <div class="description" data-cms-field="description" set:html={description}></div>
           ) : (
@@ -97,4 +99,12 @@ const hasIntro = toPlainText(description) !== '';
   /* As the theme spaces the paragraphs beside it, whether or not the address holds any. */
   .hero-contact-address { line-height: 1.6; }
   .hero-contact-address :global(p) { margin: 0; line-height: inherit; }
+
+  /* When a contact hero sits below another hero, render an H2 that keeps H1 sizing. */
+  .hero .content h2.hero-subheading { font-size: 1.5rem; line-height: 1.4; margin-top: 0; margin-bottom: 0.5rem; }
+
+  @media print, screen and (width >= 40em) { .hero .content h2.hero-subheading { font-size: 3rem; } }
+  :global(.page-template-page-contact) .hero .content h2.hero-subheading { font-size: 50px; font-style: normal; font-weight: 600; line-height: 76px; text-transform: capitalize; }
+
+  @media print, screen and (width >= 64em) { :global(.page-template-page-contact) .hero .content h2.hero-subheading { font-size: 70px; } }
 </style>

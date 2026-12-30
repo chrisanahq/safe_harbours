@@ -86,7 +86,7 @@ function talkPrompt({ page, about, open, talk }: TalkInput, context: AiContext):
 }
 
 /** Read Claude's answer: wording that breaks a rule is left out, and said so. */
-export function readTalk(answer: unknown, { page, about, open, talk }: TalkInput, notes: string): TalkAnswer | null {
+export function readTalk(answer: unknown, { page, about, open, talk }: TalkInput, notes: string, allowedPaths?: ReadonlySet<string>): TalkAnswer | null {
   if (!isRecord(answer)) return null;
   const reply = cleanPlainText(answer.reply, 1200);
   if (!reply) return null;
@@ -103,12 +103,12 @@ export function readTalk(answer: unknown, { page, about, open, talk }: TalkInput
     if (!now || !given || seen.has(id)) continue;
     seen.add(id);
     const own = page.texts.find((t) => t.id === id);
-    const asOnPage = own ? wordingFor(raw, own, page) === own.text : false;
+    const asOnPage = own ? wordingFor(raw, own, page, allowedPaths) === own.text : false;
     if (asOnPage) {
       leave.push(id);
       continue;
     }
-    const next = own ? readEdit(raw, own, page, known) : readQuestion({ ...raw, question: str(raw.question).trim() || now.question, answer: str(raw.text).trim() || now.text }, known);
+    const next = own ? readEdit(raw, own, page, known, allowedPaths) : readQuestion({ ...raw, question: str(raw.question).trim() || now.question, answer: str(raw.text).trim() || now.text }, known);
     if (!next) {
       refused.push(id);
       continue;
@@ -133,5 +133,5 @@ export const requestTalk = ({ input, context, ...rest }: {
   schema: ANSWER_SCHEMA,
   effort: 'low', // someone is waiting for a short answer
   timeoutMs: TIMEOUT_MS,
-  read: (answer) => readTalk(answer, input, context.notes),
+  read: (answer) => readTalk(answer, input, context.notes, context.allowedPaths),
 });

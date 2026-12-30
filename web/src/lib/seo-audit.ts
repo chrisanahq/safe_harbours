@@ -366,3 +366,12 @@ export function siteOutline(rows: Pick<AuditRow, 'path' | 'published' | 'noindex
     })
     .join('\n');
 }
+
+/** The exact public paths Claude may link to on other pages of this site. */
+export function sitePaths(rows: Pick<AuditRow, 'path' | 'published' | 'noindex'>[], exceptPath: string): Set<string> {
+  return new Set(
+    rows
+      .filter((r) => r.published && !r.noindex && r.path !== exceptPath)
+      .map((r) => r.path),
+  );
+}

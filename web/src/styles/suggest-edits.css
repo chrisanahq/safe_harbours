@@ -65,6 +65,7 @@ button.rv-row:enabled:hover { background: #e9ebf0; }
 .rv-text { margin-top: 0.65rem; font-size: 1.1rem; line-height: 1.68; overflow-wrap: anywhere; text-wrap: pretty; }
 .rv-text p { margin: 0; }
 .rv-text p + p { margin-top: 0.5rem; }
+.rv-thumb { display: block; max-width: 100%; max-height: 11rem; margin: 0 0 0.7rem; border-radius: 8px; border: 1px solid var(--line); background: #f6f7f9; object-fit: contain; }
 .rv-q { font-weight: 600; }
 .rv-why { margin: 0.8rem 0 0; font-size: 0.93rem; line-height: 1.45; color: var(--muted); }
 .rv-check { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 0.55rem; margin: 0.9rem 0 0; padding: 0.65rem 0.75rem; border-radius: 9px; background: var(--warn-bg); font-size: 0.93rem; font-weight: 600; line-height: 1.42; color: #6f4710; overflow-wrap: anywhere; }

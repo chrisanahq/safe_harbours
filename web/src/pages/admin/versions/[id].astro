@@ -10,7 +10,7 @@ import ThemeLayout from '../../../layouts/ThemeLayout.astro';
 import { isAuthed } from '../../../lib/admin';
 import { notLoaded } from '../../../lib/admin-load-error';
 import { readingMinutes, withContents, withPictures } from '../../../lib/article-contents';
-import { campaignLook } from '../../../lib/blocks';
+import { campaignLook, hasEarlierH1 } from '../../../lib/blocks';
 import { articleFrom } from '../../../lib/history';
 import { JOB_KIND, jobOf, jobTitle } from '../../../lib/job-pages';
 import type { Page, PageBlock } from '../../../lib/landing-pages';
@@ -56,6 +56,6 @@ const menus = version.kind === 'page' && version.item === 'menu' ? await menusFr
       {blocks.map((b, i) => b.kind !== JOB_KIND && <BlockRenderer block={b} index={i} jobDetail />)}
     </JobApplication>
   ) : (
-    blocks.map((b, i) => <BlockRenderer block={b} index={i} />)
+    blocks.map((b, i) => <BlockRenderer block={b} index={i} subHeading={hasEarlierH1(blocks, i)} />)
   )}
 </ThemeLayout>

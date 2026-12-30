@@ -22,6 +22,7 @@ interface SeoPanelConfig {
   liveNoindex?: boolean;
   published: boolean;
   jobsFromFeed: boolean;
+  legal?: boolean;
   today: string;
   publishedArticleSlugs?: string[];
   otherPhrases: OtherPhraseEntry[];
@@ -507,6 +508,7 @@ export function initSeoPanel(): void {
   initSuggestEdits({
     kind: cfg.kind,
     path: cfg.path,
+    legal: cfg.legal === true,
     standard: { title: cfg.defaultTitle, description: cfg.defaultDescription },
     about: () => {
       const input = buildEvaluateInput(cfg);

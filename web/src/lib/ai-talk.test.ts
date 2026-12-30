@@ -97,6 +97,12 @@ describe('Claude’s answer', () => {
     expect(read({ remember: 'Our office is in Hamilton.' }, 'Say Ontario.\nour office is in Hamilton')?.remember).toBe('');
     expect(read({ remember: 'x'.repeat(401) })?.remember).toBe('');
   });
+
+  it('allows adding a verified internal link while keeping existing links, and refuses unknown links', () => {
+    const allowed = new Set(['/about-fostering']);
+    expect(readTalk(answer({ text: 'We train you for <a href="/about-fostering">fostering</a>. <a href="/contact-us">Call us</a>.' }), parsed(), '', allowed)?.edits).toHaveLength(1);
+    expect(readTalk(answer({ text: 'We train you for <a href="/made-up">fostering</a>. <a href="/contact-us">Call us</a>.' }), parsed(), '', allowed)?.refused).toEqual(['s0.intro~0']);
+  });
 });
 
 describe('asking', () => {

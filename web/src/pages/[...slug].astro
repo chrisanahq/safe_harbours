@@ -11,7 +11,7 @@ export const prerender = false;
 
 import ThemeLayout from '../layouts/ThemeLayout.astro';
 import BlockRenderer from '../components/BlockRenderer.astro';
-import { campaignLook } from '../lib/blocks';
+import { campaignLook, hasEarlierH1 } from '../lib/blocks';
 import { getPageForView, getPublishedPageCached } from '../lib/landing-pages';
 import { isReservedSlug } from '../lib/reserved-slugs';
 import { isProbe } from '../lib/not-found';
@@ -47,5 +47,5 @@ if (jobOf(page.blocks)) return Astro.redirect(`/careers/${slug}${Astro.url.searc
     { name: page.title || slug, path: `/${slug}` },
   ]}
 >
-  {page.blocks.map((b, i) => <BlockRenderer block={b} index={i} />)}
+  {page.blocks.map((b, i) => <BlockRenderer block={b} index={i} subHeading={hasEarlierH1(page.blocks, i)} />)}
 </ThemeLayout>
