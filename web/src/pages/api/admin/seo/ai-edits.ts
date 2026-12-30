@@ -19,7 +19,10 @@ export const POST: APIRoute = async ({ request }) => {
 
   let added: Awaited<ReturnType<typeof loadAiContext>>;
   try {
-    added = await loadAiContext(parsed.input.path);
+    added = await loadAiContext(parsed.input.path, {
+      images: parsed.input.images,
+      origin: new URL(request.url).origin,
+    });
   } catch (err) {
     console.error('admin/seo/ai-edits: read failed', err);
     return json({ ok: false, error: CONTEXT_FAILED }, 503);

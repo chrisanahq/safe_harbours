@@ -7,6 +7,13 @@ import { imageVariants } from '../data/image-variants';
 import { sitePictures } from '../data/site-pictures';
 import type { ZigImage } from './content';
 
+/** Max length of an image alt description across the picture library and Suggest edits. */
+export const MAX_ALT = 300;
+/** Max images without alt text inspected per Suggest edits request. */
+export const MAX_AI_IMAGES = 15;
+/** Allowed site or uploaded image paths sent to Suggest edits. */
+export const IMAGE_SRC_RE = /^\/(?:assets|media)\/uploads\/[^\s?#]{1,300}$/;
+
 /** The widths an uploaded picture is stored at: these, up to its own, and its own. */
 const WIDTHS = [480, 768, 1024, 1536];
 export const uploadWidths = (width: number): number[] => [...WIDTHS.filter((w) => w < width), width];

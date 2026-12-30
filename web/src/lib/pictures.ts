@@ -7,7 +7,7 @@ import type { ZigImage } from './content';
 import { requireDb } from './db';
 import { mediaBucket } from './media';
 import { findPage } from './pages';
-import { isSitePicture, pictureImg, STANDARD_PICTURES, uploadedPicture, uploadWidths } from './picture';
+import { isSitePicture, MAX_ALT, pictureImg, STANDARD_PICTURES, uploadedPicture, uploadWidths } from './picture';
 import { toPlainText } from './sanitize';
 import { WAITING } from './versions';
 
@@ -27,7 +27,6 @@ const bucket = (): R2Bucket => {
   return media;
 };
 
-const MAX_ALT = 300;
 const MAX_NAME = 100;
 
 interface Note { name: string; alt: string; w?: number; h?: number }

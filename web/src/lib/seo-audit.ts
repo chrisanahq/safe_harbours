@@ -355,14 +355,26 @@ export async function runSiteSeoAuditStrict(live = false): Promise<SiteAuditSumm
 
 const OUTLINE_HEADINGS = 12;
 
+const isPubliclyLinkable = (r: Pick<AuditRow, 'path' | 'published' | 'noindex' | 'report'>, exceptPath: string): boolean =>
+  r.published && !r.noindex && !r.report.noindex && r.path !== exceptPath;
+
 /** The site's other public pages, one line each, so that Claude knows what is covered where. */
 export function siteOutline(rows: Pick<AuditRow, 'path' | 'published' | 'noindex' | 'report'>[], exceptPath: string): string {
   return rows
-    .filter((r) => r.published && !r.noindex && r.path !== exceptPath)
+    .filter((r) => isPubliclyLinkable(r, exceptPath))
     .map(({ path, report: { snippet, headings } }) => {
       const about = snippet.usingFallbackDesc ? '' : ` ${snippet.description}`;
       const parts = headings.slice(0, OUTLINE_HEADINGS).join('; ');
       return `- ${path}: ${snippet.title}.${about}${parts ? ` Headings: ${parts}` : ''}`;
     })
     .join('\n');
+}
+
+/** The exact public paths Claude may link to on other pages of this site. */
+export function sitePaths(rows: Pick<AuditRow, 'path' | 'published' | 'noindex' | 'report'>[], exceptPath: string): Set<string> {
+  return new Set(
+    rows
+      .filter((r) => isPubliclyLinkable(r, exceptPath))
+      .map((r) => r.path),
+  );
 }

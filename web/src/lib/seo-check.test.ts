@@ -189,6 +189,44 @@ describe('evaluateSeo', () => {
     expect(report.stats.internalLinks).toBe(0);
   });
 
+  it('treats a contactHero placed after another H1 as a subheading, matching ContactHero.astro', () => {
+    const report = evaluateSeo({
+      kind: 'page',
+      item: 'book-an-appointment',
+      path: '/book-an-appointment',
+      title: 'Book an Appointment | Safe Harbours',
+      description: 'Schedule a foster care call with Safe Harbours in Ontario to ask questions and learn the next steps.',
+      blocks: [
+        { kind: 'hero', body: JSON.stringify({ heading: 'Book a call', intro: '<p>Fostering in Ontario.</p>' }) },
+        { kind: 'contactHero', body: JSON.stringify({ heading: 'Contact Us today', description: '<p>Reach out.</p>' }) },
+      ],
+    });
+    expect(report.search.items.find((i) => i.id === 'headings')?.status).toBe('good');
+    expect(report.search.items.find((i) => i.id === 'headings')?.detail).toContain('1 main heading and 1 section heading');
+  });
+
+  it('softens policy-prose checks on legal pages while still flagging truncated descriptions', () => {
+    const longSentence = 'This policy describes how Safe Harbours collects, uses, retains, protects, and discloses personal information across all agency operations, inquiries, and website interactions in Ontario.';
+    const legal = evaluateSeo({
+      kind: 'page',
+      item: 'terms-conditions',
+      path: '/terms-conditions',
+      title: 'Terms & Conditions | Safe Harbours',
+      description: 'These Terms describe how Safe Harbours operates its website and services across Ontario and…',
+      blocks: [
+        { kind: 'textBlock', body: JSON.stringify({ heading: 'Terms & Conditions', body: `<p>${Array(12).fill(longSentence).join(' ')}</p>` }) },
+      ],
+    });
+    expect(legal.stats.wordCount).toBeGreaterThan(250);
+    expect(legal.search.items.find((i) => i.id === 'description')?.status).toBe('bad');
+    expect(legal.search.items.find((i) => i.id === 'headings')).toMatchObject({ status: 'good', label: 'Heading structure optional on policy pages' });
+    expect(legal.search.items.find((i) => i.id === 'readability')).toMatchObject({ status: 'good', label: 'Legal wording kept as written' });
+    expect(legal.search.items.find((i) => i.id === 'links')).toMatchObject({ status: 'good', label: 'Internal links optional on policy pages' });
+    expect(legal.ai.items.find((i) => i.id === 'ai-lead')).toMatchObject({ status: 'good', label: 'Legal policy opening' });
+    expect(legal.ai.items.find((i) => i.id === 'ai-facts')).toMatchObject({ status: 'good', label: 'Legal policy text' });
+    expect(legal.ai.items.find((i) => i.id === 'ai-scannable')).toMatchObject({ status: 'good', label: 'Policy layout' });
+  });
+
   it('uses word-boundary matching consistently (care does not match Careers) and matches trailing punctuation', () => {
     const falseSub = evaluateSeo({
       kind: 'page',

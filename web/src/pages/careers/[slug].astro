@@ -53,7 +53,7 @@ const posting = page && job && !preview && !closed && jobPostingSchema({
 >
   {page && job && !closed ? (
       <JobApplication {...job} title={jobTitle(job, page.title)} index={index} paused={paused}>
-        {page.blocks.map((b, i) => b.kind !== JOB_KIND && <BlockRenderer block={b} index={i} jobDetail />)}
+        {page.blocks.map((b, i) => b.kind !== JOB_KIND && <BlockRenderer block={b} index={i} jobDetail subHeading />)}
       </JobApplication>
   ) : (
     <section class="job-notice">

@@ -68,6 +68,8 @@ export interface SeoReport {
     usingFallbackDesc: boolean;
   };
   stats: SeoStats;
+  /** Effective noindex (includes closed or feed-hidden job pages). */
+  noindex: boolean;
   /** Its headings, in order: with the title and description, what the page is about. */
   headings: string[];
 }
@@ -142,7 +144,7 @@ export interface EvaluateInput {
 
 // Utility / action pages where brief, focused copy is intentional.
 const BRIEF_PAGES = new Set(['contact-us', 'book-an-appointment', 'thank-you-fostering', 'resources']);
-/** Pages whose words are legal text: brief advice only, and no suggested edits. */
+/** Pages whose words are legal text: brief advice only, and suggested edits stay on the search snippet and picture descriptions. */
 export const LEGAL_PAGES: ReadonlySet<string> = new Set(['privacy-policy', 'terms-conditions', 'complaints']);
 export const isLegalPage = (kind: string, item: string): boolean => kind === 'page' && LEGAL_PAGES.has(item);
 const STOP_WORDS = new Set(['a', 'an', 'and', 'are', 'as', 'at', 'be', 'by', 'for', 'from', 'in', 'is', 'it', 'of', 'on', 'or', 'that', 'the', 'to', 'with', 'your']);
@@ -346,8 +348,8 @@ export function extractFromBlocks(blocks: KindAndBody[], opts: ExtractBlockOpts)
         if (!text) continue;
         textChunks.push(text);
         if (field.seo === 'h1') {
-          // TextBlock renders <h2> on job detail pages and <h1> everywhere else (TextBlock.astro).
-          if (kind === 'textBlock' && isJobPage) subheadings.push(text);
+          // TextBlock renders <h2> on job detail pages; ContactHero renders <h2> below another H1.
+          if ((kind === 'textBlock' && isJobPage) || (kind === 'contactHero' && h1s.length > 0)) subheadings.push(text);
           else h1s.push(text);
         } else if (field.seo === 'h2') {
           subheadings.push(text);
@@ -758,13 +760,21 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
       detail: 'Keep one main heading at the top of the page and use regular section headings below it.',
     });
   } else if (extracted.wordCount >= 250 && extracted.subheadings.length === 0) {
-    searchItems.push({
-      id: 'headings',
-      category: 'search',
-      status: 'ok',
-      label: 'No section subheadings',
-      detail: 'Break pages over 250 words into clear sections with H2/H3 headings so visitors can scan.',
-    });
+    searchItems.push(isLegal
+      ? {
+          id: 'headings',
+          category: 'search',
+          status: 'good',
+          label: 'Heading structure optional on policy pages',
+          detail: 'Legal and policy pages don’t require extra section subheadings.',
+        }
+      : {
+          id: 'headings',
+          category: 'search',
+          status: 'ok',
+          label: 'No section subheadings',
+          detail: 'Break pages over 250 words into clear sections with H2/H3 headings so visitors can scan.',
+        });
   } else {
     searchItems.push({
       id: 'headings',
@@ -811,7 +821,15 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
   const longSentenceShare = allSentences.length >= 4 ? longSentences / allSentences.length : 0;
   const tooManyLongSentences = longSentenceShare > 0.3;
 
-  if (longParas > 0 && tooManyLongSentences) {
+  if (isLegal) {
+    searchItems.push({
+      id: 'readability',
+      category: 'search',
+      status: 'good',
+      label: 'Legal wording kept as written',
+      detail: 'Policy and legal clauses often need longer sentences, so readability isn’t flagged here.',
+    });
+  } else if (longParas > 0 && tooManyLongSentences) {
     searchItems.push({
       id: 'readability',
       category: 'search',
@@ -875,13 +893,21 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
 
   // 8. Internal & external links
   if (extracted.internalLinks.length === 0) {
-    searchItems.push({
-      id: 'links',
-      category: 'search',
-      status: 'ok',
-      label: 'No links to other Safe Harbours pages',
-      detail: 'Link to a related page (like Become a Foster Parent, About Fostering, or Contact Us) so visitors and crawlers can navigate deeper.',
-    });
+    searchItems.push(isLegal
+      ? {
+          id: 'links',
+          category: 'search',
+          status: 'good',
+          label: 'Internal links optional on policy pages',
+          detail: 'Policy pages don’t need links to other pages.',
+        }
+      : {
+          id: 'links',
+          category: 'search',
+          status: 'ok',
+          label: 'No links to other Safe Harbours pages',
+          detail: 'Link to a related page (like Become a Foster Parent, About Fostering, or Contact Us) so visitors and crawlers can navigate deeper.',
+        });
   } else {
     const extNote = extracted.externalLinks.length > 0
       ? ` and ${extracted.externalLinks.length} external ${extracted.externalLinks.length === 1 ? 'source' : 'sources'}`
@@ -1001,13 +1027,21 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
       detail: 'Expand the opening to 2–3 clear, self-contained sentences (~25–75 words) that AI assistants can quote directly.',
     });
   } else if (leadWords > 130) {
-    aiItems.push({
-      id: 'ai-lead',
-      category: 'ai',
-      status: 'ok',
-      label: 'Opening paragraph is a long block',
-      detail: 'Tighten the opening to 2–3 crisp sentences (~25–75 words) so AI tools can lift a clean summary.',
-    });
+    aiItems.push(isLegal
+      ? {
+          id: 'ai-lead',
+          category: 'ai',
+          status: 'good',
+          label: 'Legal policy opening',
+          detail: 'Policy pages don’t need to be rewritten into a short marketing summary.',
+        }
+      : {
+          id: 'ai-lead',
+          category: 'ai',
+          status: 'ok',
+          label: 'Opening paragraph is a long block',
+          detail: 'Tighten the opening to 2–3 crisp sentences (~25–75 words) so AI tools can lift a clean summary.',
+        });
   } else if (!leadMentionsFocus) {
     aiItems.push({
       id: 'ai-lead',
@@ -1067,7 +1101,15 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
 
   // 3. Concrete facts, quotes & local Ontario grounding (GEO research)
   const hasEvidence = extracted.hasConcreteNumbers || extracted.hasQuotes || extracted.externalLinks.length > 0;
-  if (extracted.hasLocationGrounding && hasEvidence) {
+  if (isLegal) {
+    aiItems.push({
+      id: 'ai-facts',
+      category: 'ai',
+      status: 'good',
+      label: 'Legal policy text',
+      detail: 'Policy pages aren’t expected to add promotional figures or quotes.',
+    });
+  } else if (extracted.hasLocationGrounding && hasEvidence) {
     aiItems.push({
       id: 'ai-facts',
       category: 'ai',
@@ -1100,7 +1142,15 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
   const avgWordsPerSection = extracted.subheadings.length > 0
     ? extracted.wordCount / (extracted.subheadings.length + 1)
     : extracted.wordCount;
-  if (extracted.listItemCount >= 2 && avgWordsPerSection <= 320) {
+  if (isLegal) {
+    aiItems.push({
+      id: 'ai-scannable',
+      category: 'ai',
+      status: 'good',
+      label: 'Policy layout',
+      detail: 'Legal documents don’t need to be broken into marketing lists or shorter sections.',
+    });
+  } else if (extracted.listItemCount >= 2 && avgWordsPerSection <= 320) {
     aiItems.push({
       id: 'ai-scannable',
       category: 'ai',
@@ -1297,6 +1347,7 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
       internalLinks: extracted.internalLinks.length,
       externalLinks: extracted.externalLinks.length,
     },
+    noindex: effectiveNoindex,
     headings: [...extracted.h1s, ...extracted.subheadings],
   };
 }

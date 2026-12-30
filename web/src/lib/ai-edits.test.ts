@@ -200,7 +200,7 @@ describe('asking Claude', () => {
     // Every object of the schema names all its parts and allows no others, as the API asks.
     const objects = (s: unknown): Record<string, unknown>[] => (s && typeof s === 'object' ? [...('properties' in s ? [s as Record<string, unknown>] : []), ...Object.values(s).flatMap(objects)] : []);
     const all = objects((body.output_config as { format: { schema: unknown } }).format.schema);
-    expect(all).toHaveLength(3);
+    expect(all).toHaveLength(4);
     for (const o of all) expect(o).toMatchObject({ additionalProperties: false, required: Object.keys(o.properties as object) });
     await ask(spy, 'claude-haiku-4-5');
     expect(sent[1].body.output_config).not.toHaveProperty('effort');
@@ -224,5 +224,208 @@ describe('asking Claude', () => {
   it('stops after ten in a minute', async () => {
     for (let i = 0; i < 10; i++) expect((await ask(said(answer([])))).ok).toBe(true);
     expect(await ask(said(answer([])))).toMatchObject({ ok: false, status: 429, error: expect.stringContaining('Too many') as string });
+  });
+});
+
+describe('empty search fields, legal pages, internal links, and image alt text', () => {
+  it('keeps empty search fields, marks them (empty), and lets empty search descriptions cite page contacts', () => {
+    const parsed = parseAiEditsInput({
+      kind: 'page',
+      path: '/contact-us',
+      texts: [
+        { id: 'search-description', where: 'Search description', format: 'line', text: '' },
+        { id: 's0.phone', where: 'Phone', format: 'line', text: '905-294-2137', fixed: true },
+        { id: 's0.email', where: 'Email', format: 'line', text: 'info@safeharbours.ca', fixed: true },
+        { id: 's0.heading', where: 'Page title', format: 'line', text: 'Contact Us' },
+        { id: 's0.empty', where: 'Unused', format: 'line', text: '   ' },
+      ],
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.input.texts.map((t) => t.id)).toEqual(['search-description', 's0.phone', 's0.email', 's0.heading']);
+
+    const okDesc = readAiEdits(answer([edit('search-description', 'Call 905-294-2137 or email info@safeharbours.ca about fostering in Ontario.')]), parsed.input, 'm');
+    expect(okDesc?.edits).toHaveLength(1);
+    const badDesc = readAiEdits(answer([edit('search-description', 'Call 905-555-0199 about fostering in Ontario.')]), parsed.input, 'm');
+    expect(badDesc?.edits).toEqual([]);
+  });
+
+  it('locks legal page body text server-side and leaves only search title, description, and alt text editable', () => {
+    const parsed = parseAiEditsInput({
+      kind: 'page',
+      path: '/program-description/complaints',
+      takesQuestions: true,
+      texts: [
+        { id: 'search-title', where: 'Search title', format: 'line', text: 'Complaints | Safe Harbours' },
+        { id: 'search-description', where: 'Search description', format: 'line', text: 'Truncated…' },
+        { id: 's0.body~0', where: 'Policy', format: 'html', text: 'Complaints policy clause.' },
+      ],
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.input.isLegal).toBe(true);
+    expect(parsed.input.takesQuestions).toBe(false);
+    expect(parsed.input.texts.find((t) => t.id === 's0.body~0')?.fixed).toBe(true);
+    const read = readAiEdits(answer([
+      edit('search-description', 'How to make a complaint about Safe Harbours foster care in Ontario and how each concern is reviewed.'),
+      edit('s0.body~0', 'Changed clause.'),
+    ]), parsed.input, 'm', '', new Set(['/contact-us']));
+    expect(read?.edits.map((e) => e.id)).toEqual(['search-description']);
+  });
+
+  it('allows up to 2 verified internal links in html texts and rejects unknown, external, or dropped links', () => {
+    const allowed = new Set(['/become-a-foster-parent', '/contact-us', '/about-fostering']);
+    const htmlInput: AiEditsInput = {
+      ...input,
+      texts: [
+        { id: 's0.body~0', where: 'Body', format: 'html', text: 'We support families.', fixed: false },
+        { id: 's0.body~1', where: 'Body 2', format: 'html', text: 'See <a href="/contact-us">contact us</a> today.', fixed: false },
+      ],
+    };
+    const read = (edits: unknown[], paths: ReadonlySet<string> | undefined = allowed) => readAiEdits(answer(edits), htmlInput, 'm', '', paths)?.edits ?? [];
+    expect(read([edit('s0.body~0', 'We support families. Learn how to <a href="/become-a-foster-parent">become a foster parent</a>.')])).toHaveLength(1);
+    expect(read([edit('s0.body~0', 'We support families. Visit <a href="/become-a-foster-parent">foster care</a> or <a href="/contact-us">reach us</a>.')])).toHaveLength(1);
+    expect(read([edit('s0.body~0', 'We support <a href="/become-a-foster-parent">a</a>, <a href="/contact-us">b</a> and <a href="/about-fostering">c</a>.')])).toEqual([]);
+    expect(read([edit('s0.body~0', 'We support families. <a href="https://example.org">Read more</a>.')])).toEqual([]);
+    expect(read([edit('s0.body~0', 'We support families. <a href="/made-up">Read more</a>.')])).toEqual([]);
+    expect(read([edit('s0.body~0', 'We support families. <a href="//evil.example">Read more</a>.')])).toEqual([]);
+    expect(read([edit('s0.body~0', '<a href="/become-a-foster-parent">We support families.</a>')])).toEqual([]);
+    expect(read([edit('s0.body~0', '<a href="/become-a-foster-parent">We support families</a>.')])).toEqual([]);
+    expect(read([edit('s0.body~0', '<a href="/become-a-foster-parent">We</a>, <a href="/contact-us">support</a>.')])).toEqual([]);
+    expect(read([edit('s0.body~1', 'Explore <a href="/about-fostering">fostering</a> or <a href="/contact-us">contact us</a> today.')])).toHaveLength(1);
+    expect(read([edit('s0.body~1', 'Explore <a href="/about-fostering">fostering</a> today.')])).toEqual([]);
+    expect(read([edit('s0.body~1', 'Explore <a href="/about-fostering">contact us</a> or <a href="/contact-us">learn more</a> today.')])).toEqual([]);
+    const trailingSlash: AiEditsInput = {
+      ...input,
+      texts: [{ id: 's0.body~1', where: 'Body 2', format: 'html', text: 'See <a href="/contact-us/">contact us</a> today.', fixed: false }],
+    };
+    expect(readAiEdits(answer([edit('s0.body~1', 'Read <a href="/contact-us">our team</a> or see <a href="/contact-us/">contact us</a> today.')]), trailingSlash, 'm', '', allowed)?.edits).toEqual([]);
+    const absoluteOwn: AiEditsInput = {
+      ...input,
+      texts: [{ id: 's0.body~1', where: 'Body 2', format: 'html', text: 'See <a href="https://www.safeharbours.ca/contact-us">contact us</a> today.', fixed: false }],
+    };
+    expect(readAiEdits(answer([edit('s0.body~1', 'Read <a href="/contact-us">our team</a> or see <a href="https://www.safeharbours.ca/contact-us">contact us</a> today.')]), absoluteOwn, 'm', '', allowed)?.edits).toEqual([]);
+    const withQuery: AiEditsInput = {
+      ...input,
+      texts: [{ id: 's0.body~1', where: 'Body 2', format: 'html', text: 'See <a href="/contact-us?utm_source=blog">contact us</a> today.', fixed: false }],
+    };
+    expect(readAiEdits(answer([edit('s0.body~1', 'Read <a href="/contact-us">our team</a> or see <a href="/contact-us?utm_source=blog">contact us</a> today.')]), withQuery, 'm', '', allowed)?.edits).toEqual([]);
+    const headingInput: AiEditsInput = {
+      ...input,
+      texts: [{ id: 's0.body~0', where: 'Heading “Our promise”', format: 'html', text: 'Our promise', fixed: false }],
+    };
+    expect(readAiEdits(answer([edit('s0.body~0', 'Read <a href="/about-fostering">our promise</a>')]), headingInput, 'm', '', allowed)?.edits).toEqual([]);
+  });
+
+  it('allows an empty editable search description alongside fixed-only page context, without merging contacts across lines', () => {
+    const parsed = parseAiEditsInput({
+      kind: 'page',
+      path: '/contact-us',
+      texts: [
+        { id: 'search-description', where: 'Search description', format: 'line', text: '' },
+        { id: 's0.phone', where: 'Phone', format: 'line', text: 'Call 905-294-2137', fixed: true },
+        { id: 's0.hours', where: 'Hours', format: 'line', text: '24 hours a day', fixed: true },
+      ],
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(readAiEdits(answer([edit('search-description', 'Call Safe Harbours at 905-294-2137 for Ontario foster care information.')]), parsed.input, 'm')?.edits).toHaveLength(1);
+    // Non-breaking hyphens (U+2011) must not bypass phone checks or rewrite hyphenated emails.
+    expect(readAiEdits(answer([edit('search-description', 'Call Safe Harbours at 2137\u2011905\u20112940 for Ontario foster care information.')]), parsed.input, 'm')?.edits).toEqual([]);
+    const hyphenEmail = parseAiEditsInput({
+      kind: 'page',
+      path: '/contact-us',
+      texts: [
+        { id: 'search-description', where: 'Search description', format: 'line', text: '' },
+        { id: 's0.email', where: 'Email', format: 'line', text: 'Email team-care@example.org', fixed: true },
+      ],
+    });
+    expect(hyphenEmail.ok).toBe(true);
+    if (hyphenEmail.ok) {
+      expect(readAiEdits(answer([edit('search-description', 'Write to team\u2011care@example.org for Ontario foster care information.')]), hyphenEmail.input, 'm')?.edits).toEqual([]);
+      expect(readAiEdits(answer([edit('search-description', 'Write to team@safe\u2011harbours.org for Ontario foster care information.')]), hyphenEmail.input, 'm')?.edits).toEqual([]);
+    }
+    const prefixEmail = parseAiEditsInput({
+      kind: 'page',
+      path: '/contact-us',
+      texts: [
+        { id: 'search-description', where: 'Search description', format: 'line', text: '' },
+        { id: 's0.email', where: 'Email', format: 'line', text: 'Email care@example.org or team9055550100@example.org', fixed: true },
+      ],
+    });
+    expect(prefixEmail.ok).toBe(true);
+    if (prefixEmail.ok) {
+      expect(readAiEdits(answer([edit('search-description', 'Write to team\u2011care@example.org for Ontario foster care information.')]), prefixEmail.input, 'm')?.edits).toEqual([]);
+      expect(readAiEdits(answer([edit('search-description', 'Call 905-555-0100 for Ontario foster care information.')]), prefixEmail.input, 'm')?.edits).toEqual([]);
+    }
+    const phoneAroundEmail = parseAiEditsInput({
+      kind: 'page',
+      path: '/contact-us',
+      texts: [
+        { id: 'search-description', where: 'Search description', format: 'line', text: '' },
+        { id: 's0.contact', where: 'Contact', format: 'line', text: 'Call 905-555-0100 (care@example.org) 24 hours a day', fixed: true },
+      ],
+    });
+    expect(phoneAroundEmail.ok).toBe(true);
+    if (phoneAroundEmail.ok) {
+      expect(readAiEdits(answer([edit('search-description', 'Call 905-555-0100 for Ontario foster care information.')]), phoneAroundEmail.input, 'm')?.edits).toHaveLength(1);
+    }
+  });
+
+  it('parses altEdits for loaded non-decorative images only and attaches vision content blocks', async () => {
+    const parsed = parseAiEditsInput({
+      kind: 'page',
+      path: '/our-impact',
+      texts: [{ id: 'search-description', where: 'Search description', format: 'line', text: '' }],
+      images: [
+        { id: 'img.s1.img', where: 'Photo 1', src: '/assets/uploads/2024/10/Frame-34130-2.jpg' },
+        { id: 'img.s2.img', where: 'Icon', src: '/assets/uploads/2024/10/Frame-34130-3.jpg' },
+        { id: 'img.s3.img', where: 'Missing', src: '/assets/uploads/2024/10/missing.jpg' },
+      ],
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const sent: Record<string, unknown>[] = [];
+    const res = await requestAiEdits({
+      apiKey: 'k',
+      input: parsed.input,
+      context: {
+        notes: '',
+        outline: '',
+        vision: [
+          { id: 'img.s1.img', mediaType: 'image/webp', data: 'QUJD' },
+          { id: 'img.s2.img', mediaType: 'image/webp', data: 'REVG' },
+        ],
+      },
+      fetchImpl: (_url, init) => {
+        sent.push(JSON.parse(init?.body as string) as Record<string, unknown>);
+        return Promise.resolve(new Response(JSON.stringify({
+          stop_reason: 'end_turn',
+          content: [{
+            type: 'text',
+            text: JSON.stringify(answer([], {
+              altEdits: [
+                { id: 'img.s1.img', alt: 'Caregiver supporting a child at home', decorative: false, why: 'Describes the photo.' },
+                { id: 'img.s2.img', alt: 'Ignored icon', decorative: true, why: 'Decorative.' },
+                { id: 'img.s3.img', alt: 'Never loaded', decorative: false, why: 'Not attached.' },
+              ],
+            })),
+          }],
+        })));
+      },
+    });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.result.altEdits).toEqual([{ id: 'img.s1.img', alt: 'Caregiver supporting a child at home', why: 'Describes the photo.' }]);
+    // Descriptions over 300 characters are refused rather than cut mid-sentence.
+    const tooLong = readAiEdits(answer([], {
+      altEdits: [{ id: 'img.s1.img', alt: `${'A warm photo of a family. '.repeat(14)}End.`, decorative: false, why: 'Too long.' }],
+    }), parsed.input, 'm');
+    expect(tooLong?.altEdits).toEqual([]);
+    const content = ((sent[0].messages as { content: unknown }[])[0]).content as Record<string, unknown>[];
+    expect(content[0]).toMatchObject({ type: 'text', text: expect.stringContaining('(empty)') as string });
+    expect(content[0].text).not.toContain('[img.s3.img]');
+    expect(content.filter((b) => b.type === 'image')).toHaveLength(2);
   });
 });

@@ -6,9 +6,10 @@
 // is lib/suggest-edits-client.ts). See docs/plans/suggest-edits.md.
 import { diffArrays } from 'diff';
 import { escapeAttribute, escapeText } from 'entities';
-import type { PageText } from './ai-edits';
+import type { PageImage, PageText } from './ai-edits';
 import { cleanHtmlText } from './article-contents';
 import { BLOCK_SPECS, isBlockKind, type BlockSpec, type FieldSpec } from './blocks';
+import { IMAGE_SRC_RE, MAX_AI_IMAGES } from './picture';
 import type { SeoKind } from './seo-meta';
 
 type Box = HTMLInputElement | HTMLTextAreaElement;
@@ -25,6 +26,23 @@ export interface TextSpot extends PageText {
   paragraph: boolean;
   /** Kept without a draft: visitors get it as soon as it is saved. */
   live: boolean;
+}
+
+/** A picture field whose alt text is empty, and where its stored JSON lives. */
+export interface ImageSpot extends PageImage {
+  box: HTMLInputElement;
+}
+
+/** Picture address from a stored ZigImage JSON string, or ''. */
+export function imageSrcFromJson(raw: string): string {
+  try {
+    const data: unknown = JSON.parse(raw || '{}');
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return '';
+    const rec = data as Record<string, unknown>;
+    return typeof rec.jpg === 'string' ? rec.jpg : typeof rec.src === 'string' ? rec.src : typeof rec.webp === 'string' ? rec.webp : '';
+  } catch {
+    return '';
+  }
 }
 
 // ---- Words -------------------------------------------------------------------------
@@ -293,7 +311,7 @@ const isHeading = (f: FieldSpec): boolean => f.seo === 'h1' || f.seo === 'h2';
  * The texts of one section, or of one item of a list in it. `about` is the heading they
  * are under; `item` names an item that has no title of its own.
  */
-function textsInFields(scope: Element, fields: FieldSpec[], id: string, about: string, item = ''): TextSpot[] {
+function textsInFields(scope: Element, fields: FieldSpec[], id: string, about: string, item = '', subH1 = false): TextSpot[] {
   const boxOf = (f: FieldSpec) => scope.querySelector<Box>(`[${item ? 'data-subfield' : 'data-field'}="${f.n}"]`);
   const wordsOf = (f?: FieldSpec) => (f && ['plain', 'text', 'rich'].includes(f.t) ? cleanHtmlText(boxOf(f)?.value ?? '') : '');
   // An item is known by its first line: the title of a card, the question of an answer.
@@ -309,8 +327,9 @@ function textsInFields(scope: Element, fields: FieldSpec[], id: string, about: s
     const words = wordsOf(fields.find((x) => x.n === f.hiddenWhen)) ? '' : wordsOf(f);
     const box = words ? boxOf(f) : null;
     if (!box) return [];
-    if (isHeading(f)) { heading = words; bare = f.seo === 'h1'; }
-    const where = f.seo === 'h1' ? 'Page title'
+    const asSubHeading = f.seo === 'h1' && subH1;
+    if (isHeading(f)) { heading = words; bare = f.seo === 'h1' && !asSubHeading; }
+    const where = f.seo === 'h1' && !asSubHeading ? 'Page title'
       : isHeading(f) ? `Heading “${short(words)}”`
       : f.seo === 'faq-q' ? `Question “${short(words)}”`
       : f.seo === 'faq-a' ? `Answer to “${short(heading)}”`
@@ -329,7 +348,7 @@ const typedIn = (box: Box | null): string => box?.value.trim() ?? '';
 export interface Standard { title: string; description: string }
 
 /** Every text of the page in the open editor, in the order of the page: the search fields first. */
-export function pageTexts(kind: SeoKind, standard: Standard): TextSpot[] {
+export function pageTexts(kind: SeoKind, standard: Standard, legal = false): TextSpot[] {
   const byId = (id: string) => document.getElementById(id) as Box | null;
   const meta = (name: string) => document.querySelector<Box>(`[data-page-meta="${name}"]`);
   const search = (id: string, where: string, box: Box | null, o: Partial<TextSpot> = {}): TextSpot[] => (box ? [line(id, where, box, o)] : []);
@@ -346,12 +365,17 @@ export function pageTexts(kind: SeoKind, standard: Standard): TextSpot[] {
   // A job page takes facts from its list of facts and, without a job title, from its title (lib/job-pages.ts).
   const job = document.querySelector('#composer > [data-kind="jobApplication"]') !== null;
   let above = ''; // the last heading, for a section that has none of its own
+  let seenH1 = false;
   const sections = [...document.querySelectorAll<HTMLElement>('#composer > [data-block]')].flatMap((li, i) => {
     const type = li.dataset.kind ?? '';
     if (li.dataset.raw !== undefined || !isBlockKind(type)) return [];
     const { fields } = SPECS[type];
     const head = fields.find(isHeading);
-    const texts = textsInFields(li, fields, `s${i}`, head ? '' : above).map((t) => (job && type === 'largeList' ? { ...t, fixed: true } : t));
+    const subH1 = type === 'contactHero' && seenH1;
+    const h1Field = fields.find((f) => f.seo === 'h1');
+    const texts = textsInFields(li, fields, `s${i}`, head ? '' : above, '', subH1)
+      .map((t) => (legal || (job && type === 'largeList') ? { ...t, fixed: true } : t));
+    if (h1Field && typedIn(li.querySelector<Box>(`[data-field="${h1Field.n}"]`))) seenH1 = true;
     if (head) above = typedIn(li.querySelector<Box>(`[data-field="${head.n}"]`)) || above;
     return texts;
   });
@@ -360,6 +384,54 @@ export function pageTexts(kind: SeoKind, standard: Standard): TextSpot[] {
     ...search('search-description', 'Search description', description, { live, text: typedIn(description) || standard.description }),
     ...sections,
   ];
+}
+
+function imagesInFields(scope: Element, fields: FieldSpec[], id: string, about: string, hideImage: boolean, item = ''): ImageSpot[] {
+  const attr = item ? 'data-subfield' : 'data-field';
+  const wordsOf = (f?: FieldSpec) => (f && ['plain', 'text', 'rich'].includes(f.t) ? cleanHtmlText(scope.querySelector<Box>(`[${attr}="${f.n}"]`)?.value ?? '') : '');
+  const own = item ? fields.find((f) => f.t === 'plain' && !f.fixed && wordsOf(f)) : undefined;
+  let heading = wordsOf(own) || about;
+  return fields.flatMap((f): ImageSpot[] => {
+    if (f.part) heading = '';
+    if (f.t === 'repeater') {
+      return [...scope.querySelectorAll(`[data-rep="${f.n}"] > [data-rep-item]`)]
+        .flatMap((el, n) => imagesInFields(el, f.item ?? [], `${id}.${f.n}${n}`, heading, false, `${label(f)}, ${n + 1}`));
+    }
+    if (isHeading(f)) {
+      const words = wordsOf(f);
+      if (words) heading = words;
+      return [];
+    }
+    if (f.t !== 'image' || hideImage) return [];
+    const box = scope.querySelector<HTMLInputElement>(`input[data-picture="image"][${attr}="${f.n}"]`);
+    if (!box) return [];
+    let data: unknown;
+    try { data = JSON.parse(box.value || '{}'); } catch { return []; }
+    if (!data || typeof data !== 'object') return [];
+    const rec = data as Record<string, unknown>;
+    const src = imageSrcFromJson(box.value);
+    const alt = typeof rec.alt === 'string' ? rec.alt.trim() : '';
+    if (!src || alt !== '' || !IMAGE_SRC_RE.test(src) || src.includes('..')) return [];
+    const where = item && !own
+      ? (heading ? `${label(f)} (${item}) under “${short(heading)}”` : `${label(f)} (${item})`)
+      : (heading ? `${label(f)} under “${short(heading)}”` : label(f));
+    return [{ id: `img.${id}.${f.n}`, where, src, box }];
+  });
+}
+
+/** Pictures in the open composer editor that have no alt text yet, up to MAX_AI_IMAGES. */
+export function pageImages(): ImageSpot[] {
+  let above = '';
+  return [...document.querySelectorAll<HTMLElement>('#composer > [data-block]')].flatMap((li, i) => {
+    const type = li.dataset.kind ?? '';
+    if (li.dataset.raw !== undefined || !isBlockKind(type)) return [];
+    const { fields } = SPECS[type];
+    const head = fields.find(isHeading);
+    const hideImage = type === 'contactHero' && li.querySelector<HTMLInputElement>('[data-field="showImage"]')?.checked === false;
+    const found = imagesInFields(li, fields, `s${i}`, head ? '' : above, hideImage);
+    if (head) above = typedIn(li.querySelector<Box>(`[data-field="${head.n}"]`)) || above;
+    return found;
+  }).slice(0, MAX_AI_IMAGES);
 }
 
 /** The list of questions a new one can be added to. */

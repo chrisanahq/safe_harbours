@@ -9,18 +9,21 @@ import { escapeAttribute, escapeText as esc } from 'entities';
 import type { AiEdits } from './ai-edits';
 import type { OpenEdit, Reworded, TalkAnswer, Turn } from './ai-talk';
 import { cleanHtmlText } from './article-contents';
+import { MAX_ALT } from './picture';
 import type { SeoKind } from './seo-meta';
-import { findRun, leavesOf, markedUp, ownTexts, pageTexts, questionList, replaceIn, stillThere, tidy, type Standard, type TextSpot } from './suggest-texts';
+import { findRun, imageSrcFromJson, leavesOf, markedUp, ownTexts, pageImages, pageTexts, questionList, replaceIn, stillThere, tidy, type ImageSpot, type Standard, type TextSpot } from './suggest-texts';
 import '../styles/suggest-edits.css';
 
 interface Edit {
-  /** The text's own, or question-0, question-1 … */
+  /** The text's own, img.<id>, or question-0, question-1 … */
   id: string;
   where: string;
   why: string;
   check: string;
-  /** Null for a new question, which has no place yet. */
+  /** Null for a new question or an image alt text edit. */
   spot: TextSpot | null;
+  /** Set for an image alt text suggestion. */
+  img?: ImageSpot;
   /** The old wording as its box holds it, and the new one (in someone's own words: maybe several paragraphs). */
   was: string[];
   now: string[];
@@ -60,6 +63,7 @@ declare global {
 export interface SuggestEditsOptions {
   kind: SeoKind;
   path: string;
+  legal?: boolean;
   standard: Standard;
   /** What the Search & AI check says now. */
   about: () => { focusPhrase: string; problems: string[] };
@@ -79,16 +83,29 @@ const ICONS = {
 };
 
 const byId = (id: string) => document.getElementById(id);
-const isLine = (e: Edit): boolean => e.spot?.format === 'line';
+const isLine = (e: Edit): boolean => e.spot?.format === 'line' || e.img !== undefined;
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 /** Someone should look at it before it is accepted with the rest. */
-const flagOf = (e: Edit): '' | 'Check this' | 'New' | 'Live at once' => (e.check ? 'Check this' : !e.spot ? 'New' : e.spot.live ? 'Live at once' : '');
+const flagOf = (e: Edit): '' | 'Check this' | 'New' | 'Live at once' => (e.check ? 'Check this' : !e.spot && !e.img ? 'New' : e.spot?.live ? 'Live at once' : '');
 
 /** Longer than its box takes: it would be cut off when it is saved. */
 const tooLong = (spot: TextSpot, words: string): boolean => spot.box.maxLength > 0 && spot.format === 'line' && words.length > spot.box.maxLength;
+const imageData = (img: ImageSpot): Record<string, unknown> | null => {
+  try {
+    const parsed: unknown = JSON.parse(img.box.value || '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
+  } catch {
+    return null;
+  }
+};
+const imageSrc = (img: ImageSpot): string => imageSrcFromJson(img.box.value);
+const currentAlt = (img: ImageSpot): string => {
+  const alt = imageData(img)?.alt;
+  return typeof alt === 'string' ? alt.trim() : '';
+};
 
 /** Claude's answer as edits, in the order of the page; new questions come where the list of questions is. */
-export function editsFrom(result: AiEdits, spots: TextSpot[]): Edit[] {
+export function editsFrom(result: AiEdits, spots: TextSpot[], imgSpots: ImageSpot[] = []): Edit[] {
   const edits = result.edits.flatMap((e): Edit[] => {
     const spot = spots.find((s) => s.id === e.id);
     return spot && !tooLong(spot, e.text) ? [{ id: e.id, where: spot.where, why: e.why, check: e.check, spot, was: [spot.format === 'line' ? spot.raw.trim() : spot.text], now: [e.text], state: 'open', talk: [], comment: '' }] : [];
@@ -97,6 +114,20 @@ export function editsFrom(result: AiEdits, spots: TextSpot[]): Edit[] {
   const list = questionList();
   const after = list ? edits.findIndex((e) => e.spot && !e.spot.live && (list.compareDocumentPosition(e.spot.box) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 && !list.contains(e.spot.box)) : -1;
   edits.splice(after < 0 ? edits.length : after, 0, ...questions);
+  const alts = result.altEdits.flatMap((a): Edit[] => {
+    const img = imgSpots.find((s) => s.id === a.id);
+    return img ? [{ id: a.id, where: img.where, why: a.why, check: '', spot: null, img, was: [''], now: [a.alt], state: 'open', talk: [], comment: '' }] : [];
+  });
+  for (const alt of alts) {
+    const imgBox = alt.img?.box;
+    const at = imgBox
+      ? edits.findIndex((x) => {
+          const node = x.spot?.box ?? x.img?.box;
+          return node !== undefined && node !== imgBox && node.closest('#composer') !== null && (imgBox.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+        })
+      : -1;
+    edits.splice(at < 0 ? edits.length : at, 0, alt);
+  }
   return edits;
 }
 
@@ -152,7 +183,8 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
       open();
       return;
     }
-    const spots = pageTexts(opts.kind, opts.standard);
+    const spots = pageTexts(opts.kind, opts.standard, opts.legal);
+    const imgSpots = opts.kind === 'article' ? [] : pageImages();
     const label = askBtn.textContent;
     askBtn.disabled = true;
     askBtn.textContent = 'Reading the page…';
@@ -163,8 +195,9 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
       kind: opts.kind,
       path: opts.path,
       ...opts.about(),
-      takesQuestions: questionList() !== null && window.shForm?.addItem !== undefined,
+      takesQuestions: !opts.legal && questionList() !== null && window.shForm?.addItem !== undefined,
       texts: spots.map(({ id, where, format, text, fixed }) => ({ id, where, format, text, fixed })),
+      ...(imgSpots.length > 0 ? { images: imgSpots.map(({ id, where, src }) => ({ id, where, src })) } : {}),
     };
     void window.shRequest('/api/admin/seo/ai-edits', { json: page, timeout: WAIT_MS }).then((r) => {
       askBtn.disabled = false;
@@ -176,7 +209,7 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
         if (outEl) outEl.hidden = outEl.childElementCount === 0;
         return;
       }
-      edits = editsFrom(result, spots);
+      edits = editsFrom(result, spots, imgSpots);
       asked = page;
       ({ tips, summary } = result);
       if (edits.length === 0) setStatus('Claude has no new wording to suggest for this page.');
@@ -189,8 +222,12 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
 
   // ---- Deciding ----------------------------------------------------------------------------
 
-  /** Can it still be accepted: is the old wording where it was? */
-  const fits = (e: Edit): boolean => (e.spot ? stillThere(e.spot, e.was) : questionList() !== null);
+  /** Can it still be accepted: is the old wording (or exact same picture) still where it was? */
+  const fits = (e: Edit): boolean => (
+    e.img
+      ? e.img.box.isConnected && Boolean(imageData(e.img)) && imageSrc(e.img) === e.img.src && currentAlt(e.img) === e.was[0].trim()
+      : e.spot ? stillThere(e.spot, e.was) : questionList() !== null
+  );
 
   /** Put `now` where `was` is. One text that became several moves the ones after it. */
   function replace(spot: TextSpot, was: string[], now: string[]): boolean {
@@ -204,7 +241,15 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
     return true;
   }
   function accept(e: Edit): boolean {
-    if (e.spot) {
+    if (e.img) {
+      const data = imageData(e.img);
+      if (!data || !fits(e)) return false;
+      data.alt = e.now[0];
+      e.img.box.value = JSON.stringify(data);
+      window.shPictures.show?.(e.img.box);
+      e.img.box.dispatchEvent(new Event('input', { bubbles: true }));
+      e.img.box.dispatchEvent(new Event('change', { bubbles: true }));
+    } else if (e.spot) {
       if (!replace(e.spot, e.was, e.now)) return false;
     } else {
       const list = questionList();
@@ -219,14 +264,28 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
     const held = (field: string) => item?.querySelector<HTMLInputElement>(`[data-subfield="${field}"]`)?.value ?? '';
     return item?.isConnected === true && held('q') === now[0] && ownTexts(held('a'), false).join('\n') === now.slice(1).map(tidy).join('\n');
   }
-  /** Is an accepted edit still on the page, or has someone changed those words since? */
-  const stands = (e: Edit): boolean => (e.spot ? stillThere(e.spot, e.now) : questionStands(e));
+  /** Is an accepted edit still on the page, or has someone changed those words (or picture) since? */
+  const stands = (e: Edit): boolean => (
+    e.img
+      ? e.img.box.isConnected && imageSrc(e.img) === e.img.src && currentAlt(e.img) === e.now[0].trim()
+      : e.spot ? stillThere(e.spot, e.now) : questionStands(e)
+  );
   /** Undo would take someone's own words away. */
   const canUndo = (e: Edit): boolean => e.state === 'no' || stands(e);
   function undo(e: Edit): void {
     if (!canUndo(e)) { draw('', false); return; }
     if (e.state === 'yes') {
-      if (e.spot) replace(e.spot, e.now, [e.spot.raw]);
+      if (e.img) {
+        const data = imageData(e.img);
+        if (!data || imageSrc(e.img) !== e.img.src) { draw('', false); return; }
+        const prevAlt = e.was[0].trim();
+        if (prevAlt) data.alt = prevAlt;
+        else Reflect.deleteProperty(data, 'alt');
+        e.img.box.value = JSON.stringify(data);
+        window.shPictures.show?.(e.img.box);
+        e.img.box.dispatchEvent(new Event('input', { bubbles: true }));
+        e.img.box.dispatchEvent(new Event('change', { bubbles: true }));
+      } else if (e.spot) replace(e.spot, e.now, [e.spot.raw]);
       else if (e.item) window.shForm?.removeItem?.(e.item);
     }
     e.state = 'open';
@@ -278,7 +337,7 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
     if (!canSend(e) || !window.shRequest) return;
     e.talk.push({ from: 'you', text: said });
     Object.assign(e, { comment: '', busy: true, problem: '' });
-    const open = edits.filter((x) => x.state === 'open');
+    const open = edits.filter((x) => x.state === 'open' && !x.img);
     const sent = new Map(open.map((x) => [x, x.now]));
     draw('', false);
     void window.shRequest('/api/admin/seo/ai-talk', {
@@ -369,19 +428,21 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
   const oldHtml = (e: Edit): string => (e.spot ? asHtml(e, [e.spot.text]) : '');
 
   function wordingHtml(e: Edit): string {
+    if (e.img) return `<img class="rv-thumb" src="${escapeAttribute(e.img.src)}" alt=""><p>${markedUp('', esc(e.now[0]), true)}</p>`;
     if (e.spot) return `<p>${markedUp(oldHtml(e), asHtml(e, e.now), true)}</p>`;
     return `<p class="rv-q">${markedUp('', esc(e.now[0]), true)}</p>${e.now.slice(1).map((a) => `<p>${markedUp('', a, true)}</p>`).join('')}`;
   }
 
   function sheetHtml(e: Edit, n: number): string {
-    const { draft, spot } = e;
+    const { draft, spot, img } = e;
     const head = `<div class="rv-sheet__head"><h2 id="rv-now" tabindex="-1">${esc(e.where)}</h2>${e.updated ? '<span class="rv-flag rv-updated">Updated</span>' : ''}<span class="rv-sheet__n">${n + 1} of ${edits.length}</span></div>`;
     if (draft) {
-      const max = spot && spot.box.maxLength > 0 ? ` maxlength="${spot.box.maxLength}"` : '';
+      const maxLen = img ? MAX_ALT : spot && spot.box.maxLength > 0 ? spot.box.maxLength : 0;
+      const max = maxLen > 0 ? ` maxlength="${maxLen}"` : '';
       const words = (label: string, value: string) => `<textarea class="field rv-words" rows="2" aria-label="${label}"${max}>${esc(value)}</textarea>`;
       const box = (label: string, value: string[]) => window.shRichBox?.({ label, value: value.map((t) => `<p>${t}</p>`).join('') }) ?? '';
-      return `<li class="rv-sheet">${head}${isLine(e) ? words('Your wording', draft[0]) : spot ? box('Your wording', draft) : words('Question', draft[0]) + box('Answer', draft.slice(1))}
-        ${fits(e) ? '' : `<p class="rv-check">${ICONS.check}<span>The text on the page has changed since, so your wording can’t go there from here. Copy it if you still need it.</span></p>`}
+      return `<li class="rv-sheet">${head}${img ? `<img class="rv-thumb" src="${escapeAttribute(img.src)}" alt="">${words('Picture description', draft[0])}` : isLine(e) ? words('Your wording', draft[0]) : spot ? box('Your wording', draft) : words('Question', draft[0]) + box('Answer', draft.slice(1))}
+        ${fits(e) ? '' : `<p class="rv-check">${ICONS.check}<span>${img ? 'This picture has changed since, so your description can’t go there from here.' : 'The text on the page has changed since, so your wording can’t go there from here. Copy it if you still need it.'}</span></p>`}
         ${e.problem ? `<p class="rv-problem">${esc(e.problem)}</p>` : ''}
         <div class="rv-do"><button type="button" class="btn btn--primary" data-rv-do="mine"${fits(e) && isWhole(draft) ? '' : ' disabled'}>${spot?.live ? 'Use my wording and go live' : 'Use my wording'}</button><button type="button" class="btn btn--quiet" data-rv-do="cancel">Cancel</button></div></li>`;
     }
@@ -389,11 +450,11 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
     const off = e.busy ? ' disabled' : '';
     return `<li class="rv-sheet">${head}<div class="rv-text">${wordingHtml(e)}</div>
       ${usable && e.check ? `<p class="rv-check">${ICONS.check}<span>${esc(e.check)}</span></p>` : ''}
-      ${usable ? '' : `<p class="rv-check">${ICONS.check}<span>This text has changed since Claude read it, so this edit no longer fits.</span></p>`}
+      ${usable ? '' : `<p class="rv-check">${ICONS.check}<span>${img ? 'This picture has changed since Claude looked at it, so this edit no longer fits.' : 'This text has changed since Claude read it, so this edit no longer fits.'}</span></p>`}
       ${e.why ? `<p class="rv-why">${esc(e.why)}</p>` : ''}
       ${usable && spot?.live ? '<p class="rv-why">This one doesn’t wait for Publish: visitors see it about a minute after you accept it.</p>' : ''}
       <div class="rv-do">${usable ? `<button type="button" class="btn btn--primary" data-rv-do="yes"${off}>${spot?.live ? 'Accept and go live' : 'Accept'}</button><button type="button" class="btn btn--ghost" data-rv-do="change"${off}>Change wording</button>` : ''}
-      <button type="button" class="btn btn--quiet" data-rv-do="no"${off}>Discard</button></div>${usable ? talkHtml(e) : ''}</li>`;
+      <button type="button" class="btn btn--quiet" data-rv-do="no"${off}>Discard</button></div>${usable && !img ? talkHtml(e) : ''}</li>`;
   }
 
   function rowHtml(e: Edit, n: number): string {
@@ -521,7 +582,7 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
     return [...(lineBox ? [oneLine(lineBox.value)] : []), ...(richBox ? ownTexts(richBox.value, current?.spot != null && !current.spot.paragraph) : [])];
   }
   /** Every part of it has words: a question needs its answer too. */
-  const isWhole = (words: string[]): boolean => words.length > (current?.spot ? 0 : 1) && words.every(Boolean);
+  const isWhole = (words: string[]): boolean => words.length > (current?.spot || current?.img ? 0 : 1) && words.every(Boolean);
 
   // ---- The page in the preview -------------------------------------------------------------
 
@@ -573,6 +634,11 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
     let here: HTMLElement | undefined;
     for (const [i, e] of edits.entries()) {
       const open = review !== null && e.state === 'open';
+      if (e.img) {
+        const el = window.shForm?.drawn(e.img.box);
+        if (el && open && e === current) { el.dataset.rvNow = ''; here = el; }
+        continue;
+      }
       const own = e === current ? e.draft : undefined;
       const shown = own ?? e.now;
       const html = marks && !own ? markedUp(oldHtml(e), asHtml(e, shown)) : asHtml(e, shown);

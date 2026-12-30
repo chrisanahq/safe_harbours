@@ -65,8 +65,9 @@ interface Props {
   index: number;
   jobDetail?: boolean;
   jobs?: Opening[] | null; // the Careers page's openings (Careers.astro)
+  subHeading?: boolean;
 }
-const { block, index, jobDetail, jobs } = Astro.props;
+const { block, index, jobDetail, jobs, subHeading = false } = Astro.props;
 
 function parse<T>(s: string): T | null {
   try {
@@ -182,6 +183,7 @@ const menu = block.kind === 'menu' ? menuIn([block]) : null;
       description={contactHero.description}
       showImage={contactHero.showImage ?? true}
       img={contactHero.img}
+      subHeading={subHeading}
     />
   )}
 
