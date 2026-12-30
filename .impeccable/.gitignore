@@ -1,0 +1,4 @@
+# Per-machine consent and detector output stay local.
+config.local.json
+hook.cache.json
+hook.log*

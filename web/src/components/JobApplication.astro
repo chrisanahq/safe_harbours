@@ -1,4 +1,5 @@
 ---
+import TextField from './TextField.astro';
 // The job description comes before the form. Only contact details and a résumé are required.
 import { site } from '../data/site';
 import { todayInOrg } from '../lib/dates';
@@ -92,12 +93,12 @@ const mailto = `mailto:${site.recruitmentEmail}?subject=${encodeURIComponent(`Ap
             <input type="hidden" name="job" value={slug} />
             <h3>Contact details and résumé</h3>
             <div class="sh-form-row">
-              <div class="sh-field"><label for={id('first')}>First name <span class="sh-req" aria-hidden="true">*</span></label><input id={id('first')} aria-describedby={id('first-error')} name="first" type="text" maxlength="80" required aria-required="true" autocomplete="given-name" /><span id={id('first-error')} class="sh-err" role="alert"></span></div>
-              <div class="sh-field"><label for={id('last')}>Last name <span class="sh-req" aria-hidden="true">*</span></label><input id={id('last')} aria-describedby={id('last-error')} name="last" type="text" maxlength="80" required aria-required="true" autocomplete="family-name" /><span id={id('last-error')} class="sh-err" role="alert"></span></div>
+              <TextField label="First name" id={id('first')} name="first" maxlength={80} required autocomplete="given-name" />
+              <TextField label="Last name" id={id('last')} name="last" maxlength={80} required autocomplete="family-name" />
             </div>
             <div class="sh-form-row">
-              <div class="sh-field"><label for={id('phone')}>Phone <span class="sh-req" aria-hidden="true">*</span></label><input id={id('phone')} aria-describedby={id('phone-error')} name="phone" type="tel" maxlength="40" required aria-required="true" autocomplete="tel" /><span id={id('phone-error')} class="sh-err" role="alert"></span></div>
-              <div class="sh-field"><label for={id('email')}>Email <span class="sh-req" aria-hidden="true">*</span></label><input id={id('email')} aria-describedby={id('email-error')} name="email" type="email" maxlength={MAX_TEXT} required aria-required="true" autocomplete="email" /><span id={id('email-error')} class="sh-err" role="alert"></span></div>
+              <TextField label="Phone" id={id('phone')} name="phone" type="tel" maxlength={40} required autocomplete="tel" />
+              <TextField label="Email" id={id('email')} name="email" type="email" maxlength={MAX_TEXT} required autocomplete="email" />
             </div>
             <div class="sh-field">
               <label for={id('resume')}>Résumé <span class="sh-req" aria-hidden="true">*</span></label>
@@ -186,17 +187,17 @@ const mailto = `mailto:${site.recruitmentEmail}?subject=${encodeURIComponent(`Ap
 </article>
 
 <style>
-  .role { color: #394254; text-align: left; overflow-wrap: anywhere; }
-  .role-width { max-width: 1168px; padding: clamp(2rem, 4vw, 3.25rem) 24px; margin: auto; }
-  .summary { background: #394254; color: white; }
+  .role { color: var(--sh-text); text-align: left; overflow-wrap: anywhere; }
+  .role-width { max-width: var(--sh-content-width); padding: clamp(2rem, 4vw, 3.25rem) var(--sh-gutter); margin: auto; }
+  .summary { background: var(--sh-surface-dark); color: white; }
   .back { font-weight: 700; text-decoration: underline; text-underline-offset: 4px; color: inherit; }
-  .summary .back { color: #ffc700; font-size: 1.05rem; }
-  .role-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-block: 1.5rem; }
+  .summary .back { color: var(--sh-action); font-size: 1.05rem; }
+  .role-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sh-space-md); margin-block: 1.5rem; }
   .role-header div { flex: 1 1 32rem; min-width: 0; }
   .role h1 { color: inherit; font-size: clamp(2rem, 4.5vw, 3.25rem); line-height: 1.12; margin: 0; }
   .summary p { color: inherit; font-size: 1.125rem; margin: 0.65rem 0 0; }
   .summary dl { display: flex; flex-wrap: wrap; gap: 1.1rem 2.2rem; border-top: 1px solid #687181; padding-top: 1.5rem; margin: 0; }
-  .summary dt { margin: 0; font-size: 0.95rem; color: #d6dfeb; font-weight: 400; }
+  .summary dt { margin: 0; font-size: var(--sh-size-label); color: #d6dfeb; font-weight: 400; }
   .summary dd { margin: 0; font-size: 1.125rem; font-weight: 700; }
   .summary .commute { margin-top: 1.4rem; }
 
@@ -206,7 +207,7 @@ const mailto = `mailto:${site.recruitmentEmail}?subject=${encodeURIComponent(`Ap
     align-items: center;
     padding: 0.85rem 1.6rem;
     gap: 0.8rem;
-    background: #ffc700;
+    background: var(--sh-action);
     border-radius: 2rem;
     color: #263043;
     line-height: 1.4;
@@ -222,7 +223,7 @@ const mailto = `mailto:${site.recruitmentEmail}?subject=${encodeURIComponent(`Ap
   .reading,
   .role :global(.job-copy) {
     max-width: 792px;
-    padding-inline: 24px;
+    padding-inline: var(--sh-gutter);
     margin: 2.5rem auto;
     font-size: 1.125rem;
     line-height: 1.65;
@@ -231,7 +232,7 @@ const mailto = `mailto:${site.recruitmentEmail}?subject=${encodeURIComponent(`Ap
   .reading :global(p), .role :global(.job-copy li) { color: inherit; font-size: inherit; }
   .role :global(.job-copy h3) { font-size: 1.25rem; color: inherit; margin: 1.6rem 0 0.75rem; }
   .role :global(.job-copy a) { font-weight: 700; text-decoration: underline; color: inherit; }
-  .role :global(.job-copy details) { border-block-start: 1px solid #c8ced6; }
+  .role :global(.job-copy details) { border-block-start: 1px solid var(--sh-line); }
   .role :global(.job-copy summary) { cursor: pointer; font-weight: 700; padding-block: 1rem; }
   .role :global(.job-copy ul) { margin: 0; padding-left: 1.4rem; }
   .role :global(.job-copy li) { margin: 0 0 0.55rem; padding-left: 0.25rem; }
@@ -239,21 +240,23 @@ const mailto = `mailto:${site.recruitmentEmail}?subject=${encodeURIComponent(`Ap
   .application { background: #f3f5f7; padding-block: 0.5rem 1.5rem; }
   .application h2 { font-size: clamp(1.8rem, 3.6vw, 2.2rem); }
   .application p { margin-bottom: 0.75rem; }
-  .job-form h3 { font-size: 1.3rem; color: inherit; padding-top: 1.5rem; margin: 2rem 0 1.25rem; border-top: 1px solid #c8ced6; }
-  .job-form .sh-field { min-width: 0; }
-  .job-form .sh-field > label, .job-form .sh-choice > legend { font-size: 1.05rem; line-height: 1.45; }
+  .job-form h3 { font-size: 1.3rem; color: inherit; padding-top: 1.5rem; margin: 2rem 0 1.25rem; border-top: 1px solid var(--sh-line); }
+
+  /* TextField renders its own descendants outside this component’s style scope. */
+  .job-form :global(.sh-field) { min-width: 0; }
+  .job-form :global(.sh-field > label), .job-form .sh-choice > legend { font-size: 1.05rem; line-height: 1.45; }
   .job-form .sh-choice > label { min-height: 32px; padding-block: 4px; }
-  .job-form .sh-field :is(input, textarea) { background: white; border-color: #788496; color: #263043; font-size: 1rem; }
+  .job-form :global(.sh-field :is(input, textarea)) { background: white; border-color: #788496; color: #263043; font-size: 1rem; }
   .job-form .sh-field input[type="file"] { padding: 0.8rem; width: 100%; height: auto; }
-  .job-form .sh-field input::file-selector-button { border: none; border-radius: 6px; color: white; background: #394254; padding: 0.6rem 0.9rem; cursor: pointer; }
-  .job-form .sh-field :is(input, textarea):focus-visible { outline: 3px solid #365c8c; outline-offset: 2px; }
-  .job-form .sh-field.sh-field--err input { border-color: #ad2f26; }
-  .job-form .sh-err, .job-form .sh-req, .job-form .sh-form-error { color: #972e28; }
+  .job-form .sh-field input::file-selector-button { border: none; border-radius: 6px; color: white; background: var(--sh-surface-dark); padding: 0.6rem 0.9rem; cursor: pointer; }
+  .job-form :global(.sh-field :is(input, textarea):focus-visible) { outline: 3px solid #365c8c; outline-offset: 2px; }
+  .job-form :global(.sh-field.sh-field--err input) { border-color: #ad2f26; }
+  .job-form :global(.sh-err), .job-form :global(.sh-req), .job-form .sh-form-error { color: #972e28; }
   .job-form :global(.sh-form-error a) { color: inherit; font-weight: 700; text-decoration: underline; }
 
   @media (width <= 580px) {
     .summary dl { display: grid; gap: 0.75rem; }
-    .summary dl div { display: grid; grid-template-columns: 7rem 1fr; gap: 0.5rem; }
+    .summary dl div { display: grid; grid-template-columns: 7rem 1fr; gap: var(--sh-space-sm); }
     .summary dd { font-size: 1rem; }
     .job-form .sh-form-row { display: block; }
     .job-action { width: 100%; }

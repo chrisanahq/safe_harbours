@@ -1,0 +1,19 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+
+interface Props {
+  id: string;
+  label: string;
+  name: string;
+  type?: 'text' | 'email' | 'tel';
+  maxlength: number;
+  autocomplete?: HTMLAttributes<'input'>['autocomplete'];
+  required?: boolean;
+}
+const { id, label, required = false, type = 'text', ...field } = Astro.props;
+---
+<div class="sh-field">
+  <label for={id}>{label}{required && <Fragment> <span class="sh-req" aria-hidden="true">*</span></Fragment>}</label>
+  <input {id} {type} {...field} required={required} aria-describedby={required ? `${id}-error` : undefined} aria-required={required ? 'true' : undefined} />
+  {required && <span id={`${id}-error`} class="sh-err" role="alert"></span>}
+</div>

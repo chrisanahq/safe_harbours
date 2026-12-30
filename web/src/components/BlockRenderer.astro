@@ -226,7 +226,7 @@ const menu = block.kind === 'menu' ? menuIn([block]) : null;
 </div>
 
 <style is:global>
-  .composed-text { max-width: 70ch; margin-inline: auto; padding: 1rem 0; }
+  .composed-text { max-width: var(--sh-measure); margin-inline: auto; padding: 1rem 0; }
 
   /* A heading and "Image + text" are sections of their own here, but belong together on
      the page, as in the theme's "How it Works": the space is around the group. */
@@ -235,14 +235,14 @@ const menu = block.kind === 'menu' ? menuIn([block]) : null;
   .composed-heading h2 { color: #2d3648; font-size: 2.625rem; line-height: 1.4; overflow-wrap: anywhere; }
 
   /* Over plain text it stands in the text's own column. */
-  .cms-block-wrap:has(+ .cms-block-wrap .composed-text) > .composed-heading .section-title { max-width: 70ch; margin-inline: auto; padding-inline: 0; }
-  .zig-zag.composed-row { padding-block: 3.4rem; }
+  .cms-block-wrap:has(+ .cms-block-wrap .composed-text) > .composed-heading .section-title { max-width: var(--sh-measure); margin-inline: auto; padding-inline: 0; }
+  .zig-zag.composed-row { padding-block: var(--sh-space-section); }
   .cms-block-wrap:has(> .composed-heading, > .composed-row) + .cms-block-wrap > .composed-row { padding-top: 0; }
   .cms-block-wrap:has(+ .cms-block-wrap > .composed-row) > .composed-row { padding-bottom: 0; }
 
   /* Room under a heading or a text, unless what follows belongs to it. The cards of
      "Testimonials" stand out above their own section, over what is there: room for them too. */
-  .composed-heading, .composed-text { --room: 3.4rem; }
+  .composed-heading, .composed-text { --room: var(--sh-space-section); }
   .cms-block-wrap:not(:has(+ .cms-block-wrap :is(.composed-heading, .composed-row, .composed-text))) :is(.composed-heading, .composed-text) { padding-bottom: var(--room); }
   .cms-block-wrap:has(> .composed-heading, .composed-text, > .composed-row) + .cms-block-wrap > .testimonial { margin-top: 110px; }
 
@@ -265,7 +265,7 @@ const menu = block.kind === 'menu' ? menuIn([block]) : null;
   @media (width < 640px) {
     .composed-heading { padding-top: 4rem; }
     .composed-heading .section-title { padding-inline: 0.625rem; }
-    .composed-heading, .composed-text { --room: 2rem; }
+    .composed-heading, .composed-text { --room: var(--sh-space-xl); }
     .zig-zag.composed-row { padding-block: 1.5rem; }
     .cms-block-wrap:first-child :is(.composed-heading, .composed-text) { padding-top: 7.5rem; }
     .cms-block-wrap:first-child > .composed-row { padding-top: 6.375rem; }

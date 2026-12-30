@@ -1,0 +1,10 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+
+type Props = Omit<HTMLAttributes<'a'>, 'class' | 'href'> & {
+  href: string;
+  variant?: 'primary' | 'secondary';
+};
+const { variant = 'primary', ...link } = Astro.props;
+---
+<a class={variant === 'primary' ? 'button' : 'button-secondary'} {...link}><slot /></a>

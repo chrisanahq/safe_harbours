@@ -1,3 +1,5 @@
+import tokens from '../styles/tokens.css?raw';
+
 // Content-hash the theme assets we iterate on so an edit busts the 1-day cache
 // immediately. The _headers cache rules match by path (the ?v query is ignored),
 // so each versioned URL still gets the long, immutable-style cache. Without this,
@@ -23,3 +25,7 @@ export function ver(publicPath: string): string {
   const v = versions.get(publicPath);
   return v ? `${publicPath}?v=${v}` : publicPath;
 }
+
+// Public CSS uses variables supplied by the page. A cached page from an older
+// deploy may lack those variables even when its CSS URLs still resolve.
+export const pageStyleVersion = hashStr(tokens + ver('/assets/theme/build/app.css') + ver('/assets/a11y-overrides.css'));

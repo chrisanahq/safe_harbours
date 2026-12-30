@@ -262,6 +262,35 @@ the token, global staleness is bounded by the 60 s TTL.
 
 ## 8. CSS
 
+### Design system
+
+Run `npm run dev` in `web/` and open [/design-system](http://localhost:4321/design-system)
+to inspect colours, type and spacing and try the components with a keyboard.
+Astro adds this route only during development. The examples need no database
+and send no enquiries.
+
+- [PRODUCT.md](../PRODUCT.md) describes visitors and their needs.
+  [DESIGN.md](../DESIGN.md) documents the palette, type, sizing and components.
+- [tokens.css](src/styles/tokens.css) supplies the CSS custom properties on
+  public pages and in the console. Cached public pages are refreshed when
+  these tokens, the theme CSS or the overrides change. Use role pairs such as `--sh-action` and
+  `--sh-on-action` together. Keep editor-specific statuses in `AdminLayout`.
+- Reuse [ActionLink](src/components/ActionLink.astro) for navigation styled as
+  an action and [TextField](src/components/TextField.astro) inside `.sh-form`.
+  Add new examples to [StyleGuide](src/design/StyleGuide.astro).
+- When a token changes, update its documentation and the Impeccable panel
+  data in `.impeccable/design.json`. Review the examples before running
+  `impeccable design-sidecar stamp` from the repository root. Run `npm test`
+  in `web/` to check references, brand colours and rendered components.
+- The project Codex hooks use the Impeccable skill under `~/.agents/skills`
+  when installed. The commands here use `impeccable` as shorthand for
+  `~/.agents/skills/impeccable/scripts/impeccable`. Run `impeccable hooks on`
+  locally for setup and restart the session. Approve the hooks in `/hooks`
+  if prompted. Check with
+  `impeccable hooks status` and `impeccable doctor`. Keep local consent private.
+
+### Existing styles
+
 - **`public/assets/theme/build/app.css`** — the WordPress theme CSS (Foundation
   plus the theme), already stripped of rules the captured pages did not use. Do
   not strip it again: content in the database can use classes that appear
@@ -271,7 +300,7 @@ the token, global staleness is bounded by the 60 s TTL.
   with the three-quarter column the article layout needs.
 - **`public/assets/a11y-overrides.css`** — our hand-authored CSS, loaded last.
 - **`src/styles/wp-inline-head.html`** — the WordPress inline `<head>` CSS.
-- **Linting:** `npm run lint:css` (stylelint) covers `a11y-overrides.css` and the
+- **Linting:** `npm run lint:css` (stylelint) covers `tokens.css`, `a11y-overrides.css` and the
   `<style>` blocks in `.astro` files, except the files listed in
   `.stylelintignore`. It does not cover `src/styles/admin-editor.css`.
 

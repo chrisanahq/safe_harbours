@@ -26,6 +26,23 @@ async function visit(path: string, signedIn = false, answer = () => Promise.reso
   return res && (res.headers.get('Location') ?? (await res.text()));
 }
 
+it('replaces cached HTML from before the shared styles were deployed, then reuses the new page', async () => {
+  let cached = new Response('old HTML without the tokens');
+  const cache = {
+    match: () => Promise.resolve(cached.clone()),
+    put: (_key: Request, response: Response) => { cached = response; return Promise.resolve(); },
+  };
+  vi.stubGlobal('caches', { default: cache });
+  try {
+    const render = vi.fn(() => Promise.resolve(new Response('current HTML', { headers: { 'Content-Type': 'text/html' } })));
+    expect(await visit('/about-fostering', false, render)).toBe('current HTML');
+    expect(await visit('/about-fostering', false, render)).toBe('current HTML');
+    expect(render).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 describe('a redirected address', () => {
   it('takes the visitor’s query along, unless the redirect has its own', async () => {
     await saveRedirect('/old', '/new', 301);

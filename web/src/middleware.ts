@@ -1,5 +1,6 @@
 import { defineMiddleware } from 'astro:middleware';
 import type { APIContext, MiddlewareNext } from 'astro';
+import { pageStyleVersion } from './lib/asset-version';
 import { publicCacheKey } from './lib/cache-key';
 import { lookForDue } from './lib/later';
 import { lookupRedirect } from './lib/redirects';
@@ -133,8 +134,9 @@ async function handle(context: APIContext, next: MiddlewareNext): Promise<Respon
   // cache failure can never break the page — it just falls through to a render.
   try {
     const hit = await cache.match(cacheKey);
-    if (hit) {
+    if (hit?.headers.get('x-sh-styles') === pageStyleVersion) {
       const headers = new Headers(hit.headers);
+      headers.delete('x-sh-styles');
       // The stored copy comes back with the zone's own browser time on it (4 hours),
       // which kept showing returning visitors the page from before a publish.
       headers.set('Cache-Control', PUBLIC_PAGE);
@@ -162,6 +164,8 @@ async function handle(context: APIContext, next: MiddlewareNext): Promise<Respon
       res.headers.set('x-edge-cache', 'MISS');
       const ctx = (locals as { cfContext?: { waitUntil(p: Promise<unknown>): void } }).cfContext;
       const stored = res.clone();
+      // Keep the stamp on the cached copy only. The URL still matches the publish purge.
+      stored.headers.set('x-sh-styles', pageStyleVersion);
       if (ctx?.waitUntil) ctx.waitUntil(cache.put(cacheKey, stored));
       else await cache.put(cacheKey, stored);
     }

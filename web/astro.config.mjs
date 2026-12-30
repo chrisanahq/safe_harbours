@@ -8,6 +8,21 @@ import cloudflare from '@astrojs/cloudflare';
 // only Astro's default for a route that does not say; none relies on it.
 export default defineConfig({
   site: 'https://www.safeharbours.ca',
+  // Keep the component examples out of the deployed router and the CMS namespace.
+  integrations: [{
+    name: 'local-style-guide',
+    hooks: {
+      'astro:config:setup'({ command, injectRoute }) {
+        if (command === 'dev') {
+          injectRoute({
+            pattern: '/design-system',
+            entrypoint: new URL('./src/design/StyleGuide.astro', import.meta.url),
+            prerender: false,
+          });
+        }
+      },
+    },
+  }],
   output: 'static',
   trailingSlash: 'never',
   // Emit flat files (/our-story.html, not /our-story/index.html) so Cloudflare

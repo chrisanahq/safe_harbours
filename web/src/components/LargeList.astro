@@ -1,4 +1,5 @@
 ---
+import ActionLink from './ActionLink.astro';
 // large-list: a heading + a term/description list + a button (on the dark band).
 // Each list entry is a repeater item. Markup/classes copied from the mirror.
 import type { LargeListData } from '../lib/content';
@@ -25,7 +26,7 @@ const { heading = '', items = [], label = '', href = '' } = Astro.props;
       </div>
       {label && (
         <div class="cell text-center">
-          <a class="button-secondary" href={href || '#'} target="_self" data-cms-field="label">{label}</a>
+          <ActionLink variant="secondary" href={href || '#'} target="_self" data-cms-field="label">{label}</ActionLink>
         </div>
       )}
     </div>
