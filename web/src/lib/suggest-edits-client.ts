@@ -9,6 +9,7 @@ import { escapeAttribute, escapeText as esc } from 'entities';
 import type { AiEdits } from './ai-edits';
 import type { OpenEdit, Reworded, TalkAnswer, Turn } from './ai-talk';
 import { cleanHtmlText } from './article-contents';
+import { MAX_ALT } from './picture';
 import type { SeoKind } from './seo-meta';
 import { findRun, leavesOf, markedUp, ownTexts, pageImages, pageTexts, questionList, replaceIn, stillThere, tidy, type ImageSpot, type Standard, type TextSpot } from './suggest-texts';
 import '../styles/suggest-edits.css';
@@ -87,7 +88,6 @@ const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 /** Someone should look at it before it is accepted with the rest. */
 const flagOf = (e: Edit): '' | 'Check this' | 'New' | 'Live at once' => (e.check ? 'Check this' : !e.spot && !e.img ? 'New' : e.spot?.live ? 'Live at once' : '');
 
-const MAX_ALT = 300;
 /** Longer than its box takes: it would be cut off when it is saved. */
 const tooLong = (spot: TextSpot, words: string): boolean => spot.box.maxLength > 0 && spot.format === 'line' && words.length > spot.box.maxLength;
 const imageData = (img: ImageSpot): Record<string, unknown> | null => {
@@ -97,6 +97,11 @@ const imageData = (img: ImageSpot): Record<string, unknown> | null => {
   } catch {
     return null;
   }
+};
+const imageSrc = (img: ImageSpot): string => {
+  const data = imageData(img);
+  if (!data) return '';
+  return typeof data.jpg === 'string' ? data.jpg : typeof data.src === 'string' ? data.src : typeof data.webp === 'string' ? data.webp : '';
 };
 const currentAlt = (img: ImageSpot): string => {
   const alt = imageData(img)?.alt;
@@ -221,10 +226,10 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
 
   // ---- Deciding ----------------------------------------------------------------------------
 
-  /** Can it still be accepted: is the old wording where it was? */
+  /** Can it still be accepted: is the old wording (or exact same picture) still where it was? */
   const fits = (e: Edit): boolean => (
     e.img
-      ? e.img.box.isConnected && Boolean(imageData(e.img)) && currentAlt(e.img) === e.was[0].trim()
+      ? e.img.box.isConnected && Boolean(imageData(e.img)) && imageSrc(e.img) === e.img.src && currentAlt(e.img) === e.was[0].trim()
       : e.spot ? stillThere(e.spot, e.was) : questionList() !== null
   );
 
@@ -263,10 +268,10 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
     const held = (field: string) => item?.querySelector<HTMLInputElement>(`[data-subfield="${field}"]`)?.value ?? '';
     return item?.isConnected === true && held('q') === now[0] && ownTexts(held('a'), false).join('\n') === now.slice(1).map(tidy).join('\n');
   }
-  /** Is an accepted edit still on the page, or has someone changed those words since? */
+  /** Is an accepted edit still on the page, or has someone changed those words (or picture) since? */
   const stands = (e: Edit): boolean => (
     e.img
-      ? e.img.box.isConnected && currentAlt(e.img) === e.now[0].trim()
+      ? e.img.box.isConnected && imageSrc(e.img) === e.img.src && currentAlt(e.img) === e.now[0].trim()
       : e.spot ? stillThere(e.spot, e.now) : questionStands(e)
   );
   /** Undo would take someone's own words away. */
@@ -275,7 +280,12 @@ export function initSuggestEdits(opts: SuggestEditsOptions): void {
     if (!canUndo(e)) { draw('', false); return; }
     if (e.state === 'yes') {
       if (e.img) {
-        e.img.box.value = e.img.raw;
+        const data = imageData(e.img);
+        if (!data || imageSrc(e.img) !== e.img.src) { draw('', false); return; }
+        const prevAlt = e.was[0].trim();
+        if (prevAlt) data.alt = prevAlt;
+        else Reflect.deleteProperty(data, 'alt');
+        e.img.box.value = JSON.stringify(data);
         window.shPictures.show?.(e.img.box);
         e.img.box.dispatchEvent(new Event('input', { bubbles: true }));
         e.img.box.dispatchEvent(new Event('change', { bubbles: true }));

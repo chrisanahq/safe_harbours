@@ -9,6 +9,7 @@ import { escapeAttribute, escapeText } from 'entities';
 import type { PageImage, PageText } from './ai-edits';
 import { cleanHtmlText } from './article-contents';
 import { BLOCK_SPECS, isBlockKind, type BlockSpec, type FieldSpec } from './blocks';
+import { IMAGE_SRC_RE, MAX_AI_IMAGES } from './picture';
 import type { SeoKind } from './seo-meta';
 
 type Box = HTMLInputElement | HTMLTextAreaElement;
@@ -375,9 +376,6 @@ export function pageTexts(kind: SeoKind, standard: Standard, legal = false): Tex
   ];
 }
 
-const MAX_IMAGES = 15;
-const IMAGE_SRC_RE = /^\/(?:assets|media)\/uploads\/[^\s?#]{1,300}$/;
-
 function imagesInFields(scope: Element, fields: FieldSpec[], id: string, about: string, hideImage: boolean, item = ''): ImageSpot[] {
   const attr = item ? 'data-subfield' : 'data-field';
   const wordsOf = (f?: FieldSpec) => (f && ['plain', 'text', 'rich'].includes(f.t) ? cleanHtmlText(scope.querySelector<Box>(`[${attr}="${f.n}"]`)?.value ?? '') : '');
@@ -423,7 +421,7 @@ export function pageImages(): ImageSpot[] {
     const found = imagesInFields(li, fields, `s${i}`, head ? '' : above, hideImage);
     if (head) above = typedIn(li.querySelector<Box>(`[data-field="${head.n}"]`)) || above;
     return found;
-  }).slice(0, MAX_IMAGES);
+  }).slice(0, MAX_AI_IMAGES);
 }
 
 /** The list of questions a new one can be added to. */

@@ -47,7 +47,7 @@ export function parseTalkInput(raw: unknown): { ok: true; input: TalkInput } | {
   if (!page.ok) return page;
   const unreadable = { ok: false as const, error: 'Your comment could not be read, so nothing was sent.' };
   if (!isRecord(raw) || !Array.isArray(raw.open) || !Array.isArray(raw.talk)) return unreadable;
-  const known = (id: string) => isQuestion(id) || page.input.texts.some((t) => t.id === id && !t.fixed);
+  const known = (id: string) => (isQuestion(id) && page.input.takesQuestions && !page.input.isLegal) || page.input.texts.some((t) => t.id === id && !t.fixed);
   const open = raw.open.filter(isRecord).map((e): OpenEdit => ({ id: str(e.id), text: str(e.text).slice(0, 5000), question: cleanPlainText(e.question, 200) }));
   const talk = raw.talk.filter(isRecord).map((t): Turn => ({ from: t.from === 'claude' ? 'claude' : 'you', text: str(t.text).trim() }));
   const about = str(raw.about);
@@ -63,7 +63,7 @@ const SYSTEM_PROMPT = `You suggested new wording for one page of the website of 
 - "reply" is one to three short, plain sentences. Answer what they asked, and say what you changed. When what they want would make the page do worse, say so in one sentence, and still do it. No thanks, praise or apology.
 - When they want the suggestion changed, return its whole new wording in "text", and for a suggested question its "question" too. When they only ask something, leave "text" and "question" empty. When they want a text left as it is on the page, return the page's own wording. When they don't want a suggested question, say that they can discard it.
 - "others" holds your other open suggestions that their comment also makes wrong, reworded. Leave it empty when there are none, and don't change one for any other reason.
-- You can't change links, e-mail addresses, phone numbers, texts marked "keep" or anything else on the page. When they ask for that, say that they can do it in the editor.
+- You can't remove or change existing links (you may add up to 2 verified internal links in an html text, never on legal pages), e-mail addresses, phone numbers, texts marked "keep" or anything else on the page. When they ask for that, say that they can do it in the editor.
 - "remember": when they tell you a fact or a rule that holds for the whole website and not only for this text, write it as one sentence in the agency's own words, such as "Our office is …". Keep to what they said. Leave it empty otherwise, and when the notes already say it.
 
 ${wordingRules("the page, the agency's notes or their comments")}`;
@@ -103,6 +103,7 @@ export function readTalk(answer: unknown, { page, about, open, talk }: TalkInput
     if (!now || !given || seen.has(id)) continue;
     seen.add(id);
     const own = page.texts.find((t) => t.id === id);
+    if (!own && !(isQuestion(id) && page.takesQuestions && !page.isLegal)) continue;
     const asOnPage = own ? wordingFor(raw, own, page, allowedPaths) === own.text : false;
     if (asOnPage) {
       leave.push(id);

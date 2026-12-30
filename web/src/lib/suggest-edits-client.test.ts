@@ -896,5 +896,47 @@ describe('legal pages, duplicate contact hero headings, and image alt edits', ()
     expect($<HTMLButtonElement>('[data-rv-do="mine"]').disabled).toBe(false);
     await press('mine');
     expect(imgAlt()).toBe('Custom alt description');
+    // Undo removes only `alt` and keeps any other field added to the same image object.
+    imgInput.value = JSON.stringify({ ...(JSON.parse(imgInput.value) as Record<string, unknown>), w: 999 });
+    $('.rv-undo').click();
+    await settle();
+    expect(JSON.parse(imgInput.value)).toMatchObject({ jpg: '/assets/uploads/2024/10/Frame-34130-2.jpg', w: 999 });
+    expect(imgAlt()).toBeUndefined();
+  });
+
+  it('refuses to accept or undo an alt edit when the picture was replaced or removed', async () => {
+    await openEditor([
+      {
+        kind: 'imageText',
+        body: JSON.stringify({
+          heading: 'Trauma-informed care',
+          body: '<p>Support.</p>',
+          img: { jpg: '/assets/uploads/2024/10/Frame-34130-2.jpg', w: 834, h: 468 },
+        }),
+      },
+    ]);
+    await suggest({
+      summary: 'Good.',
+      edits: [],
+      questions: [],
+      altEdits: [{ id: 'img.s0.img', alt: 'Old picture alt', why: 'Describes old photo.' }],
+      tips: [],
+      model: 'm',
+    });
+    const imgInput = $<HTMLInputElement>('#composer [data-block] input[data-picture="image"]');
+    const replacement = { jpg: '/assets/uploads/2024/10/Frame-34130-3.jpg', w: 834, h: 468 };
+    imgInput.value = JSON.stringify(replacement);
+    await press('leave');
+    $('#seo-ai-resume').click();
+    await settle();
+    expect(document.querySelector('[data-rv-do="yes"]')).toBeNull();
+    expect($('.rv-check').textContent).toContain('This picture has changed');
+    expect(JSON.parse(imgInput.value)).toEqual(replacement);
+
+    imgInput.value = '{}';
+    await press('leave');
+    $('#seo-ai-resume').click();
+    await settle();
+    expect(document.querySelector('[data-rv-do="yes"]')).toBeNull();
   });
 });

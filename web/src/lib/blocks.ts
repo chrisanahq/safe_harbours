@@ -862,15 +862,8 @@ export function hasEarlierH1(blocks: KindAndBody[], index: number, jobDetail = f
     if (!isBlockKind(b.kind) || (jobDetail && b.kind === 'textBlock')) continue;
     const h1Field = SPECS[b.kind].fields.find((f) => f.seo === 'h1');
     if (!h1Field) continue;
-    try {
-      const data: unknown = JSON.parse(b.body);
-      if (isRecord(data)) {
-        const value = data[h1Field.n];
-        if (typeof value === 'string' && value.trim() !== '') return true;
-      }
-    } catch {
-      continue;
-    }
+    const value = dataIn(b.body)?.[h1Field.n];
+    if (typeof value === 'string' && value.trim() !== '') return true;
   }
   return false;
 }

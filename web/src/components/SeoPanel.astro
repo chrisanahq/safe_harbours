@@ -180,10 +180,10 @@ const CHECKS = [
   <section class="seo-part" aria-labelledby="seo-head-edits">
     <h3 id="seo-head-edits">Better wording</h3>
     <p class="seo-hint muted">
-      {legal
-        ? 'Not offered on this page, because its words are legal text.'
-        : aiConfigured
-        ? <Fragment><strong>Suggest edits</strong>, at the top, sends this page’s text to Claude, and shows its edits for you to accept, change or discard. Claude also follows <a href="/admin/settings#part-ai">what you told it about Safe Harbours</a>.</Fragment>
+      {aiConfigured
+        ? legal
+          ? <Fragment><strong>Suggest edits</strong>, at the top, only suggests updates to this page’s search title, search description and missing picture descriptions (sending the page text and those pictures to Claude). Legal wording stays untouched. Claude also follows <a href="/admin/settings#part-ai">what you told it about Safe Harbours</a>.</Fragment>
+          : <Fragment><strong>Suggest edits</strong>, at the top, sends this page’s text (and any pictures missing descriptions) to Claude, and shows its edits for you to accept, change or discard. Claude also follows <a href="/admin/settings#part-ai">what you told it about Safe Harbours</a>.</Fragment>
         : <Fragment>“Suggest edits” is not turned on yet. <a href="/admin/seo#auto-title">How to turn it on</a></Fragment>}
     </p>
   </section>

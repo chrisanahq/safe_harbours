@@ -101,10 +101,11 @@ const hasIntro = toPlainText(description) !== '';
   .hero-contact-address :global(p) { margin: 0; line-height: inherit; }
 
   /* When a contact hero sits below another hero, render an H2 that keeps H1 sizing. */
-  .hero .content h2.hero-subheading { font-size: 1.5rem; line-height: 1.4; margin-top: 0; margin-bottom: 0.5rem; }
+  .hero .content h2.hero-subheading { font-size: 1.5rem; line-height: 1.4; margin-top: 0; margin-bottom: 0.5rem; text-align: left; max-width: none; color: inherit; }
 
   @media print, screen and (width >= 40em) { .hero .content h2.hero-subheading { font-size: 3rem; } }
   :global(.page-template-page-contact) .hero .content h2.hero-subheading { font-size: 50px; font-style: normal; font-weight: 600; line-height: 76px; text-transform: capitalize; }
 
   @media print, screen and (width >= 64em) { :global(.page-template-page-contact) .hero .content h2.hero-subheading { font-size: 70px; } }
+  :global(.home) .hero .content h2.hero-subheading { font-family: Montserrat, sans-serif; font-weight: 700; text-align: left; max-width: none; color: inherit; }
 </style>

@@ -103,6 +103,27 @@ describe('Claude’s answer', () => {
     expect(readTalk(answer({ text: 'We train you for <a href="/about-fostering">fostering</a>. <a href="/contact-us">Call us</a>.' }), parsed(), '', allowed)?.edits).toHaveLength(1);
     expect(readTalk(answer({ text: 'We train you for <a href="/made-up">fostering</a>. <a href="/contact-us">Call us</a>.' }), parsed(), '', allowed)?.refused).toEqual(['s0.intro~0']);
   });
+
+  it('rejects question edits on legal pages during follow-up talk', () => {
+    expect(parseTalkInput({
+      ...body,
+      path: '/privacy-policy',
+      open: [{ id: 'question-0', text: 'Answer', question: 'Question?' }],
+      about: 'question-0',
+    }).ok).toBe(false);
+    const legalBase = parsed({
+      path: '/privacy-policy',
+      texts: [{ id: 'search-title', where: 'Search title', format: 'line', text: 'Privacy Policy | Safe Harbours' }, ...body.texts],
+      open: [{ id: 'search-title', text: 'Title', question: '' }],
+      about: 'search-title',
+    });
+    const withQuestion: TalkInput = {
+      ...legalBase,
+      page: { ...legalBase.page, takesQuestions: false, isLegal: true },
+      open: [...legalBase.open, { id: 'question-0', text: 'Answer', question: 'Q?' }],
+    };
+    expect(readTalk(answer({ others: [{ id: 'question-0', text: 'Changed', question: 'Q?' }] }), withQuestion, '')?.edits).toEqual([]);
+  });
 });
 
 describe('asking', () => {

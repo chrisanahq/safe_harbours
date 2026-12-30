@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pageIssues, siteFixes, siteOutline, type AuditRow } from './seo-audit';
+import { pageIssues, siteFixes, siteOutline, sitePaths, type AuditRow } from './seo-audit';
 import { evaluateSeo, scoreWords, type CategorySummary, type CheckStatus, type SeoCheckId } from './seo-check';
 
 const items = (checks: Partial<Record<SeoCheckId, CheckStatus>>, category: 'search' | 'ai') =>
@@ -20,6 +20,43 @@ describe('The site’s other pages, for Claude', () => {
     expect(siteOutline([row('/a'), row('/b'), row('/here'), row('/draft', { published: false }), row('/hidden', { noindex: true })], '/here').split('\n')).toEqual([
       '- /a: T /a. About it. Headings: Main; First part; Second part', '- /b: T /b. Headings: Main; First part; Second part',
     ]);
+    const closedJob = {
+      path: '/careers/closed-job',
+      published: true,
+      noindex: false,
+      report: evaluateSeo({
+        kind: 'campaign',
+        item: 'closed-job',
+        path: '/careers/closed-job',
+        title: 'Closed Job | Safe Harbours',
+        description: 'Closed role.',
+        noindex: false,
+        published: true,
+        today: '2026-12-28',
+        blocks: [{ kind: 'jobApplication', body: JSON.stringify({ title: 'Closed', city: 'Hamilton', posted: '2026-01-01', closes: '2026-02-01', intro: '<p>Closed role.</p>' }) }],
+      }),
+    };
+    const hiddenByFeed = {
+      path: '/careers/feed-hidden',
+      published: true,
+      noindex: false,
+      report: evaluateSeo({
+        kind: 'campaign',
+        item: 'feed-hidden',
+        path: '/careers/feed-hidden',
+        title: 'Feed Job | Safe Harbours',
+        description: 'Hidden by feed.',
+        noindex: false,
+        published: true,
+        jobsFromFeed: true,
+        today: '2026-12-28',
+        blocks: [{ kind: 'jobApplication', body: JSON.stringify({ title: 'Feed', city: 'Hamilton', posted: '2026-12-01', intro: '<p>Role.</p>' }) }],
+      }),
+    };
+    const rows = [row('/a'), row('/b'), row('/here'), row('/draft', { published: false }), row('/hidden', { noindex: true }), closedJob, hiddenByFeed];
+    expect(sitePaths(rows, '/here')).toEqual(new Set(['/a', '/b']));
+    expect(siteOutline(rows, '/here')).not.toContain('/careers/closed-job');
+    expect(siteOutline(rows, '/here')).not.toContain('/careers/feed-hidden');
   });
 });
 

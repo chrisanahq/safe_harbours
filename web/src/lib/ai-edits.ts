@@ -11,7 +11,8 @@ import { anthropicHeaders, KEY_REJECTED, NO_KEY, resolveAiModel } from './ai-mod
 import { ONTARIO_PLACES } from '../data/ontario-places';
 import { cleanHtmlText } from './article-contents';
 import { str } from './json-response';
-import { isItemKind, EDITABLE_PAGES, type ItemKind } from './pages';
+import { EDITABLE_PAGES, isItemKind, type ItemKind } from './pages';
+import { IMAGE_SRC_RE, MAX_AI_IMAGES, MAX_ALT } from './picture';
 import { isRecord } from './plain-object';
 import { sanitizeRich } from './sanitize';
 import { isLegalPage } from './seo-check';
@@ -24,8 +25,6 @@ const MAX_CHARS = 60_000;
 const MAX_TEXTS = 500;
 const MAX_EDITS = 12;
 const MAX_QUESTIONS = 3;
-const MAX_IMAGES = 15;
-const MAX_ALT = 300;
 const MAX_NEW_LINKS = 2;
 // Current models think before they answer, and that counts towards max_tokens. They refuse
 // temperature, top_p and top_k.
@@ -73,7 +72,7 @@ export interface PageImage {
 
 export interface LoadedImage {
   id: string;
-  mediaType: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
+  mediaType: 'image/jpeg' | 'image/png' | 'image/webp';
   data: string;
 }
 
@@ -138,7 +137,6 @@ export interface AiEdits {
 const ID_RE = /^[\w.~-]{1,60}$/;
 const SEARCH_FIELD_ID = /^(?:search-title|search-description|title|excerpt)$/;
 const LEGAL_EDITABLE_ID = /^(?:search-title|search-description)$/;
-const IMAGE_SRC_RE = /^\/(?:assets|media)\/uploads\/[^\s?#]{1,300}$/;
 
 function isLegalPath(kind: ItemKind, path: string): boolean {
   if (kind !== 'page') return false;
@@ -180,15 +178,15 @@ export function parseAiEditsInput(raw: unknown): { ok: true; input: AiEditsInput
     if (i === null || seenImages.has(i.id)) return false;
     seenImages.add(i.id);
     return true;
-  }).slice(0, MAX_IMAGES);
+  }).slice(0, MAX_AI_IMAGES);
 
   const readable = texts
     .filter((t): t is PageText => t !== null && (t.text !== '' || (!t.fixed && SEARCH_FIELD_ID.test(t.id))))
     .map((t) => (isLegal && !LEGAL_EDITABLE_ID.test(t.id) ? { ...t, fixed: true } : t));
 
-  const hasEditable = isLegal
-    ? (readable.some((t) => !t.fixed) && readable.some((t) => t.text !== '')) || images.length > 0
-    : readable.some((t) => !t.fixed && t.text !== '') || images.length > 0;
+  const hasEditable = readable.some((t) => !t.fixed && t.text !== '')
+    || (readable.some((t) => !t.fixed) && readable.some((t) => t.text !== ''))
+    || images.length > 0;
   if (!hasEditable) return { ok: false, error: 'Write some text on the page first.' };
   if (readable.length > MAX_TEXTS || readable.reduce((n, t) => n + t.text.length, 0) > MAX_CHARS) {
     return { ok: false, error: 'This page is too long for suggested edits, so nothing was sent.' };
@@ -280,9 +278,9 @@ const editsPrompt = (input: AiEditsInput, context: AiContext): string => {
   return [
     aboutPage(input, context),
     '',
-    input.isLegal
-      ? 'Legal/policy page: leave all policy wording untouched. Only suggest edits for the search title and search description (and altEdits for any attached pictures). Do not suggest rewriting legal paragraphs, adding headings, or adding links inside legal text in "tips".'
-      : '',
+    ...(input.isLegal
+      ? ['Legal/policy page: leave all policy wording untouched. Only suggest edits for the search title and search description (and altEdits for any attached pictures). Do not suggest rewriting legal paragraphs, adding headings, or adding links inside legal text in "tips".']
+      : []),
     input.problems.length > 0 ? `What an automatic check found on it:\n${input.problems.map((p) => `- ${p}`).join('\n')}` : 'An automatic check found nothing to fix on it.',
     input.takesQuestions
       ? `Questions: the page has a list of questions and answers. In "questions", suggest up to ${MAX_QUESTIONS} that people really ask and that the list doesn't have, each answered in two or three sentences from what the page says. Suggest none if the page can't answer one.`
@@ -290,7 +288,7 @@ const editsPrompt = (input: AiEditsInput, context: AiContext): string => {
     attached.length > 0
       ? `Pictures missing alt text (attached below in order):\n${attached.map((img, i) => `- Image ${i + 1}: [${img.id}] ${img.where}`).join('\n')}`
       : 'Pictures: none attached, so leave "altEdits" empty.',
-  ].filter(Boolean).join('\n');
+  ].join('\n');
 };
 
 const linksIn = (html: string) =>
@@ -298,19 +296,18 @@ const linksIn = (html: string) =>
 /**
  * Every existing link stays in order with its exact href and non-empty words (none swapped).
  * When `allowedPaths` is provided, up to MAX_NEW_LINKS internal links targeting exact paths
- * on that set may be added, with no duplicate hrefs and non-link words remaining.
+ * on that set may be added, with no duplicate hrefs and letters/digits outside the links.
  */
 function validLinks(before: string, after: string, allowedPaths?: ReadonlySet<string>): boolean {
   const [old, now] = [linksIn(before), linksIn(after)];
   if (now.length !== (after.match(/<a\b/gi) ?? []).length) return false;
-  if (now.some((link) => link.words === '')) return false;
+  if (now.some((link) => link.words === '' || old.some((o) => o.to !== link.to && o.words === link.words))) return false;
 
   // Match existing links as an ordered subsequence in `now`.
   let nextOld = 0;
   const added: { to: string; words: string }[] = [];
   for (const link of now) {
     if (nextOld < old.length && link.to === old[nextOld].to) {
-      if (old.some((o) => o.to !== link.to && o.words === link.words)) return false;
       nextOld += 1;
     } else {
       added.push(link);
@@ -319,7 +316,7 @@ function validLinks(before: string, after: string, allowedPaths?: ReadonlySet<st
   if (nextOld !== old.length) return false;
   if (added.length === 0) return true;
   if (!allowedPaths || added.length > MAX_NEW_LINKS) return false;
-  if (cleanHtmlText(after.replace(/<a\b[^>]*>[\s\S]*?<\/a>/gi, ' ')) === '') return false;
+  if (!/[\p{L}\p{N}]/u.test(cleanHtmlText(after.replace(/<a\b[^>]*>[\s\S]*?<\/a>/gi, ' ')))) return false;
   return added.every((link) => (
     link.to.startsWith('/')
     && !link.to.startsWith('//')
@@ -329,8 +326,8 @@ function validLinks(before: string, after: string, allowedPaths?: ReadonlySet<st
 }
 const BLOCK_TAG = /<(?:p|h[1-6]|ul|ol|li|table|blockquote|hr)\b/i;
 
-// An e-mail address or a phone number, wherever it is written.
-const CONTACT = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\+?\d[\d\s().-]{7,}\d/g;
+// An e-mail address or a phone number, kept within a single line (never merged across texts).
+const CONTACT = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\+?\d[\d \t().-]{7,}\d/g;
 const contactsIn = (words: string): string =>
   (words.match(CONTACT) ?? []).map((c) => (c.includes('@') ? c.toLowerCase() : c.replace(/\D/g, ''))).sort().join(' ');
 
@@ -417,10 +414,12 @@ function checkNote(wording: string, { page, notes }: Known, newFact: unknown): s
   return fact && !/^(?:none|nothing|n\/a|no)\.?$/i.test(fact) ? `This isn’t on the page yet: “${fact}”. Accept it only if you know it’s true.` : '';
 }
 
+const isHeadingText = (of: PageText): boolean => /^Heading\s“|^Page title$/u.test(of.where);
+
 /** Claude's wording for a text, cleaned to what its box takes. */
 export function wordingFor(raw: Record<string, unknown>, of: PageText, { kind, isLegal }: AiEditsInput, allowedPaths?: ReadonlySet<string>): string {
   const words = of.format === 'html'
-    ? cleanInline(str(raw.text), of.text, isLegal ? undefined : allowedPaths)
+    ? cleanInline(str(raw.text), of.text, isLegal || isHeadingText(of) ? undefined : allowedPaths)
     : cleanPlainText(raw.text, 1000);
   // The site adds its name to an article's title itself.
   return kind === 'article' && of.id === 'title' ? words.replace(/\s*\|\s*Safe Harbours$/i, '') : words;
@@ -493,7 +492,7 @@ export function readAiEdits(
 }
 
 const HTTP_ERRORS: Record<number, string> = {
-  400: 'Claude didn’t accept this page. Check that the Claude account has credit, or pick another model under Settings.',
+  400: 'Claude didn’t accept this page or one of its pictures. Check that the Claude account has credit, or pick another model under Settings.',
   401: KEY_REJECTED,
   402: 'The Claude account has a billing problem, such as no credit left. Check Billing in the Claude Console, then try again.',
   403: KEY_REJECTED,

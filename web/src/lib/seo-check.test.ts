@@ -214,16 +214,16 @@ describe('evaluateSeo', () => {
       title: 'Terms & Conditions | Safe Harbours',
       description: 'These Terms describe how Safe Harbours operates its website and services across Ontario and…',
       blocks: [
-        { kind: 'textBlock', body: JSON.stringify({ heading: 'Terms & Conditions', body: `<p>${Array(8).fill(longSentence).join(' ')}</p>` }) },
+        { kind: 'textBlock', body: JSON.stringify({ heading: 'Terms & Conditions', body: `<p>${Array(12).fill(longSentence).join(' ')}</p>` }) },
       ],
     });
+    expect(legal.stats.wordCount).toBeGreaterThan(250);
     expect(legal.search.items.find((i) => i.id === 'description')?.status).toBe('bad');
-    for (const id of ['headings', 'readability', 'links']) {
-      expect(legal.search.items.find((i) => i.id === id)?.status, id).toBe('good');
-    }
-    for (const id of ['ai-facts', 'ai-scannable']) {
-      expect(legal.ai.items.find((i) => i.id === id)?.status, id).toBe('good');
-    }
+    expect(legal.search.items.find((i) => i.id === 'headings')).toMatchObject({ status: 'good', label: 'Heading structure optional on policy pages' });
+    expect(legal.search.items.find((i) => i.id === 'readability')).toMatchObject({ status: 'good', label: 'Legal wording kept as written' });
+    expect(legal.search.items.find((i) => i.id === 'links')).toMatchObject({ status: 'good', label: 'Internal links optional on policy pages' });
+    expect(legal.ai.items.find((i) => i.id === 'ai-facts')).toMatchObject({ status: 'good', label: 'Legal policy text' });
+    expect(legal.ai.items.find((i) => i.id === 'ai-scannable')).toMatchObject({ status: 'good', label: 'Policy layout' });
   });
 
   it('uses word-boundary matching consistently (care does not match Careers) and matches trailing punctuation', () => {

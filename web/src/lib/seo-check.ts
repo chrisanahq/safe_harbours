@@ -68,6 +68,8 @@ export interface SeoReport {
     usingFallbackDesc: boolean;
   };
   stats: SeoStats;
+  /** Effective noindex (includes closed or feed-hidden job pages). */
+  noindex: boolean;
   /** Its headings, in order: with the title and description, what the page is about. */
   headings: string[];
 }
@@ -1337,6 +1339,7 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
       internalLinks: extracted.internalLinks.length,
       externalLinks: extracted.externalLinks.length,
     },
+    noindex: effectiveNoindex,
     headings: [...extracted.h1s, ...extracted.subheadings],
   };
 }

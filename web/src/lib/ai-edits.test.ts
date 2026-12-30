@@ -290,8 +290,31 @@ describe('empty search fields, legal pages, internal links, and image alt text',
     expect(read([edit('s0.body~0', 'We support families. <a href="/made-up">Read more</a>.')])).toEqual([]);
     expect(read([edit('s0.body~0', 'We support families. <a href="//evil.example">Read more</a>.')])).toEqual([]);
     expect(read([edit('s0.body~0', '<a href="/become-a-foster-parent">We support families.</a>')])).toEqual([]);
+    expect(read([edit('s0.body~0', '<a href="/become-a-foster-parent">We support families</a>.')])).toEqual([]);
+    expect(read([edit('s0.body~0', '<a href="/become-a-foster-parent">We</a>, <a href="/contact-us">support</a>.')])).toEqual([]);
     expect(read([edit('s0.body~1', 'Explore <a href="/about-fostering">fostering</a> or <a href="/contact-us">contact us</a> today.')])).toHaveLength(1);
     expect(read([edit('s0.body~1', 'Explore <a href="/about-fostering">fostering</a> today.')])).toEqual([]);
+    expect(read([edit('s0.body~1', 'Explore <a href="/about-fostering">contact us</a> or <a href="/contact-us">learn more</a> today.')])).toEqual([]);
+    const headingInput: AiEditsInput = {
+      ...input,
+      texts: [{ id: 's0.body~0', where: 'Heading “Our promise”', format: 'html', text: 'Our promise', fixed: false }],
+    };
+    expect(readAiEdits(answer([edit('s0.body~0', 'Read <a href="/about-fostering">our promise</a>')]), headingInput, 'm', '', allowed)?.edits).toEqual([]);
+  });
+
+  it('allows an empty editable search description alongside fixed-only page context, without merging contacts across lines', () => {
+    const parsed = parseAiEditsInput({
+      kind: 'page',
+      path: '/contact-us',
+      texts: [
+        { id: 'search-description', where: 'Search description', format: 'line', text: '' },
+        { id: 's0.phone', where: 'Phone', format: 'line', text: 'Call 905-294-2137', fixed: true },
+        { id: 's0.hours', where: 'Hours', format: 'line', text: '24 hours a day', fixed: true },
+      ],
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(readAiEdits(answer([edit('search-description', 'Call Safe Harbours at 905-294-2137 for Ontario foster care information.')]), parsed.input, 'm')?.edits).toHaveLength(1);
   });
 
   it('parses altEdits for loaded non-decorative images only and attaches vision content blocks', async () => {
