@@ -3,11 +3,12 @@
 // Shows the live Search (Yoast-style) and AI citation scores right on its summary
 // bar even while collapsed. Expands to what needs attention first (what already
 // passes is folded away), then the live search-result preview with the fields that
-// change it, and "Suggest edits" (lib/suggest-edits-client.ts).
+// change it. Its script also runs "Suggest edits", whose button is in the row above
+// (PageActions.astro).
 import type { KindAndBody } from '../lib/blocks';
 import { todayInOrg } from '../lib/dates';
 import type { OtherPhraseEntry } from '../lib/seo-audit';
-import { LEGAL_PAGES } from '../lib/seo-check';
+import { isLegalPage } from '../lib/seo-check';
 import { MAX_FOCUS_PHRASE, MAX_SEO_DESCRIPTION, MAX_SEO_TITLE, type PageSeoMeta, type SeoKind } from '../lib/seo-meta';
 import { jsonForScript } from '../lib/script-json';
 import { workerSetting } from '../lib/worker-env';
@@ -53,7 +54,7 @@ const {
 } = Astro.props;
 
 const aiConfigured = workerSetting('ANTHROPIC_API_KEY') !== '';
-const legal = kind === 'page' && LEGAL_PAGES.has(item);
+const legal = isLegalPage(kind, item);
 
 const savedEntry: PageSeoMeta = {
   ...(editableMeta && customTitle ? { title: customTitle } : {}),
@@ -176,20 +177,14 @@ const CHECKS = [
   </section>
 
   <section class="seo-part" aria-labelledby="seo-head-edits">
-    <div class="seo-part__head">
-      <h3 id="seo-head-edits">Better wording</h3>
-      {aiConfigured && !legal && <button type="button" class="btn btn--ghost seo-ask" id="seo-ai-btn">Suggest edits</button>}
-    </div>
+    <h3 id="seo-head-edits">Better wording</h3>
     <p class="seo-hint muted">
       {legal
         ? 'Not offered on this page, because its words are legal text.'
         : aiConfigured
-        ? <Fragment>Sends this page’s text to Claude, and shows its edits for you to accept, change or discard. Claude also follows <a href="/admin/settings#part-ai">what you told it about Safe Harbours</a>.</Fragment>
+        ? <Fragment><strong>Suggest edits</strong>, at the top, sends this page’s text to Claude, and shows its edits for you to accept, change or discard. Claude also follows <a href="/admin/settings#part-ai">what you told it about Safe Harbours</a>.</Fragment>
         : <Fragment>“Suggest edits” is not turned on yet. <a href="/admin/seo#auto-title">How to turn it on</a></Fragment>}
     </p>
-    <p class="seo-hint" id="seo-ai-status" role="status" hidden></p>
-    <p class="seo-error" id="seo-ai-error" role="alert" hidden></p>
-    <div class="seo-ai-output" id="seo-ai-output" hidden></div>
   </section>
 
   <p class="seo-stats muted" id="seo-stats"></p>
@@ -246,7 +241,7 @@ const CHECKS = [
   /* The parts, one under the other, with a line between them. */
   .seo-part { display: grid; gap: 0.75rem; padding: 1.1rem; border-top: 1px solid var(--line); }
   .seo-part__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.6rem; }
-  .seo-part__head h3 { margin: 0; font-size: 0.95rem; color: var(--brand-deep); }
+  .seo-part h3 { margin: 0; font-size: 0.95rem; color: var(--brand-deep); }
   .seo-part__head .muted { font-size: 0.84rem; }
   .seo-part p { margin: 0; }
   .seo-hint { font-size: 0.84rem; line-height: 1.4; }
@@ -313,14 +308,7 @@ const CHECKS = [
   .seo-error { color: var(--danger); background: var(--danger-bg); }
 
   .seo-panel :global(.seo-again) { padding: 0.2rem 0.55rem; font-size: 0.82rem; }
-  .seo-ask { margin-left: auto; padding: 0.35rem 0.8rem; font-size: 0.88rem; }
   .seo-stats { margin: 0; padding: 0.6rem 1.1rem; border-top: 1px solid var(--line); font-size: 0.82rem; }
-
-  .seo-ai-output:not([hidden]) {
-    display: grid;
-    gap: 0.65rem;
-    font-size: 0.88rem;
-  }
 
   @media (width <= 520px) {
     .seo-panel__summary, .seo-part { padding-inline: 0.9rem; }

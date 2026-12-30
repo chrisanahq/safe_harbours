@@ -87,7 +87,7 @@ to change. The original stays as it is. The Menu, Careers and Resources have no 
 
 ### Let Claude suggest better wording
 
-Open **Search & AI check** at the top of an editor and click **Suggest edits**. Claude reads
+Click **Suggest edits** at the top of an editor, beside **Old versions**. Claude reads
 the page, which can take a minute or two, and suggests wording that does better in Google and
 in AI answers. Then you decide, one edit at a time:
 

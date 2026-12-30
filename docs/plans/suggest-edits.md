@@ -1,6 +1,6 @@
 # Suggest edits: Claude rewords a page, a person decides
 
-One button in the Search & AI check of every editor. Claude suggests new wording for the
+One button at the top of every editor, beside "Old versions". Claude suggests new wording for the
 page; the editor shows each edit as a tracked change to accept, change or discard. It
 replaces the "Ask AI to review" tips of [seo-and-ai-check.md](seo-and-ai-check.md).
 
@@ -13,6 +13,10 @@ replaces the "Ask AI to review" tips of [seo-and-ai-check.md](seo-and-ai-check.m
   The second, drawn inside the real editor: "Yes, build it".
 - What Claude may suggest: "Also new questions" (on a page that has an FAQ section), beside rewording.
 - "Review this page": "Replace it".
+
+**Where the button is (2026-12-29):** at the top of every editor. It was at the bottom of the
+folded Search & AI check, where it was out of sight when an editor opens a page.
+Asked "Should I make it easy to find?": "Yes, put it at the top".
 
 **Talking about an edit (2026-12-29):**
 

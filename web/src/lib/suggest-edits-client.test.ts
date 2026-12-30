@@ -379,6 +379,27 @@ describe('deciding', () => {
     expect(box('[data-field="heading"]').value).toBe('About Fostering in Ontario');
   });
 
+  it('keeps under the button only what is still of use', async () => {
+    await openEditor(PAGE);
+    await suggest(result(EDITS.slice(1, 3)));
+    await press('yes');
+    await press('leave');
+    expect($('#seo-ai-output').textContent).toContain('1 edit still to decide');
+    expect($('#seo-ai-output').textContent).toContain('A good start.');
+    $('#seo-ai-resume').click();
+    await press('no');
+    await press('leave');
+    // All are decided: what Claude said about the old wording is out of date, its tips aren't.
+    expect(document.querySelector('#seo-ai-resume')).toBeNull();
+    expect($('#seo-ai-output').textContent).not.toContain('A good start.');
+    expect($('#seo-ai-output details').textContent).toContain('Add a photo description.');
+    await suggest(result(EDITS.slice(4), { tips: [] }));
+    await press('yes');
+    await press('leave');
+    expect($('#seo-ai-output').hidden).toBe(true); // nothing to say, so no empty box
+    expect(document.activeElement).toBe($('#seo-ai-btn'));
+  });
+
   it('can’t swap the edits under an open review: the way back is gone while Claude is asked again', async () => {
     await openEditor(PAGE);
     await suggest(result(EDITS.slice(1, 3)));

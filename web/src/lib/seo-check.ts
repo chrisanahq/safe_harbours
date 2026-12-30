@@ -144,6 +144,7 @@ export interface EvaluateInput {
 const BRIEF_PAGES = new Set(['contact-us', 'book-an-appointment', 'thank-you-fostering', 'resources']);
 /** Pages whose words are legal text: brief advice only, and no suggested edits. */
 export const LEGAL_PAGES: ReadonlySet<string> = new Set(['privacy-policy', 'terms-conditions', 'complaints']);
+export const isLegalPage = (kind: string, item: string): boolean => kind === 'page' && LEGAL_PAGES.has(item);
 const STOP_WORDS = new Set(['a', 'an', 'and', 'are', 'as', 'at', 'be', 'by', 'for', 'from', 'in', 'is', 'it', 'of', 'on', 'or', 'that', 'the', 'to', 'with', 'your']);
 
 const QUESTION_HEADING_RE = /^(?:how|what|who|when|where|why|can|do|does|is|are|will|should|could)\b/i;
@@ -593,7 +594,7 @@ export function evaluateSeo(input: EvaluateInput): SeoReport {
   const truncatedDesc = /(?:\.\.\.|…)\s*$/.test(description);
   const focusPhrase = (input.focusPhrase ?? '').trim();
   const isBrief = input.kind === 'page' && BRIEF_PAGES.has(input.item);
-  const isLegal = input.kind === 'page' && LEGAL_PAGES.has(input.item);
+  const isLegal = isLegalPage(input.kind, input.item);
   const noindex = Boolean(input.noindex);
   const liveNoindex = published && input.liveNoindex !== undefined ? input.liveNoindex : noindex;
   const noindexPending = published && liveNoindex !== noindex;

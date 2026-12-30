@@ -1,10 +1,12 @@
 ---
-// The quiet row in an editor's head (EditorHead.astro): "Old versions", and what can be done with
-// the page as a whole. The behaviour is in /assets/page-actions.js; the rules are in
-// lib/page-actions.ts.
+// The row in an editor's head (EditorHead.astro): "Suggest edits" (lib/suggest-edits-client.ts,
+// started by SeoPanel.astro), "Old versions", and what can be done with the page as a whole. The
+// behaviour of those is in /assets/page-actions.js; the rules are in lib/page-actions.ts.
 import OldVersions from './OldVersions.astro';
 import { findPage } from '../lib/pages';
+import { isLegalPage } from '../lib/seo-check';
 import type { ItemKind } from '../lib/versions';
+import { workerSetting } from '../lib/worker-env';
 
 interface Props {
   kind: ItemKind;
@@ -17,8 +19,10 @@ interface Props {
 }
 const { kind, item, noun, live, address } = Astro.props;
 const canCopy = kind !== 'page' || !findPage(item)?.single;
+const canSuggest = noun !== 'menu' && !isLegalPage(kind, item) && workerSetting('ANTHROPIC_API_KEY') !== '';
 ---
 <div class="page-actions" id="page-actions" data-kind={kind} data-item={item}>
+  {canSuggest && <button type="button" class="btn btn--ghost page-actions__suggest" id="seo-ai-btn">Suggest edits</button>}
   <OldVersions kind={kind} item={item} noun={noun} live={live} />
   {canCopy && <button type="button" class="btn btn--ghost" id="page-copy">Copy</button>}
   {address && (
@@ -28,6 +32,13 @@ const canCopy = kind !== 'page' || !findPage(item)?.single;
     </Fragment>
   )}
   <p class="versions__error" id="page-actions-error" role="alert" hidden></p>
+  {canSuggest && (
+    <Fragment>
+      <p class="sg-status" id="seo-ai-status" role="status" hidden></p>
+      <p class="sg-error" id="seo-ai-error" role="alert" hidden></p>
+      <div class="sg-output" id="seo-ai-output" hidden></div>
+    </Fragment>
+  )}
 </div>
 {address && (
   <Fragment>
