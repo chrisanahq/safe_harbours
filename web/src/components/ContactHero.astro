@@ -1,4 +1,5 @@
 ---
+import TextField from './TextField.astro';
 // The Contact Us hero: contact details beside the website contact form. Heading
 // + phone/email/address are editable; the form (wired by the site-wide forms.js)
 // and the decorative image/circles are fixed furniture. Markup copied from mirror.
@@ -58,12 +59,12 @@ const hasIntro = toPlainText(description) !== '';
             </div>
             <form class="sh-form" data-endpoint="/api/contact" data-role="Website contact" data-success="Thanks for reaching out. A member of our team will be in touch soon." novalidate>
               <div class="sh-form-row">
-                <div class="sh-field"><label for="c-first">First Name</label><input id="c-first" name="first" type="text" maxlength="80" autocomplete="given-name" /></div>
-                <div class="sh-field"><label for="c-last">Last Name</label><input id="c-last" name="last" type="text" maxlength="80" autocomplete="family-name" /></div>
+                <TextField label="First Name" id="c-first" name="first" maxlength={80} autocomplete="given-name" />
+                <TextField label="Last Name" id="c-last" name="last" maxlength={80} autocomplete="family-name" />
               </div>
               <div class="sh-form-row">
-                <div class="sh-field"><label for="c-phone">Phone <span class="sh-req" aria-hidden="true">*</span></label><input id="c-phone" name="phone" type="tel" maxlength="40" required aria-required="true" autocomplete="tel" /><span class="sh-err" role="alert"></span></div>
-                <div class="sh-field"><label for="c-email">Email <span class="sh-req" aria-hidden="true">*</span></label><input id="c-email" name="email" type="email" maxlength={MAX_TEXT} required aria-required="true" autocomplete="email" /><span class="sh-err" role="alert"></span></div>
+                <TextField label="Phone" id="c-phone" name="phone" type="tel" maxlength={40} required autocomplete="tel" />
+                <TextField label="Email" id="c-email" name="email" type="email" maxlength={MAX_TEXT} required autocomplete="email" />
               </div>
               <div class="sh-field"><label for="c-msg">Message</label><textarea id="c-msg" name="msg" maxlength={MAX_MESSAGE}></textarea></div>
               <div class="cf-turnstile" data-size="flexible"></div>
@@ -94,7 +95,7 @@ const hasIntro = toPlainText(description) !== '';
 <style>
   /* The theme colours links for a white page; these sit on the dark photo. */
   .hero-contact-link { color: inherit; text-decoration: underline; text-underline-offset: 4px; }
-  .hero-contact-link:hover, .hero-contact-link:focus { color: #ffc700; }
+  .hero-contact-link:hover, .hero-contact-link:focus { color: var(--sh-action); }
 
   /* As the theme spaces the paragraphs beside it, whether or not the address holds any. */
   .hero-contact-address { line-height: 1.6; }
@@ -107,5 +108,5 @@ const hasIntro = toPlainText(description) !== '';
   :global(.page-template-page-contact) .hero .content h2.hero-subheading { font-size: 50px; font-style: normal; font-weight: 600; line-height: 76px; text-transform: capitalize; }
 
   @media print, screen and (width >= 64em) { :global(.page-template-page-contact) .hero .content h2.hero-subheading { font-size: 70px; } }
-  :global(.home) .hero .content h2.hero-subheading { font-family: Montserrat, sans-serif; font-weight: 700; text-align: left; max-width: none; color: inherit; }
+  :global(.home) .hero .content h2.hero-subheading { font-family: var(--sh-font-heading), sans-serif; font-weight: 700; text-align: left; max-width: none; color: inherit; }
 </style>

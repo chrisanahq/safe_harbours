@@ -91,12 +91,12 @@ const { ga4Id = '', gtmId = '' } = Astro.props;
     bottom: clamp(12px, 3vw, 24px);
     z-index: 2000;
     max-width: 26rem;
-    background: var(--slate, #484e5e);
-    color: var(--on-dark, #e3e7ee);
+    background: var(--sh-slate);
+    color: var(--sh-cloud);
     border: 1px solid rgb(255 255 255 / 16%);
     border-radius: 14px;
     padding: 18px 20px 16px;
-    font-family: "Source Sans 3", system-ui, -apple-system, sans-serif;
+    font-family: var(--sh-font-body), system-ui, -apple-system, sans-serif;
     box-shadow: 0 14px 40px -12px rgb(13 24 33 / 55%);
     opacity: 0;
     transform: translateY(12px);
@@ -111,22 +111,21 @@ const { ga4Id = '', gtmId = '' } = Astro.props;
   .consent-text {
     margin: 0 0 14px;
     font-size: 0.92rem;
-    line-height: 1.55;
-    color: var(--on-dark, #e3e7ee);
+    line-height: var(--sh-leading-body);
+    color: var(--sh-cloud);
   }
 
-  /* Self-contained button styling so the banner renders identically whether
-     or not the global stylesheet is present (it isn't on mirrored pages). */
+  /* Use the shared tokens, keeping the banner independent of theme button rules. */
   .consent .btn {
     display: inline-flex; align-items: center; justify-content: center;
-    font-weight: 800; border: 1.5px solid transparent; border-radius: 8px;
+    font-weight: 800; border: 1.5px solid transparent; border-radius: var(--sh-radius-control);
     cursor: pointer; font-family: inherit; line-height: 1.2; transition: filter 0.2s, background 0.2s, color 0.2s;
   }
-  .consent .btn-coral { background: var(--coral-d, #c8453f); color: #fff; }
+  .consent .btn-coral { background: var(--sh-consent-action); color: var(--sh-on-dark); }
   .consent .btn-coral:hover { filter: brightness(1.06); }
 
   .consent-text a {
-    color: #fff;
+    color: var(--sh-on-dark);
     text-decoration: underline;
     text-underline-offset: 2px;
   }
@@ -144,14 +143,14 @@ const { ga4Id = '', gtmId = '' } = Astro.props;
 
   /* Keep the decline (ghost) button legible on the dark card. */
   .consent .btn-out {
-    color: var(--on-dark, #e3e7ee);
+    color: var(--sh-cloud);
     border-color: rgb(227 231 238 / 45%);
     background: transparent;
   }
 
   .consent .btn-out:hover {
     background: color-mix(in oklch, white, transparent 88%);
-    color: #fff;
+    color: var(--sh-on-dark);
   }
 
   @media (width <= 520px) {

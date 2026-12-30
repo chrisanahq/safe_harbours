@@ -34,9 +34,9 @@ a.button-secondary {
    it adds m-h{originalLevel} so the visual size is preserved (theme styles
    headings by tag). These match the theme's per-tag typography. */
 .m-h1 { font-size: 48px; line-height: 67.2px; }
-.m-h2 { font-size: 66px; line-height: 92.4px; }
-.m-h3 { font-size: 42px; line-height: 58.8px; }
-.m-h4 { font-size: 32px; line-height: 44.8px; }
+.m-h2 { font-size: var(--sh-size-section); line-height: 92.4px; }
+.m-h3 { font-size: var(--sh-size-title); line-height: 58.8px; }
+.m-h4 { font-size: var(--sh-size-subtitle); line-height: 44.8px; }
 .m-h5 { font-size: 20px; line-height: 28px; }
 .m-h6 { font-size: 16px; line-height: 22.4px; }
 
@@ -102,7 +102,7 @@ a.button-secondary {
 
   .off-canvas-wrapper .site-navigation .sub-menu a {
     display: block !important;
-    color: #484e5e !important;
+    color: var(--sh-slate) !important;
     font-size: 1.0625rem !important;
     padding: 10px 28px 10px 52px !important;
   }
@@ -126,7 +126,7 @@ a.button-secondary {
    an accessible deep coral (~5.4:1). These labels sit only on light sections. */
 .banner-subtitle,
 .banner-subtitle strong {
-  color: #c0392b !important;
+  color: var(--sh-deep-coral) !important;
 }
 
 /* Inline form error (replaces native alert()) — see forms.js. */
@@ -135,7 +135,7 @@ a.button-secondary {
   margin: 12px 0 0;
   color: #b3261e;
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: var(--sh-size-label);
   line-height: 1.4;
 }
 .mirror-form-error:empty { display: none; }
@@ -148,13 +148,13 @@ a.button-secondary {
   display: inline-flex !important;
   align-items: center;
   gap: 8px;
-  color: #ffc700 !important;
+  color: var(--sh-action) !important;
   font-weight: 700 !important;
   letter-spacing: 0.02em;
   padding: 4px 12px !important;
   border: 1px solid rgb(255 199 0 / 45%);
-  border-radius: 999px;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  border-radius: var(--sh-radius-pill);
+  transition: background-color var(--sh-motion-fast), color var(--sh-motion-fast);
 }
 
 .site-footer #menu-item-files > a::before {
@@ -163,13 +163,13 @@ a.button-secondary {
   height: 16px;
   flex: none;
   background: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='%23ffc700'%3E%3Cpath%20d='M10%204H4c-1.1%200-2%20.9-2%202v12c0%201.1.9%202%202%202h16c1.1%200%202-.9%202-2V8c0-1.1-.9-2-2-2h-8l-2-2z'/%3E%3C/svg%3E") center / contain no-repeat;
-  transition: background-image 0.15s ease;
+  transition: background-image var(--sh-motion-fast);
 }
 
 .site-footer #menu-item-files > a:hover,
 .site-footer #menu-item-files > a:focus-visible {
-  background-color: #ffc700;
-  color: #394254 !important;
+  background-color: var(--sh-action);
+  color: var(--sh-text) !important;
   text-decoration: none;
 }
 
@@ -191,15 +191,15 @@ a.button-secondary {
 
 .sh-form .sh-field > label {
   display: block;
-  font-family: 'Source Sans 3', sans-serif;
+  font-family: var(--sh-font-body), sans-serif;
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: var(--sh-size-label);
   margin-bottom: 6px;
 
   /* Set explicitly: the theme sets a dark label colour that would otherwise win
      over inheritance (made footer labels black-on-slate). Light page sections
      keep slate; the footer override below switches to white. */
-  color: #394254;
+  color: var(--sh-text);
 }
 .sh-form .sh-req { color: #e74c3c; }
 
@@ -212,15 +212,15 @@ a.button-secondary {
 .sh-form select {
   width: 100%;
   box-sizing: border-box;
-  padding: 12px 14px;
+  padding: var(--sh-field-padding);
   font: inherit;
   font-size: 1rem;
   line-height: 1.4;
-  color: #394254;
-  background: #fff;
-  border: 1px solid #c9ced8;
-  border-radius: 10px;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  color: var(--sh-text);
+  background: var(--sh-surface);
+  border: 1px solid var(--sh-field-border);
+  border-radius: var(--sh-radius-field);
+  transition: border-color var(--sh-motion-fast), box-shadow var(--sh-motion-fast);
 }
 .sh-form textarea { min-height: 120px; resize: vertical; }
 
@@ -231,13 +231,13 @@ a.button-secondary {
 .sh-form textarea:focus,
 .sh-form select:focus {
   outline: none;
-  border-color: #f78f8c;
-  box-shadow: 0 0 0 3px rgb(247 143 140 / 35%);
+  border-color: var(--sh-field-focus);
+  box-shadow: var(--sh-ring-field);
 }
 
 .sh-form .sh-field--err input,
 .sh-form .sh-field--err textarea,
-.sh-form .sh-field--err select { border-color: #d93025; }
+.sh-form .sh-field--err select { border-color: var(--sh-field-invalid); }
 
 .sh-form .sh-err {
   display: block;
@@ -245,7 +245,7 @@ a.button-secondary {
   margin-top: 5px;
   font-size: 0.82rem;
   font-weight: 600;
-  color: #c0392b;
+  color: var(--sh-error);
 }
 .sh-form .sh-err:empty { display: none; }
 .sh-form .sh-form-row { display: flex; gap: 16px; flex-wrap: wrap; }
@@ -253,7 +253,7 @@ a.button-secondary {
 .sh-form .sh-form-disclaimer { font-size: 0.8rem; opacity: 0.85; margin: 4px 0 14px; }
 
 /* Yes/no screening questions (the foster-parent form). */
-.sh-form .sh-screening-intro { margin: 4px 0 12px; font-size: 0.95rem; color: #394254; text-align: left; }
+.sh-form .sh-screening-intro { margin: 4px 0 12px; font-size: var(--sh-size-label); color: var(--sh-text); text-align: left; }
 
 /* The theme's form styles zero a fieldset's margin; keep the usual gap between questions. */
 .sh-form fieldset.sh-field.sh-choice { border: 0; padding: 0; min-width: 0; margin: 0 0 16px; }
@@ -261,18 +261,18 @@ a.button-secondary {
 .sh-form .sh-choice > legend {
   padding: 0;
   margin-bottom: 6px;
-  font-family: 'Source Sans 3', sans-serif;
+  font-family: var(--sh-font-body), sans-serif;
   font-weight: 600;
-  font-size: 0.95rem;
-  color: #394254;
+  font-size: var(--sh-size-label);
+  color: var(--sh-text);
 }
-.sh-form .sh-choice > label { display: inline-flex; align-items: center; gap: 6px; margin-right: 20px; font-size: 1rem; color: #394254; cursor: pointer; }
-.sh-form .sh-choice input[type='radio'] { width: 18px; height: 18px; margin: 0; accent-color: #f78f8c; }
-.sh-form .sh-field--err.sh-choice > legend { color: #c0392b; }
+.sh-form .sh-choice > label { display: inline-flex; align-items: center; gap: 6px; margin-right: 20px; font-size: 1rem; color: var(--sh-text); cursor: pointer; }
+.sh-form .sh-choice input[type='radio'] { width: 18px; height: 18px; margin: 0; accent-color: var(--sh-field-focus); }
+.sh-form .sh-field--err.sh-choice > legend { color: var(--sh-error); }
 
 /* Tick boxes (the job form): one per line, the box beside the first line of its text. */
 .sh-form .sh-choice--list > label { display: flex; align-items: flex-start; margin: 0 0 6px; line-height: 1.4; }
-.sh-form .sh-choice input[type='checkbox'] { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: #f78f8c; }
+.sh-form .sh-choice input[type='checkbox'] { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--sh-field-focus); }
 
 /* A line of help under a field (the résumé's file types). */
 .sh-form .sh-hint { display: block; margin-top: 5px; font-size: 0.85rem; color: #5a6272; }
@@ -291,7 +291,7 @@ a.button-secondary {
   margin: 12px 0 0;
   font-weight: 700;
   font-size: 0.92rem;
-  color: #c0392b;
+  color: var(--sh-error);
 }
 .sh-form .sh-form-error:empty { display: none; }
 
@@ -313,7 +313,7 @@ a.button-secondary {
 
 /* On the dark slate footer the newsletter form needs lighter error text + a
    readable disclaimer; labels already inherit the footer's white text. */
-.site-footer .sh-form .sh-field > label { color: #fff; }
+.site-footer .sh-form .sh-field > label { color: var(--sh-on-dark); }
 
 /* The footer keeps the theme's dark input fill, so the TEXT must be white — the
    email field was rendering slate-on-slate (invisible). !important + the
@@ -321,7 +321,7 @@ a.button-secondary {
    -webkit-text-fill-color over color). */
 .site-footer .sh-form input,
 .site-footer .sh-form textarea {
-  color: #fff !important;
+  color: var(--sh-on-dark) !important;
   -webkit-text-fill-color: #fff !important;
   caret-color: #fff !important;
 }
@@ -335,8 +335,8 @@ a.button-secondary {
 .site-footer .sh-form .sh-err,
 .site-footer .sh-form .sh-form-error { color: #ffb4ab; }
 .site-footer .sh-form .sh-form-disclaimer { color: rgb(255 255 255 / 80%); }
-.site-footer .sh-form-ok p { color: #fff; }
-.site-footer .sh-ok-check { stroke: #ffc700; }
+.site-footer .sh-form-ok p { color: var(--sh-on-dark); }
+.site-footer .sh-ok-check { stroke: var(--sh-action); }
 
 /* Comfortable side gutter so content doesn't hug the edge on narrower desktops.
    The theme's .grid-container is max-width 80rem + 15px padding, which leaves

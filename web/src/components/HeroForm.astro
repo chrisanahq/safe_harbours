@@ -1,4 +1,5 @@
 ---
+import TextField from './TextField.astro';
 // page-hero with the recruitment form beside it (the Become a Foster Parent top).
 // Heading + intro are editable; the form is fixed functional furniture — its
 // markup matches the mirror so the site-wide forms.js wires it up (validation,
@@ -31,14 +32,14 @@ const { heading = '', intro = '', bg = '' } = Astro.props;
           </div>
           <form class="sh-form" data-endpoint="/api/contact" data-role={FOSTER_PARENT_ROLE} data-success="Thanks for your interest! A member of our team will be in touch soon." novalidate>
             <div class="sh-form-row">
-              <div class="sh-field"><label for="fp-first">First Name <span class="sh-req" aria-hidden="true">*</span></label><input id="fp-first" name="first" type="text" maxlength="80" required aria-required="true" autocomplete="given-name" /><span class="sh-err" role="alert"></span></div>
-              <div class="sh-field"><label for="fp-last">Last Name <span class="sh-req" aria-hidden="true">*</span></label><input id="fp-last" name="last" type="text" maxlength="80" required aria-required="true" autocomplete="family-name" /><span class="sh-err" role="alert"></span></div>
+              <TextField label="First Name" id="fp-first" name="first" maxlength={80} required autocomplete="given-name" />
+              <TextField label="Last Name" id="fp-last" name="last" maxlength={80} required autocomplete="family-name" />
             </div>
             <div class="sh-form-row">
-              <div class="sh-field"><label for="fp-email">Email <span class="sh-req" aria-hidden="true">*</span></label><input id="fp-email" name="email" type="email" maxlength={MAX_TEXT} required aria-required="true" autocomplete="email" /><span class="sh-err" role="alert"></span></div>
-              <div class="sh-field"><label for="fp-phone">Phone <span class="sh-req" aria-hidden="true">*</span></label><input id="fp-phone" name="phone" type="tel" maxlength="40" required aria-required="true" autocomplete="tel" /><span class="sh-err" role="alert"></span></div>
+              <TextField label="Email" id="fp-email" name="email" type="email" maxlength={MAX_TEXT} required autocomplete="email" />
+              <TextField label="Phone" id="fp-phone" name="phone" type="tel" maxlength={40} required autocomplete="tel" />
             </div>
-            <div class="sh-field"><label for="fp-city">Closest Major City or Region <span class="sh-req" aria-hidden="true">*</span></label><input id="fp-city" name="city" type="text" maxlength="100" required aria-required="true" /><span class="sh-err" role="alert"></span></div>
+            <TextField label="Closest Major City or Region" id="fp-city" name="city" maxlength={100} required />
             <p class="sh-screening-intro">We need to screen some initial information. Please answer each question.</p>
             {SCREENING_QUESTIONS.map((q) => (
               <fieldset class="sh-field sh-choice">

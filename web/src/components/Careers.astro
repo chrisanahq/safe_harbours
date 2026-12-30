@@ -29,21 +29,21 @@ const { heading = '', intro = '', label = '', img, jobs, ...rest } = Astro.props
   .careers-intro {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    background: #394254;
+    background: var(--sh-surface-dark);
     color: white;
   }
 
   .careers-copy {
     width: 100%;
     max-width: 584px;
-    padding: clamp(2rem, 5vw, 4.5rem) 6% clamp(2rem, 5vw, 4.5rem) 24px;
+    padding: clamp(2rem, 5vw, 4.5rem) 6% clamp(2rem, 5vw, 4.5rem) var(--sh-gutter);
     margin-left: auto;
     align-self: center;
   }
 
   .careers-copy h1 { color: inherit; font-size: clamp(2.6rem, 5vw, 4.25rem); line-height: 1.1; margin: 0 0 1rem; }
   .careers-copy p { color: inherit; font-size: clamp(1.1rem, 2vw, 1.35rem); max-width: 36ch; margin: 0 0 1.4rem; }
-  .careers-copy a { color: #ffc700; font-weight: 700; font-size: 1.1rem; text-underline-offset: 5px; }
+  .careers-copy a { color: var(--sh-action); font-weight: 700; font-size: 1.1rem; text-underline-offset: 5px; }
   .careers-copy a [aria-hidden] { margin-left: 0.4rem; }
 
   .careers-intro :global(img) {

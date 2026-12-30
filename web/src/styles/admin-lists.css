@@ -17,9 +17,9 @@
 .head .back { display: inline-block; margin-bottom: 0.5rem; font-size: 0.9rem; font-weight: 600; text-decoration: none; }
 .head .back:hover { text-decoration: underline; }
 
-.cols { display: grid; grid-template-columns: 19rem minmax(0, 1fr); gap: 2rem; align-items: start; }
-.rail { display: grid; gap: 1rem; }
-.list { display: grid; gap: 1rem; min-width: 0; }
+.cols { display: grid; grid-template-columns: 19rem minmax(0, 1fr); gap: var(--sh-space-xl); align-items: start; }
+.rail { display: grid; gap: var(--sh-space-md); }
+.list { display: grid; gap: var(--sh-space-md); min-width: 0; }
 
 @media (width > 960px) {
   .list:first-child { grid-area: 1 / 2; }
@@ -40,13 +40,13 @@
 .hint { font-size: 0.84rem; line-height: 1.4; color: var(--muted); }
 
 .field {
-  width: 100%; padding: 0.55rem 0.65rem; border: 1px solid var(--line); border-radius: 8px;
+  width: 100%; padding: 0.55rem 0.65rem; border: 1px solid var(--line); border-radius: var(--sh-radius-control);
   background: #fff; color: var(--ink); font: inherit; font-size: 0.95rem; font-weight: 400;
 }
 .field::placeholder { color: var(--muted); opacity: 1; }
 .field:focus { outline: 2px solid var(--brand); border-color: var(--brand); }
 .field[aria-invalid='true'] { border-color: var(--danger); outline-color: var(--danger); }
-.wrap .formerr { margin: 0; padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 0.9rem; color: var(--danger); background: var(--danger-bg); }
+.wrap .formerr { margin: 0; padding: 0.5rem 0.75rem; border-radius: var(--sh-radius-control); font-size: 0.9rem; color: var(--danger); background: var(--danger-bg); }
 
 /* A group: its name and how many, then one line for each. */
 .group { overflow: clip; }

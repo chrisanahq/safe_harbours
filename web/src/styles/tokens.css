@@ -1,0 +1,68 @@
+/* Shared values. Keep role names stable when the palette changes. */
+:root {
+  --sh-navy: #394254;
+  --sh-slate: #484e5e;
+  --sh-ink: #2a2f39;
+  --sh-gold: #ffc700;
+  --sh-coral: #f7908c;
+  --sh-deep-coral: #c0392b;
+  --sh-white: #fff;
+  --sh-cloud: #e3e7ee;
+  --sh-line: #c8ced6;
+
+  /* Colour roles */
+  --sh-text: var(--sh-navy);
+  --sh-surface: var(--sh-white);
+  --sh-surface-dark: var(--sh-navy);
+  --sh-on-dark: var(--sh-white);
+  --sh-action: var(--sh-gold);
+  --sh-on-action: var(--sh-slate);
+  --sh-secondary: var(--sh-coral);
+  --sh-on-secondary: var(--sh-ink);
+  --sh-error: var(--sh-deep-coral);
+  --sh-field-border: #c9ced8;
+  --sh-field-focus: #f78f8c;
+  --sh-field-invalid: #d93025;
+  --sh-consent-action: #c8453f;
+
+  /* Bare family names let each surface retain its existing fallback stack. */
+  --sh-font-heading: "Montserrat";
+  --sh-font-body: "Source Sans 3";
+  --sh-size-section: 66px;
+  --sh-size-title: 42px;
+  --sh-size-subtitle: 32px;
+  --sh-size-body: 18px;
+  --sh-size-label: 0.95rem;
+  --sh-size-action: 0.9rem;
+  --sh-weight-action: 600;
+  --sh-weight-heading: 700;
+  --sh-leading-body: 1.55;
+  --sh-measure: 70ch;
+  --sh-content-width: 1168px;
+
+  /* Spacing */
+  --sh-space-xs: 0.25rem;
+  --sh-space-sm: 0.5rem;
+  --sh-space-md: 1rem;
+  --sh-space-lg: 1.5rem;
+  --sh-space-xl: 2rem;
+  --sh-space-section: 3.4rem;
+  --sh-gutter: 24px;
+  --sh-action-padding: 0.75rem 1.875rem;
+  --sh-field-padding: 12px 14px;
+
+  /* Shapes, elevation and motion */
+  --sh-radius-control: 8px;
+  --sh-radius-field: 10px;
+  --sh-radius-action: 1.625rem;
+  --sh-radius-card: 27px;
+  --sh-radius-panel: 29px;
+  --sh-radius-pill: 999px;
+  --sh-shadow-card: 6px 6px 20px rgb(0 0 0 / 25%);
+  --sh-shadow-card-hover: 8px 8px 25px rgb(0 0 0 / 35%);
+  --sh-shadow-panel: 5px 5px 22px 0 rgb(0 0 0 / 25%), -2.869px -2.869px 143.474px 0 rgb(255 255 255 / 2%) inset;
+  --sh-shadow-subtle: 0 1px 2px rgb(42 47 58 / 6%);
+  --sh-ring-field: 0 0 0 3px rgb(247 143 140 / 35%);
+  --sh-motion-fast: 0.15s ease;
+  --sh-motion-action: 0.25s ease-out;
+}

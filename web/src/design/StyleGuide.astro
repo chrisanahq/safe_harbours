@@ -1,0 +1,186 @@
+---
+import '../styles/tokens.css';
+import ActionLink from '../components/ActionLink.astro';
+import TextField from '../components/TextField.astro';
+import SiteNav from '../components/SiteNav.astro';
+import Faqs from '../components/Faqs.astro';
+import PostCard from '../components/PostCard.astro';
+import { ver } from '../lib/asset-version';
+import { MAX_TEXT } from '../lib/enquiry';
+
+const links = ['Colour', 'Type', 'Spacing', 'Components'].map(label => ({
+  label, href: '#' + label.toLowerCase(), liClass: 'guide-link',
+}));
+const colours = [
+  ['Navy', 'text', 'Headings and body text'],
+  ['Slate', 'on-action', 'Text on gold'],
+  ['Gold', 'action', 'Primary action'],
+  ['Coral', 'secondary', 'Secondary action'],
+  ['Deep coral', 'error', 'Errors on white'],
+  ['Cloud', 'cloud', 'Text on slate'],
+];
+const spaces = ['xs', 'sm', 'md', 'lg', 'xl', 'section'];
+const article = {
+  slug: 'getting-started-with-fostering-in-ontario', title: 'Getting started with fostering in Ontario',
+  heroImage: '/assets/uploads/2025/10/getting-started.jpg', thumbnail: '',
+  excerpt: 'From your first conversation to a home visit, see what to expect along the way.',
+  author: 'Safe Harbours', date: new Date('2026-01-01'), category: '', related: [],
+  indexOrder: null, featured: false, body: '',
+};
+---
+<!doctype html>
+<html lang="en-CA">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Safe Harbours design system</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=Source+Sans+3:wght@400;600;700&display=swap" />
+    <link rel="stylesheet" href={ver('/assets/theme/build/app.css')} />
+    <link rel="stylesheet" href={ver('/assets/a11y-overrides.css')} />
+  </head>
+  <body>
+    <header>
+      <div class="wrap mast">
+        <a href="/"><img src="/assets/uploads/2024/10/safe-harbours-logo.svg" width="144" height="48" alt="Safe Harbours home" /></a>
+        <nav aria-label="Style guide">
+          <SiteNav items={links} ulId="guide-nav" ulClass="guide-nav" path={Astro.url.pathname} />
+        </nav>
+      </div>
+    </header>
+    <main>
+      <div class="intro">
+        <div class="wrap">
+          <h1>Design system</h1>
+          <p>Use these colours, type styles and components on Safe Harbours pages. Resize the window to check how they fit on a phone.</p>
+        </div>
+      </div>
+      <div class="wrap">
+        <section id="colour">
+          <h2>Colour</h2>
+          <ul class="palette" role="list">
+            {colours.map(([name, token, use]) => (
+              <li>
+                <div class="swatch" style={`background:var(--sh-${token})`}></div>
+                <strong>{name}</strong>
+                <code data-token>--sh-{token}</code>
+                <span>{use}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section id="type">
+          <h2>Type</h2>
+          <p class="note">Montserrat for headings and actions. Source Sans 3 for paragraphs and labels.</p>
+          <div class="specimen"><code data-token>--sh-size-title</code><div class="sample-title">How fostering works</div></div>
+          <div class="specimen"><code data-token>--sh-size-subtitle</code><div class="sample-subtitle">Your first conversation</div></div>
+          <div class="specimen"><code data-token>--sh-size-body</code><p>Bring your questions about training, time commitments and who you can call for support.</p></div>
+        </section>
+        <section id="spacing">
+          <h2>Spacing</h2>
+          {spaces.map(size => <div class="measure"><code data-token>--sh-space-{size}</code><span style={`width:var(--sh-space-${size})`}></span></div>)}
+        </section>
+        <section id="components">
+          <h2>Components</h2>
+          <div class="examples">
+            <div>
+              <h3>Action links</h3>
+              <div class="actions">
+                <ActionLink href="/become-a-foster-parent">Get Started</ActionLink>
+                <ActionLink href="/about-fostering" variant="secondary">Learn About Fostering</ActionLink>
+              </div>
+              <h3>Enquiry fields</h3>
+              <div class="sh-form">
+                <TextField id="sample-city" name="city" label="City or region" maxlength={100} autocomplete="off" required />
+                <TextField id="sample-email" name="email" type="email" label="Email" maxlength={MAX_TEXT} autocomplete="off" required />
+                <button class="button" type="button" id="check-example">Check example</button>
+                <p class="note" role="status"></p>
+              </div>
+              <p class="note">Leave either field empty to see an error. Nothing is sent.</p>
+            </div>
+            <div>
+              <h3>Resource card</h3>
+              <div class="archive-cards"><PostCard article={article} /></div>
+            </div>
+          </div>
+          <Faqs compact heading="Common questions" items={[
+            { q: 'Which action should stand out?', a: '<p>Use gold for the main action. Use coral for a second destination.</p>' },
+            { q: 'How do I check keyboard focus?', a: '<p>Press Tab through the links and fields. Every active control should remain visible.</p>' },
+          ]} />
+        </section>
+      </div>
+    </main>
+    <script>
+      const tokens = getComputedStyle(document.documentElement);
+      for (const label of document.querySelectorAll<HTMLElement>('code[data-token]')) {
+        const value = tokens.getPropertyValue(label.textContent.trim()).trim();
+        if (value) label.dataset.token = value;
+      }
+
+      // These examples have no form or submit handler. Show the browser's own validation messages.
+      const fields = document.querySelectorAll<HTMLInputElement>('.sh-form input');
+      const feedback = document.querySelector<HTMLElement>('.sh-form [role="status"]')!;
+      for (const field of fields) {
+        const error = document.getElementById(field.id + '-error')!;
+        field.addEventListener('invalid', () => {
+          field.closest('.sh-field')?.classList.add('sh-field--err');
+          field.setAttribute('aria-invalid', 'true');
+          error.textContent = field.validationMessage;
+        });
+        field.addEventListener('input', () => {
+          field.closest('.sh-field')?.classList.remove('sh-field--err');
+          field.removeAttribute('aria-invalid');
+          error.textContent = feedback.textContent = '';
+        });
+      }
+      document.getElementById('check-example')?.addEventListener('click', () => {
+        const invalid = [...fields].filter(field => !field.checkValidity());
+        if (invalid.length) invalid[0].focus();
+        else feedback.textContent = 'Both fields are valid. Nothing was sent.';
+      });
+    </script>
+  </body>
+</html>
+<style>
+  .wrap { max-width: var(--sh-content-width); padding-inline: var(--sh-gutter); margin: auto; color: var(--sh-text); }
+  .mast { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sh-space-md); padding-block: var(--sh-space-lg); }
+  nav :global(.guide-nav) { display: flex; flex-wrap: wrap; list-style: none; gap: var(--sh-space-md); margin: 0; }
+  nav :global(a) { color: var(--sh-text); font-weight: var(--sh-weight-action); text-underline-offset: 4px; }
+  .intro { background: var(--sh-surface-dark); border-bottom: 6px solid var(--sh-action); padding-block: clamp(2rem, 5vw, 4rem); }
+  .intro h1 { color: var(--sh-on-dark); font-size: clamp(2rem, 6vw, var(--sh-size-section)); line-height: 1.1; }
+  .intro p { max-width: 53ch; margin: var(--sh-space-md) 0 0; color: var(--sh-cloud); }
+  .wrap > section { padding-block: var(--sh-space-section); border-bottom: 1px solid var(--sh-line); }
+  .wrap :is(h2, h3), .wrap :global(.job-copy h2) { color: var(--sh-text); line-height: 1.2; margin: 0 0 var(--sh-space-lg); font-size: clamp(1.75rem, 4vw, var(--sh-size-subtitle)); }
+  .wrap h3 { font-size: 1.25rem; margin-bottom: var(--sh-space-md); }
+  .palette { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--sh-space-md); list-style: none; margin: 0; }
+  .swatch { height: 6rem; margin-bottom: var(--sh-space-sm); border-radius: var(--sh-radius-control); }
+  .palette span, .note { font-size: 1rem; line-height: 1.4; }
+  code { display: block; padding: 0; border: none; background: none; color: var(--sh-slate); font: 0.84rem/1.8 monospace; overflow-wrap: anywhere; }
+  code[data-token]::after { content: attr(data-token); display: block; font-weight: var(--sh-weight-heading); }
+  .note:empty { display: none; }
+  .specimen, .measure { display: grid; grid-template-columns: 14rem 1fr; align-items: center; gap: var(--sh-space-sm); padding-block: var(--sh-space-sm); }
+  .sample-title, .sample-subtitle { font-family: var(--sh-font-heading), sans-serif; font-weight: var(--sh-weight-heading); line-height: 1.2; overflow-wrap: anywhere; }
+  .sample-title { font-size: var(--sh-size-title); }
+  .sample-subtitle { font-size: var(--sh-size-subtitle); }
+  .specimen p { margin: 0; color: inherit; font-size: var(--sh-size-body); line-height: var(--sh-leading-body); max-width: var(--sh-measure); }
+  .measure span { height: 1rem; background: var(--sh-navy); }
+  .examples { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sh-space-xl); margin-bottom: var(--sh-space-xl); }
+  .actions { display: flex; flex-wrap: wrap; gap: 0 var(--sh-space-md); margin-bottom: var(--sh-space-lg); }
+  .actions :global(a) { text-decoration: none; }
+  .wrap :global(summary) { color: var(--sh-text); font-weight: var(--sh-weight-heading); padding-block: var(--sh-space-md); cursor: pointer; }
+  .wrap :global(details) { border-top: 1px solid var(--sh-line); }
+  .wrap :global(:focus-visible) { outline: 3px solid var(--sh-text); outline-offset: 4px; }
+
+  @media (width < 1024px) {
+    .palette { grid-template-columns: repeat(3, 1fr); }
+  }
+
+  @media (width < 700px) {
+    .wrap { padding-inline: var(--sh-space-md); }
+    .wrap > section { padding-block: var(--sh-space-xl); }
+    .palette { grid-template-columns: repeat(2, 1fr); }
+    .specimen, .examples { grid-template-columns: minmax(0, 1fr); }
+    .measure { grid-template-columns: 1fr 5rem; }
+    nav :global(.guide-nav) { gap: var(--sh-space-sm) var(--sh-space-md); }
+  }
+</style>

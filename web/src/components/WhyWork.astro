@@ -36,7 +36,7 @@ const points = Array.isArray(Astro.props.points) ? Astro.props.points : [];
 </section>
 
 <style>
-  .whywork { background: #fff; padding-block: clamp(3.5rem, 8vw, 6.5rem); }
+  .whywork { background: var(--sh-surface); padding-block: clamp(3.5rem, 8vw, 6.5rem); }
 
   /* Asymmetric: narrower intro, wider list. Collapses to one column on tablet. */
   .whywork__inner {
@@ -56,12 +56,12 @@ const points = Array.isArray(Astro.props.points) ? Astro.props.points : [];
     letter-spacing: 0.18em;
     font-size: 0.8rem;
     font-weight: 700;
-    color: #c0392b;
+    color: var(--sh-deep-coral);
   }
 
   .whywork__title {
     margin: 0 0 1.25rem;
-    color: #394254;
+    color: var(--sh-text);
     font-weight: 800;
     line-height: 1.04;
     font-size: clamp(2rem, 1.1rem + 3.4vw, 3.25rem);
@@ -76,7 +76,7 @@ const points = Array.isArray(Astro.props.points) ? Astro.props.points : [];
     line-height: 1.65;
   }
   .whywork__cta { margin: 0; }
-  .whywork__cta a { color: #c0392b; font-weight: 700; text-decoration: none; }
+  .whywork__cta a { color: var(--sh-deep-coral); font-weight: 700; text-decoration: none; }
 
   .whywork__cta a:hover,
   .whywork__cta a:focus-visible { text-decoration: underline; }
@@ -98,14 +98,14 @@ const points = Array.isArray(Astro.props.points) ? Astro.props.points : [];
     font-size: clamp(2.4rem, 1.4rem + 3vw, 3.75rem);
     font-weight: 800;
     line-height: 0.9;
-    color: #394254;
+    color: var(--sh-text);
     font-variant-numeric: tabular-nums;
   }
-  .whywork__rule { width: 34px; height: 3px; border-radius: 2px; background: #ffc700; }
+  .whywork__rule { width: 34px; height: 3px; border-radius: 2px; background: var(--sh-action); }
 
   .whywork__body h3 {
     margin: 0 0 0.45rem;
-    color: #394254;
+    color: var(--sh-text);
     font-weight: 700;
     font-size: 1.35rem;
   }

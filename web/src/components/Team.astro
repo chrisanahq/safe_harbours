@@ -1,4 +1,5 @@
 ---
+import ActionLink from './ActionLink.astro';
 // team-members: a heading + headshot cards + a button. Each member is a repeater
 // item. Headshots are CSS background-images (the theme styles a fixed box), so
 // `bg` holds the full CSS background-image value. Markup copied from the mirror.
@@ -28,7 +29,7 @@ const { heading = '', members = [], label = '', href = '' } = Astro.props;
       ))}
       {label && (
         <div class="cell text-center">
-          <a class="button" href={href || '#'} target="_self" data-cms-field="label">{label}</a>
+          <ActionLink href={href || '#'} target="_self" data-cms-field="label">{label}</ActionLink>
         </div>
       )}
     </div>

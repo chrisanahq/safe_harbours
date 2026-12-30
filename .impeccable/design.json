@@ -1,0 +1,346 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-30T08:02:14.650Z",
+  "title": "Safe Harbours design system",
+  "extensions": {
+    "colorMeta": {
+      "navy": {
+        "role": "neutral",
+        "displayName": "Navy",
+        "canonical": "#394254",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#1e2229",
+          "#373d49",
+          "#555e6f",
+          "#798398",
+          "#a2abbd",
+          "#c8ceda",
+          "#eceef3"
+        ]
+      },
+      "slate": {
+        "role": "neutral",
+        "displayName": "Slate",
+        "canonical": "#484e5e",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#1f2128",
+          "#393d47",
+          "#585d6c",
+          "#7c8394",
+          "#a5abba",
+          "#c9ced8",
+          "#edeef2"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#2a2f39",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#1f2226",
+          "#3a3d44",
+          "#595e68",
+          "#7d838f",
+          "#a6abb6",
+          "#caced5",
+          "#edeef1"
+        ]
+      },
+      "gold": {
+        "role": "primary",
+        "displayName": "Gold",
+        "canonical": "#ffc700",
+        "tonalRamp": [
+          "#110a00",
+          "#311e00",
+          "#563700",
+          "#825400",
+          "#ae7900",
+          "#d2a40f",
+          "#e8cb83",
+          "#f8eed5"
+        ]
+      },
+      "coral": {
+        "role": "secondary",
+        "displayName": "Coral",
+        "canonical": "#f7908c",
+        "tonalRamp": [
+          "#140707",
+          "#381515",
+          "#612928",
+          "#93403f",
+          "#c3625f",
+          "#e68f8b",
+          "#f8bdb9",
+          "#ffe8e7"
+        ]
+      },
+      "deep-coral": {
+        "role": "error",
+        "displayName": "Deep coral",
+        "canonical": "#c0392b",
+        "tonalRamp": [
+          "#170504",
+          "#3f0e08",
+          "#6c1e15",
+          "#a42d21",
+          "#d74f3f",
+          "#fa8372",
+          "#ffb6a9",
+          "#ffe6e1"
+        ]
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "White",
+        "canonical": "#fff",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#222222",
+          "#3d3d3d",
+          "#5d5d5d",
+          "#838383",
+          "#ababab",
+          "#cecece",
+          "#eeeeee"
+        ]
+      },
+      "cloud": {
+        "role": "neutral",
+        "displayName": "Cloud",
+        "canonical": "#e3e7ee",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#202224",
+          "#3b3d41",
+          "#5b5e63",
+          "#80838a",
+          "#a8abb1",
+          "#ccced2",
+          "#eeeef0"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Line",
+        "canonical": "#c8ced6",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#202224",
+          "#3a3d42",
+          "#595e64",
+          "#7e848b",
+          "#a6abb2",
+          "#cbced2",
+          "#edeef0"
+        ]
+      },
+      "field-border": {
+        "role": "neutral",
+        "displayName": "Field border",
+        "canonical": "#c9ced8",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#202225",
+          "#3b3d42",
+          "#5a5e65",
+          "#7f838c",
+          "#a7abb3",
+          "#cbced3",
+          "#edeef0"
+        ]
+      },
+      "field-focus": {
+        "role": "neutral",
+        "displayName": "Field focus",
+        "canonical": "#f78f8c",
+        "tonalRamp": [
+          "#140707",
+          "#381515",
+          "#612929",
+          "#933f3f",
+          "#c46160",
+          "#e78f8c",
+          "#f8bcb9",
+          "#ffe8e7"
+        ]
+      },
+      "field-invalid": {
+        "role": "error",
+        "displayName": "Field invalid",
+        "canonical": "#d93025",
+        "tonalRamp": [
+          "#190403",
+          "#440604",
+          "#74100a",
+          "#ae150f",
+          "#e43d30",
+          "#ff7967",
+          "#ffb1a3",
+          "#ffe5df"
+        ]
+      },
+      "consent-action": {
+        "role": "neutral",
+        "displayName": "Consent action",
+        "canonical": "#c8453f",
+        "tonalRamp": [
+          "#170605",
+          "#3f0e0d",
+          "#6b1f1c",
+          "#a22f2c",
+          "#d5514a",
+          "#f8847a",
+          "#ffb7ae",
+          "#ffe7e3"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "section": {
+        "displayName": "Section",
+        "purpose": "Large section heading"
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Page or section title"
+      },
+      "subtitle": {
+        "displayName": "Subtitle",
+        "purpose": "Subheading"
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Reading text"
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field label"
+      },
+      "action": {
+        "displayName": "Action",
+        "purpose": "Button or action link"
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow-card",
+        "value": "6px 6px 20px rgb(0 0 0 / 25%)",
+        "purpose": "Resource card"
+      },
+      {
+        "name": "shadow-card-hover",
+        "value": "8px 8px 25px rgb(0 0 0 / 35%)",
+        "purpose": "Hovered or focused resource"
+      },
+      {
+        "name": "shadow-panel",
+        "value": "5px 5px 22px 0 rgb(0 0 0 / 25%), -2.869px -2.869px 143.474px 0 rgb(255 255 255 / 2%) inset",
+        "purpose": "Feature panel"
+      },
+      {
+        "name": "shadow-subtle",
+        "value": "0 1px 2px rgb(42 47 58 / 6%)",
+        "purpose": "Console panel"
+      },
+      {
+        "name": "ring-field",
+        "value": "0 0 0 3px rgb(247 143 140 / 35%)",
+        "purpose": "Field focus indicator"
+      }
+    ],
+    "motion": [
+      {
+        "name": "motion-fast",
+        "value": "0.15s ease",
+        "purpose": "Field border and ring"
+      },
+      {
+        "name": "motion-action",
+        "value": "0.25s ease-out",
+        "purpose": "Action colours"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "medium",
+        "value": "40em"
+      },
+      {
+        "name": "large",
+        "value": "64em"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary action",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Mark the main next step.",
+      "html": "<a class=\"ds-primary\" href=\"/become-a-foster-parent\">Get Started</a>",
+      "css": ".ds-primary{display:inline-block;min-width:9.375rem;box-sizing:border-box;border:1px solid transparent;text-align:center;text-decoration:none;font:var(--sh-weight-action, 600) var(--sh-size-action, 0.9rem)/1 var(--sh-font-heading, \"Montserrat\"),sans-serif;padding:var(--sh-action-padding, 0.75rem 1.875rem);border-radius:var(--sh-radius-action, 1.625rem);transition:background-color var(--sh-motion-action, 0.25s ease-out),color var(--sh-motion-action, 0.25s ease-out);background:var(--sh-action, #ffc700);color:var(--sh-on-action, #484e5e);}.ds-primary:is(:hover,:focus,:active){background:var(--sh-secondary, #f7908c);color:var(--sh-on-secondary, #2a2f39);}.ds-primary:focus-visible{outline:3px solid var(--sh-text, #394254);outline-offset:4px}"
+    },
+    {
+      "name": "Secondary action",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Link to background information.",
+      "html": "<a class=\"ds-secondary\" href=\"/about-fostering\">Learn About Fostering</a>",
+      "css": ".ds-secondary{display:inline-block;min-width:9.375rem;box-sizing:border-box;border:1px solid transparent;text-align:center;text-decoration:none;font:var(--sh-weight-action, 600) var(--sh-size-action, 0.9rem)/1 var(--sh-font-heading, \"Montserrat\"),sans-serif;padding:var(--sh-action-padding, 0.75rem 1.875rem);border-radius:var(--sh-radius-action, 1.625rem);transition:background-color var(--sh-motion-action, 0.25s ease-out),color var(--sh-motion-action, 0.25s ease-out);background:var(--sh-secondary, #f7908c);color:var(--sh-on-secondary, #2a2f39);}.ds-secondary:is(:hover,:focus,:active){background:var(--sh-action, #ffc700);color:var(--sh-on-action, #484e5e);}.ds-secondary:focus-visible{outline:3px solid var(--sh-text, #394254);outline-offset:4px}"
+    },
+    {
+      "name": "Enquiry field",
+      "kind": "input",
+      "refersTo": "text-field",
+      "description": "Label an email field and connect it to its error message.",
+      "html": "<label class=\"ds-label\" for=\"ds-email\">Email <span aria-hidden=\"true\">*</span></label><input class=\"ds-input\" type=\"email\" id=\"ds-email\" required aria-describedby=\"ds-error\"><span class=\"ds-error\" id=\"ds-error\" role=\"alert\"></span>",
+      "css": ".ds-label,.ds-input,.ds-error{display:block;font-family:var(--sh-font-body, \"Source Sans 3\"),sans-serif;color:var(--sh-text, #394254)}.ds-label{font-size:var(--sh-size-label, 0.95rem);font-weight:600;margin-bottom:6px}.ds-input{box-sizing:border-box;width:100%;padding:var(--sh-field-padding, 12px 14px);font-size:1rem;line-height:1.4;background:var(--sh-surface, #fff);border:1px solid var(--sh-field-border, #c9ced8);border-radius:var(--sh-radius-field, 10px);transition:border-color var(--sh-motion-fast, 0.15s ease)}.ds-input:is(:hover,:active,:focus){border-color:var(--sh-field-focus, #f78f8c)}.ds-input:focus-visible{box-shadow:var(--sh-ring-field, 0 0 0 3px rgb(247 143 140 / 35%));outline:3px solid var(--sh-text, #394254);outline-offset:4px}.ds-input[aria-invalid=true]{border-color:var(--sh-field-invalid, #d93025)}.ds-error,.ds-label span{color:var(--sh-error, #c0392b)}"
+    },
+    {
+      "name": "Resource card",
+      "kind": "card",
+      "refersTo": "resource-card",
+      "description": "Link the whole summary to one article.",
+      "html": "<a class=\"ds-card\" href=\"/resources/getting-started-with-fostering-in-ontario\"><strong>Getting started with fostering in Ontario</strong><p>What to expect from your first conversation.</p></a>",
+      "css": ".ds-card{display:block;font-family:var(--sh-font-body, \"Source Sans 3\"),sans-serif;text-decoration:none;padding:2.5rem 1.25rem .625rem;background:var(--sh-surface, #fff);color:var(--sh-ink, #2a2f39);border-radius:var(--sh-radius-card, 27px);box-shadow:var(--sh-shadow-card, 6px 6px 20px rgb(0 0 0 / 25%))}.ds-card strong{font-family:var(--sh-font-heading, \"Montserrat\"),sans-serif}.ds-card:is(:hover,:focus,:active){box-shadow:var(--sh-shadow-card-hover, 8px 8px 25px rgb(0 0 0 / 35%))}.ds-card:focus-visible{outline:3px solid var(--sh-text, #394254);outline-offset:4px}"
+    },
+    {
+      "name": "Compact question",
+      "kind": "custom",
+      "refersTo": "question",
+      "description": "Let visitors expand one answer at a time.",
+      "html": "<details class=\"ds-faq\"><summary>How can I ask a question?</summary><p>Use the contact form to reach the team.</p></details>",
+      "css": ".ds-faq{font-family:var(--sh-font-body, \"Source Sans 3\"),sans-serif;color:var(--sh-text, #394254);border-top:1px solid var(--sh-line, #c8ced6)}.ds-faq summary{cursor:pointer;font-weight:var(--sh-weight-heading, 700);padding-block:var(--sh-space-md, 1rem)}.ds-faq summary:is(:hover,:active){text-decoration:underline}.ds-faq summary:focus-visible{outline:3px solid var(--sh-text, #394254);outline-offset:4px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Safe Harbours lighthouse",
+    "overview": "Visitors often arrive with a personal question about fostering. Give them a calm place to read, a clear next step and room to change their minds. Keep the lighthouse visible and use photographs that respect the dignity of children and families.\n\nThe public site pairs large headings and rounded shapes with familiar language. The editing console shares the typefaces and slate colour. Its compact lists and status colours help editors distinguish a draft from a published page.",
+    "keyCharacteristics": [
+      "Dark text on light reading surfaces",
+      "Gold for the main action and coral for an alternative",
+      "Generous space between questions and short, labelled fields"
+    ],
+    "rules": [],
+    "dos": [
+      "Do give each section one clear next step.",
+      "Do test keyboard focus, long labels and enlarged text on a narrow screen.",
+      "Do reuse a role token when a colour already has the same purpose."
+    ],
+    "donts": [
+      "Don't communicate errors or publishing status through colour alone.",
+      "Don't put white text on a gold or light coral action.",
+      "Don't remove a theme class because it appears unused in a local fixture."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "a88954b4910e5fae040a21bb73567d3885d055dea793ff85782f5f3786623d26"
+  }
+}
