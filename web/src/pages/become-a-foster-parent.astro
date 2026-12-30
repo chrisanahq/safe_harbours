@@ -13,5 +13,5 @@ const preview = Astro.url.searchParams.get('preview') === '1' && await isAuthed(
 const blocks = await getBlocksForView('become-a-foster-parent', 'main', preview);
 ---
 <ThemeLayout name="become-a-foster-parent" pageKey="become-a-foster-parent" title="Become a Foster Parent | Safe Harbours" blocks={blocks} breadcrumbs={[{ name: 'Home', path: '/' }, { name: 'Become a Foster Parent', path: '/become-a-foster-parent' }]}>
-  {blocks.map((b, i) => <BlockRenderer block={b} index={i} />)}
+  {blocks.map((b, i) => <BlockRenderer fostering block={b} index={i} />)}
 </ThemeLayout>

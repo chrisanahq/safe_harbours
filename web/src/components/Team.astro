@@ -10,14 +10,14 @@ const { heading = '', members = [], label = '', href = '' } = Astro.props;
 ---
 <section class="team-members">
   <div class="grid-container">
-    <div class="grid-x grid-padding-x">
+    <div class="grid-x grid-padding-x align-center">
       <div class="cell small-12">
         <div class="section-title text-center">
           <h3 style="color: #2D3648;" data-cms-field="heading">{heading}</h3>
         </div>
       </div>
       {members.map((m, i) => (
-        <div class="cell medium-6 large-4" data-cms-item={i}>
+        <div class:list={['cell medium-6', members.length === 4 ? 'large-3' : 'large-4']} data-cms-item={i}>
           <div class="team-member">
             <div class="team-member__headshot" style={`background-image: ${background(m.bg ?? '', 800)};`} data-cms-field="bg"></div>
             <div class="creds">
@@ -35,3 +35,7 @@ const { heading = '', members = [], label = '', href = '' } = Astro.props;
     </div>
   </div>
 </section>
+
+<style>
+  section.team-members { padding-block: var(--sh-space-section); }
+</style>

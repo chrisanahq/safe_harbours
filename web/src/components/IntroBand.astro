@@ -1,26 +1,20 @@
 ---
-// The home "how it works" band: a small line, heading, text and a button set
-// to the right over a background photo, with the two decorative circles.
-// Markup and classes match the captured section.
+import { normalizePath } from '../data/nav';
 import type { IntroBandData } from '../lib/content';
 import { background } from '../lib/picture';
 type Props = IntroBandData;
 const { eyebrow = '', heading = '', body = '', label = '', href = '', ariaLabel = '', bg = '' } = Astro.props;
-// The button's spoken name is only used while it still contains the visible
-// label; once an editor changes the label, a stale spoken name would announce
-// one thing and show another.
+const enquiry = normalizePath(href) === '/become-a-foster-parent';
 const spoken = ariaLabel && label && ariaLabel.toLowerCase().includes(label.toLowerCase()) ? ariaLabel : undefined;
 ---
-<section class="main" data-cms-field={bg ? 'bg' : undefined} style={bg ? `background-image: ${background(bg)};` : undefined}>
-  <div class="grid-container content">
-    <div class="grid-x">
-      <div class="cell medium-8 medium-offset-4 large-5 large-offset-6">
-        {eyebrow && <p style="color:#F78F8B" class="banner-subtitle" data-cms-field="eyebrow">{eyebrow}</p>}
-        <h2 data-cms-field="heading">{heading}</h2>
-        <div data-cms-field="body" set:html={body}></div>
-        {label && <p><a href={href || '#'} aria-label={spoken} data-cms-field="label">{label}</a></p>}
-      </div>
-      <svg class="main-svg" xmlns="http://www.w3.org/2000/svg" width="231" height="248" viewBox="0 0 231 248" fill="none" aria-hidden="true"><circle cx="128.073" cy="102.008" r="87" transform="rotate(78.9952 128.073 102.008)" fill="#DAB527" fill-opacity="0.65"></circle><circle cx="63.9014" cy="183.251" r="54.5" transform="rotate(78.9952 63.9014 183.251)" fill="#F9A5A2"></circle></svg>
+<section class="sh-section sh-paper">
+  <div class="sh-wrap sh-pair">
+    {bg && <div class="sh-photo" data-cms-field="bg" style={`background-image: ${background(bg, 1200)}`}></div>}
+    <div class="sh-stack">
+      {eyebrow && <p class="sh-label" data-cms-field="eyebrow">{eyebrow}</p>}
+      <h2 data-cms-field="heading">{heading}</h2>
+      <div class="sh-prose" data-cms-field="body" set:html={body}></div>
+      {label && <p><a href={enquiry ? '/become-a-foster-parent#enquiry' : href || '#'} aria-label={spoken} data-cms-field="label">{label}</a></p>}
     </div>
   </div>
 </section>

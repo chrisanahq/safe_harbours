@@ -1,8 +1,5 @@
 ---
 import TextField from './TextField.astro';
-// The Contact Us hero: contact details beside the website contact form. Heading
-// + phone/email/address are editable; the form (wired by the site-wide forms.js)
-// and the decorative image/circles are fixed furniture. Markup copied from mirror.
 import type { ContactHeroData } from '../lib/content';
 import { phoneHref, toPlainText } from '../lib/sanitize';
 import { isValidEmail } from '../lib/form';
@@ -18,95 +15,54 @@ const picture = img ?? (showImage ? pictureImg(STANDARD_PICTURES.contact.src) : 
 // that must not hide the contact details.
 const hasIntro = toPlainText(description) !== '';
 ---
-<div class:list={['hero', variant]} data-cms-field={bg ? 'bg' : undefined}>
-  <div class="grid-container">
-    <div class="overlay"></div>
-    {bg && <div class="background-image" style={`background-image: ${background(bg)};`}></div>}
-    <div class="grid-x align-middle">
-      <div class="cell medium-6 large-5">
-        <div class="content">
-          {subHeading
-            ? <h2 class="hero-subheading" data-cms-field="heading">{heading}</h2>
-            : <h1 data-cms-field="heading">{heading}</h1>}
-          {hasIntro ? (
-            <div class="description" data-cms-field="description" set:html={description}></div>
-          ) : (
-            <ul class="hero-contact-info">
-              {phone && <li><span class="label">Phone:</span><p>{phoneHref(phone) ? <a class="hero-contact-link" href={phoneHref(phone)} data-cms-field="phone">{phone}</a> : <span data-cms-field="phone">{phone}</span>}</p></li>}
-              {email && <li><span class="label">Email:</span><p>{isValidEmail(email) ? <a class="hero-contact-link" href={`mailto:${email.trim()}`} data-cms-field="email">{email}</a> : <span data-cms-field="email">{email}</span>}</p></li>}
-              <li><span class="label">Address:</span><div class="hero-contact-address" data-cms-field="address" set:html={address}></div></li>
-            </ul>
-          )}
-          {picture.jpg && (
-          <div class="image show-for-medium">
-            <span class="circle-2">
-              <svg xmlns="http://www.w3.org/2000/svg" width="341" height="341" viewBox="0 0 341 341" fill="none"><circle cx="170.5" cy="170.5" r="170.5" fill="#ECD455" fill-opacity="0.89"></circle></svg>
-            </span>
-            <span class="circle-3">
-              <svg xmlns="http://www.w3.org/2000/svg" width="261" height="261" viewBox="0 0 261 261" fill="none"><path d="M251.597 177.225C225.787 244.054 150.689 277.307 83.8591 251.498C17.0296 225.688 -16.2237 150.59 9.5858 83.7602C35.3953 16.9308 110.494 -16.3225 177.323 9.48695C244.153 35.2964 277.406 110.395 251.597 177.225Z" fill="#F88E8A" fill-opacity="0.85"></path></svg>
-            </span>
-            <CmsImage img={picture} field="img" loading="eager" />
-          </div>
-          )}
-        </div>
-      </div>
-      <div class="cell medium-6 large-7">
-        <div class="hero-form">
-          <div class="gform_wrapper gravity-theme gform-theme--no-framework" id="gform_wrapper_2">
-            <div id="gf_2" class="gform_anchor" tabindex="-1"></div>
-            <div class="gform_heading">
-              <p class="gform_required_legend">"<span class="gfield_required gfield_required_asterisk">*</span>" indicates required fields</p>
-            </div>
-            <form class="sh-form" data-endpoint="/api/contact" data-role="Website contact" data-success="Thanks for reaching out. A member of our team will be in touch soon." novalidate>
-              <div class="sh-form-row">
-                <TextField label="First Name" id="c-first" name="first" maxlength={80} autocomplete="given-name" />
-                <TextField label="Last Name" id="c-last" name="last" maxlength={80} autocomplete="family-name" />
-              </div>
-              <div class="sh-form-row">
-                <TextField label="Phone" id="c-phone" name="phone" type="tel" maxlength={40} required autocomplete="tel" />
-                <TextField label="Email" id="c-email" name="email" type="email" maxlength={MAX_TEXT} required autocomplete="email" />
-              </div>
-              <div class="sh-field"><label for="c-msg">Message</label><textarea id="c-msg" name="msg" maxlength={MAX_MESSAGE}></textarea></div>
-              <div class="cf-turnstile" data-size="flexible"></div>
-              <p class="sh-hp" aria-hidden="true"><label>Leave this field empty<input type="text" name="hp" tabindex="-1" autocomplete="off" /></label></p>
-              <button type="submit" class="button">Submit</button>
-              <p class="sh-form-error" role="alert"></p>
-            </form>
-          </div>
-        </div>
-        <svg class="hero-circle-1 show-for-large" xmlns="http://www.w3.org/2000/svg" width="174" height="174" viewBox="0 0 174 174" fill="none"><circle cx="87" cy="87" r="87" fill="#DAB527" fill-opacity="0.89"></circle></svg>
-        <svg class="hero-circle-2" xmlns="http://www.w3.org/2000/svg" width="109" height="109" viewBox="0 0 109 109" fill="none"><circle cx="54.5" cy="54.5" r="54.5" fill="#F9A5A2"></circle></svg>
-      </div>
-      {picture.jpg && (
-      <div class="image hide-for-medium">
-        <span class="circle-2">
-          <svg xmlns="http://www.w3.org/2000/svg" width="341" height="341" viewBox="0 0 341 341" fill="none"><circle cx="170.5" cy="170.5" r="170.5" fill="#ECD455" fill-opacity="0.89"></circle></svg>
-        </span>
-        <span class="circle-3">
-          <svg xmlns="http://www.w3.org/2000/svg" width="261" height="261" viewBox="0 0 261 261" fill="none"><path d="M251.597 177.225C225.787 244.054 150.689 277.307 83.8591 251.498C17.0296 225.688 -16.2237 150.59 9.5858 83.7602C35.3953 16.9308 110.494 -16.3225 177.323 9.48695C244.153 35.2964 277.406 110.395 251.597 177.225Z" fill="#F88E8A" fill-opacity="0.85"></path></svg>
-        </span>
-        <CmsImage img={picture} field="img" />
-      </div>
+<section class:list={['sh-section sh-paper sh-enquiry', variant]} data-cms-field={bg ? 'bg' : undefined}
+  style={bg ? `background-image: linear-gradient(var(--wash), var(--wash)), ${background(bg)}` : undefined}>
+  <div class="sh-wrap sh-pair">
+    <div class="sh-stack">
+      {subHeading
+        ? <h2 class="hero-subheading" data-cms-field="heading">{heading}</h2>
+        : <h1 data-cms-field="heading">{heading}</h1>}
+      {hasIntro ? (
+        <div class="sh-prose" data-cms-field="description" set:html={description}></div>
+      ) : (
+        <ul class="contact-list">
+          {phone && <li><strong>Phone:</strong><p>{phoneHref(phone) ? <a class="hero-contact-link" href={phoneHref(phone)} data-cms-field="phone">{phone}</a> : <span data-cms-field="phone">{phone}</span>}</p></li>}
+          {email && <li><strong>Email:</strong><p>{isValidEmail(email) ? <a class="hero-contact-link" href={`mailto:${email.trim()}`} data-cms-field="email">{email}</a> : <span data-cms-field="email">{email}</span>}</p></li>}
+          <li><strong>Address:</strong><div class="hero-contact-address" data-cms-field="address" set:html={address}></div></li>
+        </ul>
       )}
+      {picture.jpg && <div class="sh-picture"><CmsImage img={picture} field="img" sizes="(min-width: 900px) 36vw, 95vw" /></div>}
+    </div>
+    <div class="sh-sheet">
+      <h2>Ask our team a question</h2>
+      <p>Whether you’re exploring fostering or need help with something else, tell us what’s on your mind.</p>
+      <p class="required-note">Fields marked * are required.</p>
+      <form class="sh-form" data-endpoint="/api/contact" data-role="Website contact" data-success="Thanks for reaching out. A member of our team will be in touch soon." novalidate>
+        <div class="sh-form-row">
+          <TextField label="First Name" id="c-first" name="first" maxlength={80} autocomplete="given-name" />
+          <TextField label="Last Name" id="c-last" name="last" maxlength={80} autocomplete="family-name" />
+        </div>
+        <div class="sh-form-row">
+          <TextField label="Phone" id="c-phone" name="phone" type="tel" maxlength={40} required autocomplete="tel" />
+          <TextField label="Email" id="c-email" name="email" type="email" maxlength={MAX_TEXT} required autocomplete="email" />
+        </div>
+        <div class="sh-field"><label for="c-msg">Message</label><textarea id="c-msg" name="msg" maxlength={MAX_MESSAGE}></textarea></div>
+        <div class="cf-turnstile" data-size="flexible"></div>
+        <p class="sh-hp" aria-hidden="true"><label>Leave this field empty<input type="text" name="hp" tabindex="-1" autocomplete="off" /></label></p>
+        <button type="submit" class="button">Send my message</button>
+        <p class="sh-form-error" role="alert"></p>
+      </form>
     </div>
   </div>
-</div>
-
+</section>
 <style>
-  /* The theme colours links for a white page; these sit on the dark photo. */
-  .hero-contact-link { color: inherit; text-decoration: underline; text-underline-offset: 4px; }
-  .hero-contact-link:hover, .hero-contact-link:focus { color: var(--sh-action); }
+  .sh-enquiry { --wash: color-mix(in srgb, var(--sh-paper) 94%, transparent); background-size: cover; background-position: center; }
+  .sh-enquiry .contact-list { list-style: none; padding: 0; }
+  .contact-list li { display: flex; align-items: baseline; gap: var(--sh-space-md); }
+  .contact-list li + li { margin-top: var(--sh-space-sm); }
+  .contact-list strong { min-width: 4.25rem; }
 
-  /* As the theme spaces the paragraphs beside it, whether or not the address holds any. */
-  .hero-contact-address { line-height: 1.6; }
-  .hero-contact-address :global(p) { margin: 0; line-height: inherit; }
-
-  /* When a contact hero sits below another hero, render an H2 that keeps H1 sizing. */
-  .hero .content h2.hero-subheading { font-size: 1.5rem; line-height: 1.4; margin-top: 0; margin-bottom: 0.5rem; text-align: left; max-width: none; color: inherit; }
-
-  @media print, screen and (width >= 40em) { .hero .content h2.hero-subheading { font-size: 3rem; } }
-  :global(.page-template-page-contact) .hero .content h2.hero-subheading { font-size: 50px; font-style: normal; font-weight: 600; line-height: 76px; text-transform: capitalize; }
-
-  @media print, screen and (width >= 64em) { :global(.page-template-page-contact) .hero .content h2.hero-subheading { font-size: 70px; } }
-  :global(.home) .hero .content h2.hero-subheading { font-family: var(--sh-font-heading), sans-serif; font-weight: 700; text-align: left; max-width: none; color: inherit; }
+  @media (width < 900px) {
+    .sh-enquiry .sh-picture, .sh-enquiry .sh-photo { display: none; }
+  }
 </style>

@@ -109,6 +109,21 @@
           "#eeeeee"
         ]
       },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#fcf8ef",
+        "tonalRamp": [
+          "#0e0b04",
+          "#242119",
+          "#403d35",
+          "#605d54",
+          "#868379",
+          "#aeaba0",
+          "#d1cec4",
+          "#f1eee4"
+        ]
+      },
       "cloud": {
         "role": "neutral",
         "displayName": "Cloud",
@@ -341,6 +356,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "a88954b4910e5fae040a21bb73567d3885d055dea793ff85782f5f3786623d26"
+    "digest": "344627735ceb466aeccdc04cb73925e4b296d6cdc3376542495388f362b79410"
   }
 }

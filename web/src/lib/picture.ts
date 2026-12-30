@@ -38,8 +38,8 @@ export const STANDARD_PICTURES = {
   contact: { kind: 'contactHero', field: 'img', src: '/assets/uploads/2024/10/Interview-ContactUs.png' },
   safety: { kind: 'safety', field: 'img', src: '/assets/uploads/2024/10/Family2-1.png' },
   home: { kind: 'homeHero', field: 'img', src: '/assets/uploads/2024/10/Family-Home-e1728610237634.png' },
-  /** Behind the title of the home page on a phone, where a computer plays the video. */
-  homePhone: { kind: 'homeHero', field: 'bg', src: '/assets/uploads/2024/10/Hero-Mobile-1-scaled-e1728576191410.jpg' },
+  /** The opening photograph on every screen. */
+  homeLead: { kind: 'homeHero', field: 'bg', src: '/assets/uploads/2026/03/744be7c9db465ec9747282c48204324f05722533.jpg' },
 } as const;
 
 /** A picture with all its sizes, as a section stores it and CmsImage draws it. */

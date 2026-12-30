@@ -1,40 +1,41 @@
 ---
-// icon-item-row: a heading + a grid of coloured icon cards. Each card is a
-// repeater item (icon + title + text + a colour-preset). Layout variants
-// (section background, alt tint, large cards, column count) are set per page.
-// Markup/classes copied from the mirror; data-cms-item / data-cms-field hooks
-// drive the editor.
 import CmsImage from './CmsImage.astro';
 import { background } from '../lib/picture';
 import { VALUE_CARD_STYLES, type ValueCardsData } from '../lib/content';
 type Props = ValueCardsData;
 const { heading = '', cards = [], bg = '', alt = true, large = false, cols = 3 } = Astro.props;
 const palette = (style?: string) => VALUE_CARD_STYLES[style ?? 'navy'] ?? VALUE_CARD_STYLES.navy;
-const sectionClass = ['icon-item-row', alt ? 'alt-background' : ''].filter(Boolean).join(' ');
-const cellClass = `cell medium-6${cols === 3 ? ' large-4' : ''}`;
-const cardClass = `card${large ? ' large' : ''}`;
 ---
-<section class={sectionClass} style={`background-image: ${bg ? background(bg) : "url('')"};`}>
-  <div class="grid-container">
-    <div class="grid-x grid-padding-x grid-padding-y align-center">
-      <div class="cell section-title text-center">
-        <h3 data-cms-field="heading">{heading}</h3>
-      </div>
+<section class:list={['sh-section values', { 'sh-paper': alt, large }]} style={bg ? `background-image: ${background(bg)};` : undefined}>
+  <div class="sh-wrap">
+    <h2 data-cms-field="heading">{heading}</h2>
+    <div class:list={['principles', { thirds: cols === 3 }]}>
       {cards.map((c, i) => (
-        <div class={cellClass} data-cms-item={i}>
-          <div class={cardClass} style={`color:${palette(c.style).color}; background:${palette(c.style).bg}; `}>
-            <div class="card-header">
-              <CmsImage img={c.img} field="img" />
-              <strong class="title" data-cms-field="title">{c.title}</strong>
-            </div>
-            <div class="card-text" data-cms-field="text" set:html={c.text}></div>
+        <div class="principle" data-cms-item={i}>
+          <div class="principle-title">
+            {c.img?.jpg && <div class="symbol" style={`background: ${palette(c.style).bg}`}><CmsImage img={c.img} field="img" sizes="50px" /></div>}
+            <h3 data-cms-field="title">{c.title}</h3>
           </div>
+          <div class="sh-prose" data-cms-field="text" set:html={c.text}></div>
         </div>
       ))}
     </div>
   </div>
-  <svg class="circle-set show-for-large" xmlns="http://www.w3.org/2000/svg" width="211" height="314" viewBox="0 0 211 314" fill="none">
-    <circle class="circle-1" cx="75.1209" cy="125.121" r="104.056" transform="rotate(13.2389 75.1209 125.121)" fill="#DAB527" fill-opacity="0.65"></circle>
-    <circle class="circle-2" cx="132.207" cy="235.004" r="65.1846" transform="rotate(13.2389 132.207 235.004)" fill="#F9A5A2"></circle>
-  </svg>
 </section>
+<style>
+  .values { background-size: cover; background-position: center; }
+  .values h2 { max-width: 32ch; }
+  .principles { display: grid; gap: var(--sh-space-xl) var(--sh-space-section); margin-top: var(--sh-space-xl); }
+  .principle-title { display: flex; align-items: center; gap: var(--sh-space-md); margin-bottom: var(--sh-space-md); }
+  .symbol { display: grid; place-items: center; width: 54px; height: 54px; flex: none; border-radius: var(--sh-radius-field); }
+  .symbol :global(img) { max-width: 40px; max-height: 40px; }
+  .large .symbol { width: 64px; height: 64px; }
+
+  @media (width >= 750px) {
+    .principles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  @media (width >= 1050px) {
+    .principles.thirds { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+</style>

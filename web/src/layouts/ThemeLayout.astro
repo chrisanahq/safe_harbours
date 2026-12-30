@@ -1,5 +1,6 @@
 ---
 import '../styles/tokens.css';
+import '../styles/visitor.css';
 // The public page shell: <head>, header, footer, off-canvas menu, tags and the
 // consent banner, around the page's own content (passed as the default slot).
 // The look comes from the WordPress theme's CSS and JS, self-hosted under
@@ -150,6 +151,7 @@ for (const s of schemas) if (s) jsonLdSchemas.push(s);
     <div class="off-canvas-wrapper">
       <OffCanvasNav path={cleanPath} menu={menus.main} />
       <div class="off-canvas-content" data-off-canvas-content>
+        <ConsentBanner ga4Id={ga4Id} gtmId={gtmId} />
         <SiteHeader path={cleanPath} menu={menus.main} />
         <main class="site-content">
           <div id="content" class:list={['site-content__start', { 'careers-content': name === 'careers' || cleanPath.startsWith('/careers/') }]}>
@@ -159,7 +161,6 @@ for (const s of schemas) if (s) jsonLdSchemas.push(s);
         <SiteFooter path={cleanPath} menu={menus.footer} />
       </div>
     </div>
-    <ConsentBanner ga4Id={ga4Id} gtmId={gtmId} />
     {/* Marketing pixels (Meta / TikTok / LinkedIn / Google Ads), loaded ONLY after
         the visitor accepts (these third-party pixels aren't Consent-Mode aware, so
         we gate them ourselves): load now if consent was already granted, else wait
@@ -211,7 +212,7 @@ for (const s of schemas) if (s) jsonLdSchemas.push(s);
           window.dataLayer.push(Object.assign({ event: name }, data));
           if (window.gtag) window.gtag('event', name, data);
         }
-        var KEY_CTA = /\\/(become-a-foster-parent|book-an-appointment)(\\/|$|\\?)/;
+        var KEY_CTA = /\\/(become-a-foster-parent|book-an-appointment)(\\/|$|\\?|#)/;
         document.addEventListener('click', function (e) {
           var a = e.target && e.target.closest && e.target.closest('a, [data-cta]');
           if (!a) return;

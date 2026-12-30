@@ -1,8 +1,9 @@
 ---
 // Site header: logo, desktop nav (show-for-large), and the off-canvas hamburger
-// toggle (hide-for-large). Markup mirrors the captured theme verbatim so
+// toggle (hide-for-large). Keep the theme selectors so
 // Foundation's off-canvas (data-toggle="offCanvas") and the .site-navigation
 // styles keep working.
+import { site } from '../data/site';
 import SiteNav from './SiteNav.astro';
 import type { NavItem } from '../data/nav';
 
@@ -14,13 +15,14 @@ const { path, menu } = Astro.props;
     <div class="grid-x grid-padding-x align-middle">
       <div class="cell shrink">
         <a href="/" rel="home" class="site-header__logo">
-          <img alt="safe-harbours-logo" class="svg" src="/assets/uploads/2024/10/safe-harbours-logo.svg" decoding="async" loading="eager" />
+          <img alt="Safe Harbours home" class="svg" src="/assets/uploads/2024/10/safe-harbours-logo.svg" decoding="async" loading="eager" />
         </a>
       </div>
       <nav class="site-navigation-container cell show-for-large auto">
         <SiteNav items={menu} ulId="menu-header-menu-2" ulClass="site-navigation" path={path} />
       </nav>
-      <div class="off-canvas__toggle-container cell auto hide-for-large text-right">
+      <div class="off-canvas__toggle-container cell auto hide-for-large">
+        <a class="call-team" href={site.phoneHref} aria-label={`Call Safe Harbours at ${site.phone}`}>Call us</a>
         <button class="off-canvas__toggle" type="button" data-toggle="offCanvas" aria-label="Menu">
           <svg xmlns="http://www.w3.org/2000/svg" width="51" height="26" viewBox="0 0 51 26" fill="none">
             <path d="M49 2L2 2" stroke="#484E5E" stroke-width="3" stroke-linecap="round"></path>

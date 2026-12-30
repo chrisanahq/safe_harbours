@@ -1,26 +1,27 @@
 ---
-// The home "why foster with us" banner: a small line and heading on the left,
-// numbered reasons on the right. Markup and classes match the captured section.
-// The rows must stay direct children of their column: the theme styles
-// `.home .banner .text-row:last-child`.
 import type { ReasonsBannerData } from '../lib/content';
 type Props = ReasonsBannerData;
 const { eyebrow = '', heading = '', reasons = [] } = Astro.props;
 ---
-<section class="banner">
-  <div class="grid-container">
-    <div class="content-wrap">
-      <div class="grid-x grid-padding-x align-middle">
-        <div class="cell medium-6 large-5">
-          {eyebrow && <p class="banner-subtitle"><strong data-cms-field="eyebrow">{eyebrow}</strong></p>}
-          <h2 data-cms-field="heading">{heading}</h2>
+<section class="sh-section sh-dark">
+  <div class="sh-wrap sh-pair">
+    <div class="sh-stack">
+      {eyebrow && <p class="sh-label" data-cms-field="eyebrow">{eyebrow}</p>}
+      <h2 data-cms-field="heading">{heading}</h2>
+    </div>
+    <div class="sh-stack">
+      {reasons.map((r, i) => (
+        <div data-cms-item={i} class:list={[{ 'sh-rule': i > 0 }]}>
+          {r.title && <h3 data-cms-field="title">{r.title}</h3>}
+          <p data-cms-field="text">{r.text}</p>
         </div>
-        <div class="cell medium-6">
-          {reasons.map((r, i) => (
-            <div class="text-row" data-cms-item={i}>{r.title && <Fragment><strong data-cms-field="title">{r.title}</strong><br /></Fragment>}<span data-cms-field="text">{r.text}</span></div>
-          ))}
-        </div>
-      </div>
+      ))}
     </div>
   </div>
 </section>
+<style>
+  .sh-pair { align-items: start; }
+  .sh-stack .sh-label { color: var(--sh-action); }
+  .sh-stack h3 { margin-bottom: var(--sh-space-sm); }
+  .sh-stack .sh-rule { border-color: color-mix(in srgb, var(--sh-cloud) 35%, transparent); }
+</style>

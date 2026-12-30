@@ -109,7 +109,7 @@ describe('the picture library', () => {
     }
     await replaceBlocks('home', 'main', [{ kind: 'homeHero', body: '{}' }]);
     await savePageDraft({ slug: 'spring', title: 'Spring', description: '', noindex: true, inNav: false, blocks: [{ kind: 'cta', body: '{}' }, { kind: 'odd', body: 'not json' }] });
-    expect((await usesOf(STANDARD_PICTURES.homePhone.src)).on).toEqual(['Home']);
+    expect((await usesOf(STANDARD_PICTURES.homeLead.src)).on).toEqual(['Home']);
     expect((await usesOf(STANDARD_PICTURES.cta.src)).on).toEqual(['Spring']);
   });
 
