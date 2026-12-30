@@ -343,6 +343,20 @@ describe('empty search fields, legal pages, internal links, and image alt text',
     expect(hyphenEmail.ok).toBe(true);
     if (hyphenEmail.ok) {
       expect(readAiEdits(answer([edit('search-description', 'Write to team\u2011care@example.org for Ontario foster care information.')]), hyphenEmail.input, 'm')?.edits).toEqual([]);
+      expect(readAiEdits(answer([edit('search-description', 'Write to team@safe\u2011harbours.org for Ontario foster care information.')]), hyphenEmail.input, 'm')?.edits).toEqual([]);
+    }
+    const prefixEmail = parseAiEditsInput({
+      kind: 'page',
+      path: '/contact-us',
+      texts: [
+        { id: 'search-description', where: 'Search description', format: 'line', text: '' },
+        { id: 's0.email', where: 'Email', format: 'line', text: 'Email care@example.org or team9055550100@example.org', fixed: true },
+      ],
+    });
+    expect(prefixEmail.ok).toBe(true);
+    if (prefixEmail.ok) {
+      expect(readAiEdits(answer([edit('search-description', 'Write to team\u2011care@example.org for Ontario foster care information.')]), prefixEmail.input, 'm')?.edits).toEqual([]);
+      expect(readAiEdits(answer([edit('search-description', 'Call 905-555-0100 for Ontario foster care information.')]), prefixEmail.input, 'm')?.edits).toEqual([]);
     }
   });
 

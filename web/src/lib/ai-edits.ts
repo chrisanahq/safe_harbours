@@ -335,15 +335,24 @@ function validLinks(before: string, after: string, allowedPaths?: ReadonlySet<st
 }
 const BLOCK_TAG = /<(?:p|h[1-6]|ul|ol|li|table|blockquote|hr)\b/i;
 
-// Normalize Unicode hyphens/dashes only for phone numbers so emails keep exact characters.
-const normalizeDashes = (s: string): string => s.replace(/[\u2010-\u2015\u2212\ufe58\ufe63\uff0d]/g, '-');
-const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+// Normalize Unicode hyphens/dashes only for phone numbers; match full emails (including Unicode dashes)
+// verbatim first so email spans keep exact characters and cannot leak digits into phone matching.
+const DASH_CHARS = '\u2010-\u2015\u2212\ufe58\ufe63\uff0d';
+const normalizeDashes = (s: string): string => s.replace(new RegExp(`[${DASH_CHARS}]`, 'g'), '-');
+const EMAIL = new RegExp(`[\\w.+${DASH_CHARS}-]+@[\\w${DASH_CHARS}-]+(?:\\.[\\w${DASH_CHARS}-]+)+`, 'g');
 const PHONE = /\+?\d[\d \t().-]{7,}\d/g;
-const contactTokens = (words: string): string[] => [
-  ...(words.match(EMAIL) ?? []).map((e) => e.toLowerCase()),
-  ...(normalizeDashes(words).match(PHONE) ?? []).map((p) => p.replace(/\D/g, '')),
-];
-const contactsIn = (words: string): string => contactTokens(words).sort().join(' ');
+const contactParts = (words: string): { key: string; raw: string }[] => {
+  const out: { key: string; raw: string }[] = [];
+  const withoutEmails = words.replace(EMAIL, (match) => {
+    out.push({ key: match.toLowerCase(), raw: match });
+    return ' ';
+  });
+  for (const match of normalizeDashes(withoutEmails).match(PHONE) ?? []) {
+    out.push({ key: match.replace(/\D/g, ''), raw: match });
+  }
+  return out;
+};
+const contactsIn = (words: string): string => contactParts(words).map((c) => c.key).sort().join(' ');
 
 /** Claude's new wording for a text with formatting, or '' when it isn't one text with words, or its links break the rules. */
 function cleanInline(raw: string, before: string, allowedPaths?: ReadonlySet<string>): string {
@@ -422,8 +431,7 @@ function checkNote(wording: string, { page, notes }: Known, newFact: unknown): s
   if (place) return `“${place}” isn’t on this page. Accept it only if this page should name it.`;
   const known = `${page}\n${notes}`;
   const contacts = new Set(contactsIn(known).split(' ').filter(Boolean));
-  const rawFound = [...(after.match(EMAIL) ?? []), ...(normalizeDashes(after).match(PHONE) ?? [])];
-  const found = rawFound.find((c) => !contacts.has(contactsIn(c))) ?? (newNumber(after, known) || newName(after, known));
+  const found = contactParts(after).find((c) => !contacts.has(c.key))?.raw ?? (newNumber(after, known) || newName(after, known));
   if (found) return `“${found}” isn’t anywhere on this page. Accept it only if you know it’s true.`;
   const fact = cleanPlainText(newFact, 200).replace(/^["“]|["”]$/g, '');
   return fact && !/^(?:none|nothing|n\/a|no)\.?$/i.test(fact) ? `This isn’t on the page yet: “${fact}”. Accept it only if you know it’s true.` : '';
