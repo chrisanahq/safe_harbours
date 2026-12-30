@@ -116,7 +116,7 @@ const menu = block.kind === 'menu' ? menuIn([block]) : null;
   {hero && <Hero lead={hero.lead} heading={hero.heading} intro={hero.intro} bg={hero.bg} variant={hero.variant} questions={Astro.props.questions} complaints={Astro.props.complaints} />}
 
   {row && (
-    <section class:list={['zig-zag no-bg', jobDetail ? 'job-copy job-row' : 'composed-row']}>
+    <section class:list={['zig-zag no-bg', jobDetail ? 'job-copy job-row' : 'sh-section composed-row']}>
       <div class={jobDetail ? undefined : 'grid-container'}>
         <ZigZag reverse={row.reverse} heading={row.heading} body={row.body} img={row.img} />
       </div>
@@ -236,11 +236,15 @@ const menu = block.kind === 'menu' ? menuIn([block]) : null;
      the page, as in the theme's "How it Works": the space is around the group. */
   .composed-heading { padding-top: var(--sh-space-section); }
   .composed-heading .section-title { margin-bottom: 0; padding-inline: 0.9375rem; }
-  .composed-heading h2 { color: var(--sh-text); font-size: clamp(1.7rem, 3vw, 2.55rem); line-height: 1.2; overflow-wrap: anywhere; }
+  .composed-heading h2 { color: var(--sh-text); font-size: clamp(1.7rem, 3vw, 2.55rem); line-height: 1.2; overflow-wrap: anywhere; text-wrap: balance; }
 
   /* Over plain text it stands in the text's own column. */
   .cms-block-wrap:has(+ .cms-block-wrap .composed-text) > .composed-heading .section-title { max-width: var(--sh-measure); margin-inline: auto; padding-inline: 0; }
   .zig-zag.composed-row { padding-block: var(--sh-space-section); }
+  .composed-row .zig-zag-row { padding-block: clamp(1.5rem, 3vw, 2.75rem); }
+  .composed-row .zig-zag-image img { border-radius: var(--sh-radius-panel); box-shadow: none; }
+  .composed-row .zig-zag-content h4 { font-size: clamp(1.35rem, 2vw, 1.875rem); margin-bottom: var(--sh-space-md); }
+  .composed-row .zz-body-rich > * + * { margin-top: var(--sh-space-md); }
   .cms-block-wrap:has(> .composed-heading, > .composed-row) + .cms-block-wrap > .composed-row { padding-top: 0; }
   .cms-block-wrap:has(+ .cms-block-wrap > .composed-row) > .composed-row { padding-bottom: 0; }
 
