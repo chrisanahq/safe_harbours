@@ -16,8 +16,8 @@ const { heading = '', intro = '', featureHeading = '', featureBody = '', img: pi
     {bg && <div class="sh-photo" data-cms-field="bg" style={`background-image: ${background(bg, 1400)}`}></div>}
   </div>
   <svg aria-hidden="true" class="shore" viewBox="0 0 1440 90" preserveAspectRatio="none" fill="none">
-    <path d="M0 44C320 148 768 -52 1130 33S1440 0 1520 10V90H0Z" fill="var(--sh-surface)" />
-    <path d="M796 19C1058 -15 1222 131 1500 31" stroke="var(--sh-action)" stroke-width="6" stroke-linecap="round" />
+    <path d="M0 44C300 136 568 18 796 18C1024 18 1232 127 1440 51V90H0Z" fill="var(--sh-surface)" />
+    <path d="M796 18C1024 18 1232 127 1440 51" stroke="var(--sh-action)" stroke-width="6" stroke-linecap="round" />
   </svg>
 </section>
 <section class="sh-section eligibility">
@@ -49,11 +49,12 @@ const { heading = '', intro = '', featureHeading = '', featureBody = '', img: pi
 )}
 
 <style>
-  .welcome { position: relative; padding-bottom: calc(var(--section-space) + 3vw); }
+  .welcome { position: relative; padding-bottom: calc(var(--section-space) + min(3vw, 3rem)); }
   .welcome .sh-pair { gap: clamp(1.5rem, 3vw, 3.75rem); }
-  .welcome h1 { max-width: 17ch; text-wrap: pretty; }
+  .welcome h1 { max-width: 17ch; font-size: clamp(2.1rem, 4.15vw, 3.25rem); }
   .welcome .sh-photo { aspect-ratio: 1.28; background-position: 73% center; border-radius: 40% var(--sh-radius-panel) 40% var(--sh-radius-panel); }
   .shore { position: absolute; left: 0; bottom: -1px; width: 100%; height: clamp(28px, 6vw, 96px); pointer-events: none; }
+  .eligibility .sh-pair { align-items: start; }
   .eligibility h2 { max-width: 14ch; }
   .eligibility a { display: inline-block; }
   .eligibility dl { margin: 0; font-size: inherit; }
@@ -61,7 +62,10 @@ const { heading = '', intro = '', featureHeading = '', featureBody = '', img: pi
   .eligibility dd + dt { border-top: 1px solid var(--sh-line); padding-top: 1rem; margin-top: 1rem; }
 
   @media (width < 800px) {
+    .welcome h1 { font-size: clamp(1.875rem, 8.5vw, 2.5rem); }
     .welcome .sh-photo { aspect-ratio: 1.65; border-radius: 4rem 1rem; }
+    .eligibility .sh-pair { gap: var(--sh-space-lg); }
     .eligibility h2 { max-width: none; }
+    .eligibility a { margin-top: var(--sh-space-sm); }
   }
 </style>

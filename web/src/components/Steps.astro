@@ -27,7 +27,17 @@ const numbered = !sectionClass.split(/\s+/).includes('no-numbers');
   .application-steps ol { padding: 0; list-style: none; }
   .application-steps li { display: flex; gap: var(--sh-space-lg); align-items: start; }
   .application-steps li + li { margin-top: var(--sh-space-lg); }
-  .application-steps span { color: var(--sh-text); font: 700 1.6rem/1.2 var(--sh-font-heading), sans-serif; border-bottom: 4px solid var(--sh-action); }
+
+  .application-steps li > span {
+    flex: none;
+    min-width: 2ch;
+    text-align: center;
+    color: var(--sh-text);
+    font: var(--sh-weight-heading) 1.4rem/1.35 var(--sh-font-heading), sans-serif;
+    font-variant-numeric: tabular-nums;
+    border-bottom: 4px solid var(--sh-action);
+  }
+
   .application-steps :global(picture) { width: 180px; flex: none; margin-inline-start: auto; }
   .application-steps :global(img) { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--sh-radius-field); }
   .application-steps li:not(.reverse) :global(picture) { order: -1; margin: 0; }

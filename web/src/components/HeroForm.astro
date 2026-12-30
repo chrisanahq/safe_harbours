@@ -54,13 +54,25 @@ const { heading = '', intro = '', bg = '' } = Astro.props;
 </section>
 
 <style>
-  .sh-sheet .sh-choice > label { min-height: 44px; padding-inline-end: var(--sh-space-md); margin-bottom: 0; }
+  .sh-sheet .sh-choice > label {
+    min-height: 44px;
+    margin: var(--sh-space-sm) var(--sh-space-sm) 0 0;
+    padding-inline: var(--sh-space-md);
+    border: 1px solid var(--sh-line);
+    border-radius: var(--sh-radius-field);
+    gap: var(--sh-space-sm);
+  }
+
+  .sh-sheet .sh-choice > label:hover { border-color: var(--sh-text); }
+  .sh-sheet .sh-choice > label:has(:checked) { border-color: var(--sh-text); background: var(--sh-paper); }
+  .sh-sheet .sh-choice > label:has(:focus-visible) { outline: 2px solid var(--sh-text); outline-offset: 2px; }
   .sh-sheet .sh-choice > legend { margin: 0; line-height: 1.4; }
   .sh-sheet .sh-choice { padding: 0; }
   .sh-sheet h3 { margin: 0 0 var(--sh-space-md); }
   .sh-sheet .sh-prose { margin-bottom: var(--sh-space-lg); }
   .sh-sheet .sh-prose p { margin: var(--sh-space-sm) 0; }
-  .sh-sheet .sh-choice input { accent-color: var(--sh-navy); }
+  .sh-sheet .sh-choice input[type="radio"] { accent-color: var(--sh-text); }
+  .sh-sheet .sh-choice label:has(:focus-visible) input { box-shadow: none; }
 
   @media (width < 900px) {
     .sh-enquiry .sh-photo { display: none; }
