@@ -305,6 +305,11 @@ describe('empty search fields, legal pages, internal links, and image alt text',
       texts: [{ id: 's0.body~1', where: 'Body 2', format: 'html', text: 'See <a href="https://www.safeharbours.ca/contact-us">contact us</a> today.', fixed: false }],
     };
     expect(readAiEdits(answer([edit('s0.body~1', 'Read <a href="/contact-us">our team</a> or see <a href="https://www.safeharbours.ca/contact-us">contact us</a> today.')]), absoluteOwn, 'm', '', allowed)?.edits).toEqual([]);
+    const withQuery: AiEditsInput = {
+      ...input,
+      texts: [{ id: 's0.body~1', where: 'Body 2', format: 'html', text: 'See <a href="/contact-us?utm_source=blog">contact us</a> today.', fixed: false }],
+    };
+    expect(readAiEdits(answer([edit('s0.body~1', 'Read <a href="/contact-us">our team</a> or see <a href="/contact-us?utm_source=blog">contact us</a> today.')]), withQuery, 'm', '', allowed)?.edits).toEqual([]);
     const headingInput: AiEditsInput = {
       ...input,
       texts: [{ id: 's0.body~0', where: 'Heading “Our promise”', format: 'html', text: 'Our promise', fixed: false }],
@@ -325,8 +330,20 @@ describe('empty search fields, legal pages, internal links, and image alt text',
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
     expect(readAiEdits(answer([edit('search-description', 'Call Safe Harbours at 905-294-2137 for Ontario foster care information.')]), parsed.input, 'm')?.edits).toHaveLength(1);
-    // Non-breaking hyphens (U+2011) must not let an invented phone number bypass contact validation.
+    // Non-breaking hyphens (U+2011) must not bypass phone checks or rewrite hyphenated emails.
     expect(readAiEdits(answer([edit('search-description', 'Call Safe Harbours at 2137\u2011905\u20112940 for Ontario foster care information.')]), parsed.input, 'm')?.edits).toEqual([]);
+    const hyphenEmail = parseAiEditsInput({
+      kind: 'page',
+      path: '/contact-us',
+      texts: [
+        { id: 'search-description', where: 'Search description', format: 'line', text: '' },
+        { id: 's0.email', where: 'Email', format: 'line', text: 'Email team-care@example.org', fixed: true },
+      ],
+    });
+    expect(hyphenEmail.ok).toBe(true);
+    if (hyphenEmail.ok) {
+      expect(readAiEdits(answer([edit('search-description', 'Write to team\u2011care@example.org for Ontario foster care information.')]), hyphenEmail.input, 'm')?.edits).toEqual([]);
+    }
   });
 
   it('parses altEdits for loaded non-decorative images only and attaches vision content blocks', async () => {
