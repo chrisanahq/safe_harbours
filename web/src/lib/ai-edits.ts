@@ -345,7 +345,7 @@ const contactParts = (words: string): { key: string; raw: string }[] => {
   const out: { key: string; raw: string }[] = [];
   const withoutEmails = words.replace(EMAIL, (match) => {
     out.push({ key: match.toLowerCase(), raw: match });
-    return ' ';
+    return '\n';
   });
   for (const match of normalizeDashes(withoutEmails).match(PHONE) ?? []) {
     out.push({ key: match.replace(/\D/g, ''), raw: match });

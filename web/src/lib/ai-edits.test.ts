@@ -358,6 +358,18 @@ describe('empty search fields, legal pages, internal links, and image alt text',
       expect(readAiEdits(answer([edit('search-description', 'Write to team\u2011care@example.org for Ontario foster care information.')]), prefixEmail.input, 'm')?.edits).toEqual([]);
       expect(readAiEdits(answer([edit('search-description', 'Call 905-555-0100 for Ontario foster care information.')]), prefixEmail.input, 'm')?.edits).toEqual([]);
     }
+    const phoneAroundEmail = parseAiEditsInput({
+      kind: 'page',
+      path: '/contact-us',
+      texts: [
+        { id: 'search-description', where: 'Search description', format: 'line', text: '' },
+        { id: 's0.contact', where: 'Contact', format: 'line', text: 'Call 905-555-0100 (care@example.org) 24 hours a day', fixed: true },
+      ],
+    });
+    expect(phoneAroundEmail.ok).toBe(true);
+    if (phoneAroundEmail.ok) {
+      expect(readAiEdits(answer([edit('search-description', 'Call 905-555-0100 for Ontario foster care information.')]), phoneAroundEmail.input, 'm')?.edits).toHaveLength(1);
+    }
   });
 
   it('parses altEdits for loaded non-decorative images only and attaches vision content blocks', async () => {
