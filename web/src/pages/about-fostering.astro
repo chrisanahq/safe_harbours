@@ -3,15 +3,28 @@
 // authed admin preview (?preview=1).
 export const prerender = false;
 
+import PhotoStory from '../components/PhotoStory.astro';
 import ThemeLayout from '../layouts/ThemeLayout.astro';
 import BlockRenderer from '../components/BlockRenderer.astro';
+import { firstWithItems } from '../lib/blocks';
 import { getBlocksForView } from '../lib/content';
 import { isAuthed } from '../lib/admin';
 
 const preview = Astro.url.searchParams.get('preview') === '1' && await isAuthed(Astro.request);
 const blocks = await getBlocksForView('about-fostering', 'main', preview);
-const faqIndex = blocks.findIndex(block => block.kind === 'faqs');
+const faqIndex = firstWithItems(blocks, 'faqs', 'items');
 ---
 <ThemeLayout name="about-fostering" pageKey="about-fostering" title="About Fostering | Safe Harbours" blocks={blocks} breadcrumbs={[{ name: 'Home', path: '/' }, { name: 'About Fostering', path: '/about-fostering' }]}>
-  {blocks.map((b, i) => <BlockRenderer block={b} index={i} questions={faqIndex >= 0 && i === 0} anchor={i === faqIndex ? 'questions' : undefined} />)}
+  {blocks.map((b, i) => (<>
+    {i === faqIndex && <PhotoStory story="evening" />}
+    <BlockRenderer block={b} index={i} anchor={i === faqIndex ? 'questions' : undefined}>
+      {faqIndex >= 0 && i === 0 && (
+        <div class="sh-actions">
+          <a href="#evening">Explore a first evening ↓</a>
+          <a href="#questions">Go to common questions ↓</a>
+          <a href="/contact-us">Ask our team</a>
+        </div>
+      )}
+    </BlockRenderer>
+  </>))}
 </ThemeLayout>

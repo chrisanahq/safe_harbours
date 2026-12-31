@@ -69,8 +69,9 @@ interface Props {
   subHeading?: boolean;
   anchor?: string;
   complaints?: boolean;
-  questions?: boolean;
   fostering?: boolean;
+  walkthrough?: boolean;
+  showStepsLink?: boolean;
   fosteringDay?: boolean;
   bannerTitle?: boolean;
 }
@@ -116,7 +117,7 @@ const resources = block.kind === 'resources' ? parse<ResourcesData>(block.body) 
 const menu = block.kind === 'menu' ? menuIn([block]) : null;
 ---
 <div class="cms-block-wrap" data-cms-block={index} id={Astro.props.anchor}>
-  {hero && <Hero lead={hero.lead} heading={hero.heading} intro={hero.intro} bg={hero.bg} variant={hero.variant} questions={Astro.props.questions} complaints={Astro.props.complaints} />}
+  {hero && <Hero lead={hero.lead} heading={hero.heading} intro={hero.intro} bg={hero.bg} variant={hero.variant} complaints={Astro.props.complaints}><slot /></Hero>}
 
   {row && (jobDetail ? (
     <section class="zig-zag no-bg job-copy job-row">
@@ -175,9 +176,9 @@ const menu = block.kind === 'menu' ? menuIn([block]) : null;
 
   {logos && <Logos heading={logos.heading} logos={logos.logos} />}
 
-  {heroForm && <HeroForm heading={heroForm.heading} intro={heroForm.intro} bg={heroForm.bg} />}
+  {heroForm && <HeroForm showStepsLink={Astro.props.showStepsLink} heading={heroForm.heading} intro={heroForm.intro} bg={heroForm.bg} />}
 
-  {steps && <Steps heading={steps.heading} steps={steps.steps} sectionClass={steps.sectionClass} />}
+  {steps && <Steps walkthrough={Astro.props.walkthrough} heading={steps.heading} steps={steps.steps} sectionClass={steps.sectionClass} />}
 
   {largeList && <LargeList fostering={Astro.props.fostering} heading={largeList.heading} items={largeList.items} label={largeList.label} href={largeList.href} />}
 

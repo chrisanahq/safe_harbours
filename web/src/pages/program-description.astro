@@ -8,5 +8,5 @@ const preview = Astro.url.searchParams.get('preview') === '1' && await isAuthed(
 const blocks = await getBlocksForView('program-description', 'main', preview);
 ---
 <ThemeLayout name="program-description" pageKey="program-description" title="Program Description | Safe Harbours" blocks={blocks} breadcrumbs={[{ name: 'Home', path: '/' }, { name: 'Program Description', path: '/program-description' }]}>
-  {blocks.map((b, i) => <BlockRenderer block={b} index={i} />)}
+  {blocks.map((b, i) => <BlockRenderer walkthrough block={b} index={i} />)}
 </ThemeLayout>

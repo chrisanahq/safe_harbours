@@ -7,11 +7,10 @@ interface Props {
   bg?: string;
   variant?: string;
   complaints?: boolean;
-  questions?: boolean;
 }
-const { lead = '', heading = '', intro = '', bg = '', variant = '', complaints, questions } = Astro.props;
+const { lead = '', heading = '', intro = '', bg = '', variant = '', complaints } = Astro.props;
 ---
-{(heading || lead || intro || bg || complaints || questions) && <section class:list={['sh-section sh-paper spread page-intro', variant]}>
+{(heading || lead || intro || bg || complaints) && <section class:list={['sh-section sh-paper spread page-intro', variant]}>
   <div class="sh-wrap sh-pair">
     <div class="sh-stack">
       {lead && <p class="sh-label" data-cms-field="lead">{lead}</p>}
@@ -23,7 +22,7 @@ const { lead = '', heading = '', intro = '', bg = '', variant = '', complaints, 
         </div>
       )}
       <div class="sh-prose" data-cms-field="intro" set:html={intro}></div>
-      {questions && <div class="sh-actions"><a href="#questions">Go to common questions ↓</a><a href="/contact-us">Ask our team</a></div>}
+      <slot />
     </div>
     {bg && <div class="sh-photo" data-cms-field="bg" style={`background-image: ${background(bg, 1200)}`}></div>}
   </div>

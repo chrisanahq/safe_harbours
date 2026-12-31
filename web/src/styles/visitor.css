@@ -19,6 +19,10 @@
   src: url("/assets/fostering/source-sans-3.woff2") format("woff2");
 }
 
+@media (prefers-reduced-motion: reduce) {
+  html:has(.public-site) { scroll-behavior: auto; }
+}
+
 .public-site { font-family: var(--sh-font-body), sans-serif; color: var(--sh-text); }
 .public-site main :is([id], a, summary, button, input, textarea, select, [tabindex]) { scroll-margin-top: calc(var(--sh-header-height) + 1rem); }
 .public-site #content { scroll-margin-top: var(--sh-header-height); }

@@ -1,0 +1,146 @@
+---
+import { getArticle } from '../lib/articles';
+import { ver } from '../lib/asset-version';
+import { pictureImg } from '../lib/picture';
+import CmsImage from './CmsImage.astro';
+import Direction from './Direction.astro';
+
+interface Props { story: 'evening' | 'work' }
+const { story } = Astro.props;
+const jobGuide = '/resources/working-at-safe-harbours-what-its-like-to-be-a-child-and-youth-worker';
+const { title, moments } = story === 'evening' ? {
+  title: 'A first evening together',
+  moments: [
+    {
+      label: 'Arrival', heading: 'Where can I put my things?',
+      copy: 'A child comes in with a bag. You show them their room, open a drawer and let them decide whether to unpack now or leave it until later.',
+      src: '/assets/uploads/2026/02/foster_worried2.jpg',
+      alt: 'An adult sitting beside a child on a sofa.',
+      link: 'Read about daily life as a foster parent', href: '/resources/what-is-it-like-to-be-a-foster-parent-guide-for-ontario#day-to-day-life'
+    },
+    {
+      label: 'Supper', heading: 'Can I draw while you cook?',
+      copy: 'You clear a spot at the kitchen table. While supper cooks, a child starts drawing a dog. A few minutes later, you know the dog’s name.',
+      src: '/assets/uploads/2026/03/744be7c9db465ec9747282c48204324f05722533.jpg',
+      alt: 'Children drawing together at a table.',
+      link: 'Explore common fostering questions', href: '#questions'
+    },
+    {
+      label: 'Bedtime', heading: 'Can the hall light stay on?',
+      copy: 'You leave the light on and the door open a little. If settling in is hard, you can call the Safe Harbours team, even late at night.',
+      src: '/assets/uploads/2025/10/compensation.jpg',
+      alt: 'A child and an adult reading a picture book together.',
+      link: 'See how we support families', href: '/our-impact'
+    }
+  ]
+} : {
+  title: 'A day as a child and youth worker',
+  moments: [
+    {
+      label: 'Morning', heading: 'What would make school easier today?',
+      copy: 'A young person is worried about walking into class. You might practise what to say to the teacher, then make a plan together for the first few minutes.',
+      src: '/assets/uploads/2026/03/035813eebf0eac33b0b47c9d24a3d67deab53f5e.jpg',
+      alt: 'A young person and an adult talking across a desk.',
+      link: 'Read about the role', href: jobGuide + '#what-does-a-day-in-the-life-of-a-cyw-look-like'
+    },
+    {
+      label: 'Afternoon', heading: 'How long will it take to save up?',
+      copy: 'A teenager has a pair of shoes in mind. You sit down with a calculator and work out what they could put aside each week.',
+      src: '/assets/uploads/2026/05/foster-parent-giving-allowance-teenager.jpg',
+      alt: 'A teenager with a laptop and an adult counting money.',
+      link: 'Explore the skills this work takes', href: '/resources/what-does-a-child-and-youth-worker-do'
+    },
+    {
+      label: 'Evening', heading: 'What worked today?',
+      copy: 'That plan for the start of school helped. You share what made a difference with the foster parents and the care team so they can try it again tomorrow.',
+      src: '/assets/uploads/2026/03/3f418b7c87d1a812cf20290b21a59a2e2d9e5b91-scaled.jpg',
+      alt: 'A family talking with a visitor at home.',
+      link: 'See current openings', href: '#job_list'
+    }
+  ]
+};
+
+// Leave visitors a useful route if an editor takes a linked guide offline.
+await Promise.all(moments.map(async moment => {
+  if (!moment.href.startsWith('/resources/')) return;
+  const slug = moment.href.slice('/resources/'.length).split('#')[0];
+  if (!(await getArticle(slug))) {
+    moment.href = '/resources';
+    moment.link = 'Browse resources';
+  }
+}));
+---
+<section class="sh-section sh-dark story" id={story} aria-labelledby={story + '-title'}>
+  <header>
+    <h2 class="sh-label" id={story + '-title'}>{title}</h2>
+    <div class="picker" role="tablist" aria-labelledby={story + '-title'} hidden>
+      {moments.map(({ label }, i) => (
+        <button type="button" role="tab" id={story + '-tab-' + i} aria-controls={story + '-panel-' + i}>{label}</button>
+      ))}
+    </div>
+  </header>
+  <div class="moments">
+    {moments.map((moment, i) => (
+      <div class="moment" id={story + '-panel-' + i}>
+        <CmsImage img={pictureImg(moment.src, undefined, undefined, moment.alt)} sizes="(min-width: 800px) 50vw, 100vw" />
+        <div class="copy">
+          <h3>{moment.heading}</h3>
+          <p>{moment.copy}</p>
+          <a href={moment.href}>{moment.link} <Direction /></a>
+        </div>
+      </div>
+    ))}
+  </div>
+</section>
+<script src={ver('/assets/fostering/story.js')} defer is:inline></script>
+
+<style>
+  .sh-section.story { position: relative; padding-block: 0; }
+  .story header, .copy { padding: var(--section-space) var(--sh-gutter); }
+  .story header { padding-bottom: var(--sh-space-lg); }
+  .story .sh-label { color: var(--sh-action); }
+  .picker:not([hidden]) { display: flex; margin-top: var(--sh-space-md); }
+
+  .picker button {
+    color: inherit;
+    cursor: pointer;
+    flex: 1;
+    padding: 0.8rem 0.1rem;
+    min-height: 48px;
+    font: 600 clamp(0.95rem, 1.32vw, 1.15rem)/1.35 var(--sh-font-body), sans-serif;
+    border-bottom: 3px solid var(--sh-slate);
+  }
+
+  .picker button:hover { border-color: currentcolor; }
+  .picker [aria-selected="true"] { color: var(--sh-action); border-color: currentcolor; }
+  .copy { padding-top: var(--sh-space-xl); }
+  .copy h3 { font-size: var(--sh-section-title); line-height: 1.12; }
+  .copy p { margin-block: var(--sh-space-md); max-width: 42ch; }
+  .copy a { display: inline-flex; gap: var(--sh-space-sm); align-items: center; min-height: 44px; }
+  .copy :global(svg) { width: 1.2em; flex: none; color: var(--sh-action); }
+  .story :global(img) { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 38%; }
+
+  /* Keep the tallest caption's space when switching moments. */
+  .ready .moments { display: grid; }
+  .ready .moment { grid-area: 1 / 1; }
+  .moment[inert] { visibility: hidden; }
+
+  @media (width >= 800px) {
+    .story header, .copy { margin-left: 50%; }
+    .story:not(.ready) .moment { position: relative; }
+    .story :global(picture) { position: absolute; inset: 0 50% 0 0; }
+    .story:not(.ready) header { margin: 0; }
+  }
+
+  @media (width < 800px) {
+    .story :global(picture) { display: block; height: min(58vw, 22rem); }
+    .story.ready header { padding-bottom: 0; }
+    .picker button { padding-bottom: 1rem; }
+    .copy { padding-top: var(--sh-space-lg); }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ready .moment { transition: opacity var(--sh-motion-action), visibility var(--sh-motion-action); }
+    .moment[inert] { opacity: 0; }
+  }
+</style>

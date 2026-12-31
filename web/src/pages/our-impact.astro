@@ -11,7 +11,17 @@ import { isAuthed } from '../lib/admin';
 
 const preview = Astro.url.searchParams.get('preview') === '1' && await isAuthed(Astro.request);
 const blocks = await getBlocksForView('our-impact', 'main', preview);
+const support = blocks.findIndex(b => b.kind === 'imageText');
 ---
 <ThemeLayout name="our-story" pageKey="our-impact" title="Our Impact | Safe Harbours" blocks={blocks} breadcrumbs={[{ name: 'Home', path: '/' }, { name: 'Our Impact', path: '/our-impact' }]}>
-  {blocks.map((b, i) => <BlockRenderer block={b} index={i} />)}
+  {blocks.map((b, i) => (
+    <BlockRenderer block={b} index={i} anchor={i === support ? 'support' : undefined}>
+      {i === 0 && (
+        <div class="sh-actions">
+          {support >= 0 && <a href="#support">See everyday examples ↓</a>}
+          <a href="/contact-us">Ask about support</a>
+        </div>
+      )}
+    </BlockRenderer>
+  ))}
 </ThemeLayout>

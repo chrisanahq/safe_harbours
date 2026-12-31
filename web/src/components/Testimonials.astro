@@ -2,6 +2,7 @@
 import type { TestimonialsData } from '../lib/content';
 import Direction from './Direction.astro';
 type Props = TestimonialsData;
+const showPosition = Astro.url.pathname !== '/';
 const { heading = '', items = [] } = Astro.props;
 ---
 {items.length > 0 && (
@@ -22,6 +23,7 @@ const { heading = '', items = [] } = Astro.props;
       {items.length > 1 && (
         <div class="controls" hidden>
           <button type="button" aria-label="Previous testimonial"><Direction way="previous" /></button>
+          {showPosition && <span aria-hidden="true">1 / {items.length}</span>}
           <button type="button" aria-label="Next testimonial"><Direction /></button>
         </div>
       )}
@@ -34,6 +36,7 @@ const { heading = '', items = [] } = Astro.props;
   for (const section of document.querySelectorAll('.voices')) {
     if (preview) continue;
     const controls = section.querySelector<HTMLElement>('.controls');
+    const position = controls?.querySelector('span');
     if (!controls) continue;
     const quotes = section.querySelectorAll('figure');
     let current = 0;
@@ -44,6 +47,7 @@ const { heading = '', items = [] } = Astro.props;
         quotes[current].hidden = true;
         current = (current + (index ? 1 : -1) + quotes.length) % quotes.length;
         quotes[current].hidden = false;
+        if (position) position.textContent = (current + 1) + ' / ' + quotes.length;
       });
     });
   }
@@ -56,10 +60,18 @@ const { heading = '', items = [] } = Astro.props;
   .voices:has(.controls:not([hidden])) figure { margin: 0; }
   .voices figcaption { margin-top: var(--sh-space-lg); color: var(--sh-action); }
   .voices strong { margin-right: var(--sh-space-sm); }
-  .controls:not([hidden]) { display: flex; gap: var(--sh-space-md); }
+  .controls:not([hidden]) { display: flex; align-items: center; font-variant-numeric: tabular-nums; gap: var(--sh-space-md); }
   .controls button { display: grid; place-items: center; width: 50px; height: 50px; border: 1px solid; border-radius: 50%; color: inherit; cursor: pointer; }
   .controls button:hover { background: var(--sh-action); color: var(--sh-ink); }
   .controls :global(svg) { width: 26px; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .voices:has(.controls:not([hidden]) span) figure { animation: quote-in var(--sh-motion-action); }
+
+    @keyframes quote-in {
+      from { opacity: 0; transform: translateY(0.35rem); }
+    }
+  }
 
   @media (width < 750px) {
     .voices .sh-wrap { grid-template-columns: 1fr; }

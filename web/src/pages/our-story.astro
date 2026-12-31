@@ -6,12 +6,24 @@ export const prerender = false;
 
 import ThemeLayout from '../layouts/ThemeLayout.astro';
 import BlockRenderer from '../components/BlockRenderer.astro';
+import { firstWithItems } from '../lib/blocks';
 import { getBlocksForView } from '../lib/content';
 import { isAuthed } from '../lib/admin';
 
 const preview = Astro.url.searchParams.get('preview') === '1' && await isAuthed(Astro.request);
 const blocks = await getBlocksForView('our-story', 'main', preview);
+const team = firstWithItems(blocks, 'team', 'members');
+const voices = firstWithItems(blocks, 'testimonials', 'items');
 ---
 <ThemeLayout name="our-story" pageKey="our-story" title="Our Story | Safe Harbours" blocks={blocks} breadcrumbs={[{ name: 'Home', path: '/' }, { name: 'Our Story', path: '/our-story' }]}>
-  {blocks.map((b, i) => <BlockRenderer block={b} index={i} />)}
+  {blocks.map((b, i) => (
+    <BlockRenderer block={b} index={i} anchor={i === team ? 'team' : i === voices ? 'voices' : undefined}>
+      {i === 0 && (team >= 0 || voices >= 0) && (
+        <div class="sh-actions">
+          {team >= 0 && <a href="#team">Meet the team ↓</a>}
+          {voices >= 0 && <a href="#voices">Hear from foster parents ↓</a>}
+        </div>
+      )}
+    </BlockRenderer>
+  ))}
 </ThemeLayout>

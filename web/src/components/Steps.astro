@@ -1,13 +1,17 @@
 ---
 import CmsImage from './CmsImage.astro';
 import type { StepsData } from '../lib/content';
-type Props = StepsData;
+type Props = StepsData & { walkthrough?: boolean };
 const { heading = '', steps = [], sectionClass = '' } = Astro.props;
+const illustrated = Astro.props.walkthrough && steps.length > 1 && steps.every(step => step.img?.jpg);
+// Mixed image positions keep the editor’s per-row layout.
+const sharedSide = illustrated && steps.every(step => !!step.reverse === !!steps[0].reverse);
 const numbered = !sectionClass.split(/\s+/).includes('no-numbers');
 ---
-<section class:list={['sh-section application-steps', sectionClass]}>
+<section class:list={['sh-section application-steps', sectionClass, { illustrated }]}>
   <div class="sh-wrap">
     {heading && <h2 data-cms-field="heading">{heading}</h2>}
+    {sharedSide && <div class:list={['photos', { right: steps[0].reverse }]} aria-hidden="true"></div>}
     <ol role="list">
       {steps.map((s, i) => (
         <li class:list={['sh-rule', { reverse: s.reverse }]} data-cms-item={i}>
@@ -16,7 +20,7 @@ const numbered = !sectionClass.split(/\s+/).includes('no-numbers');
             <h3 data-cms-field="heading">{s.heading}</h3>
             <div class="sh-prose" data-cms-field="body" set:html={s.body}></div>
           </div>
-          <CmsImage img={s.img} field="img" sizes="180px" />
+          <CmsImage img={s.img} field="img" sizes={illustrated ? '(min-width: 800px) 42vw, 100vw' : '180px'} />
         </li>
       ))}
     </ol>
@@ -45,5 +49,89 @@ const numbered = !sectionClass.split(/\s+/).includes('no-numbers');
   @media (width < 800px) {
     .application-steps li { gap: var(--sh-space-md); }
     .application-steps :global(picture) { display: none; }
+  }
+</style>
+
+<script>
+  import { followSections } from '../lib/reading-position';
+
+  // Leave the original photos in their editable rows on small screens and in preview.
+  const wide = matchMedia('screen and (min-width: 800px) and (min-height: 540px)');
+  if (!new URLSearchParams(location.search).has('preview') && 'ResizeObserver' in window) {
+    for (const section of document.querySelectorAll('.application-steps.illustrated')) {
+      const photos = section.querySelector<HTMLElement>('.photos');
+      if (!photos) continue;
+      const rows = [...section.querySelectorAll<HTMLElement>('ol[role="list"] > li[data-cms-item]')];
+      const originals = rows.flatMap(row => [...row.querySelectorAll<HTMLPictureElement>(':scope > picture')]);
+      if (originals.length !== rows.length) continue;
+      let stop: (() => void) | undefined;
+      const layout = () => {
+        stop?.();
+        section.classList.toggle('following', wide.matches);
+        if (!wide.matches) {
+          photos.replaceChildren();
+          rows.forEach(row => row.classList.remove('current'));
+          return;
+        }
+        // Keep the real pictures, including editable descriptions, in reading order.
+        const pictures = originals.map(original => {
+          const copy = original.cloneNode(true) as HTMLPictureElement;
+          copy.removeAttribute('data-cms-field');
+          return copy;
+        });
+        photos.replaceChildren(...pictures);
+        const select = (index: number) => {
+          rows.forEach((row, i) => {
+            const active = i === Math.max(0, index);
+            row.classList.toggle('current', active);
+            pictures[i].classList.toggle('current', active);
+          });
+        };
+        select(0);
+        stop = followSections(rows, () => innerHeight * 0.48, select);
+      };
+      layout();
+      wide.addEventListener('change', layout);
+    }
+  }
+</script>
+
+<style>
+  .illustrated .photos { display: none; }
+
+  @media (width < 800px) {
+    .illustrated ol > li[data-cms-item] { display: grid; grid-template-columns: auto 1fr; column-gap: var(--sh-space-md); }
+    .illustrated li > div:first-child { grid-column: 1 / -1; }
+    .illustrated li[data-cms-item] > :global(picture) { display: block; order: 0; grid-column: 1 / -1; width: 100%; margin: 0; }
+    .illustrated :global(img) { display: block; aspect-ratio: 16 / 9; }
+  }
+
+  .illustrated.lp-section :global(img) { object-fit: contain; object-position: bottom; }
+  .illustrated h3 { font-size: clamp(1.4rem, 2.05vw, 2.15rem); line-height: 1.17; }
+  .illustrated.following .sh-wrap { display: grid; grid-template-columns: 46% minmax(0, 1fr); column-gap: 6%; }
+  .following h2 { grid-column: 1 / -1; }
+  .following .photos.right { order: 1; }
+  .following li > :global(picture) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  .following .photos {
+    display: grid;
+    position: sticky;
+    top: calc(var(--sh-header-height) + 2rem);
+    align-self: start;
+    overflow: hidden;
+    background: var(--sh-paper);
+  }
+
+  .following .photos :global(picture) { grid-area: 1 / 1; width: 100%; margin: 0; opacity: 0; }
+  .following .photos :global(picture.current) { opacity: 1; }
+  .following .photos :global(img) { display: block; aspect-ratio: 5 / 4; height: auto; max-height: 60dvh; object-position: center 35%; }
+  .following li.sh-rule { position: relative; padding-bottom: var(--sh-space-md); }
+  .following li.sh-rule::before { content: ""; position: absolute; inset: -2px 0 auto; height: 4px; background: var(--sh-action); transform-origin: left; transform: scaleX(0); }
+  .following li.current::before { transform: scaleX(1); }
+  .following li > span { border: none; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .following li.sh-rule::before { transition: transform var(--sh-motion-action); }
+    .following .photos :global(picture) { transition: opacity var(--sh-motion-action); }
   }
 </style>

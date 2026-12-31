@@ -3,6 +3,7 @@
 // photo; the articles, the search and category filter over their cards, and the
 // sign-up form are always there. The featured post is the article flagged
 // `featured`, else the newest. Search and category work together on every article.
+import Direction from './Direction.astro';
 import PostCard from './PostCard.astro';
 import { cardMeta } from '../lib/format';
 import type { ResourcesData } from '../lib/content';
@@ -19,6 +20,13 @@ const { featured, grid: gridPosts } = resourcesListing(await listArticles('publi
 // Category options: every distinct category across the listed articles.
 const listed = featured ? [featured, ...gridPosts] : gridPosts;
 const categories = [...new Set(listed.map((a) => a.category).filter(Boolean))].sort();
+
+// Curate starting points only while each guide is in the public listing.
+const questions = [
+  ['Could I be a foster parent?', 'foster-care-eligibility-and-requirements-in-ontario'],
+  ['What would fostering cost?', 'how-much-does-fostering-a-child-cost-in-ontario'],
+  ['What’s it like to work here?', 'working-at-safe-harbours-what-its-like-to-be-a-child-and-youth-worker']
+].filter(([, slug]) => listed.some(article => article.slug === slug));
 
 const featuredHref = featured ? `/resources/${featured.slug}` : '#';
 const searchText = (a: Article) => `${a.title} ${a.excerpt} ${a.category}`;
@@ -41,6 +49,13 @@ const searchText = (a: Article) => `${a.title} ${a.excerpt} ${a.category}`;
         </label>
       </div>
       <p id="res-count" aria-live="polite"></p>
+      {questions.length > 0 && (
+        <nav class="starting-points" aria-label="Common questions">
+          {questions.map(([question, slug]) => (
+            <a href={`/resources/${slug}`}>{question} <Direction /></a>
+          ))}
+        </nav>
+      )}
     </div>
     {bg && <div class="sh-photo" data-cms-field="bg" style={`background-image: ${background(bg)}`}></div>}
   </div>
@@ -113,6 +128,26 @@ const searchText = (a: Article) => `${a.title} ${a.excerpt} ${a.category}`;
 </section>
 
 <style>
+  .starting-points { border-bottom: 1px solid var(--sh-line); }
+  .sh-section .starting-points a {
+    display: flex;
+    align-items: center;
+    gap: var(--sh-space-md);
+    justify-content: space-between;
+    padding-block: 0.7rem;
+    border-top: 1px solid var(--sh-line);
+    font: 400 clamp(1.15rem, 1.55vw, 1.55rem)/1.35 var(--sh-display);
+    text-decoration: none;
+  }
+
+  .starting-points :global(svg) { width: 1.25em; flex: none; }
+  .sh-section .starting-points a:hover { text-decoration: underline; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .starting-points :global(svg) { transition: transform var(--sh-motion-fast); }
+    .starting-points a:is(:hover, :focus-visible) :global(svg) { transform: translateX(0.3em); }
+  }
+
   .filters { display: grid; gap: var(--sh-space-md); grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
   .filters label { font: inherit; font-weight: 600; color: inherit; }
   .filters :is(input, select) { margin: 0; min-height: 52px; height: auto; padding: 0.6rem 1.6rem 0.6rem 0.75rem; width: 100%; font: inherit; font-weight: 400; background-color: var(--sh-surface); color: inherit; border: 1px solid var(--sh-slate); border-radius: var(--sh-radius-field); }
@@ -132,6 +167,7 @@ const searchText = (a: Article) => `${a.title} ${a.excerpt} ${a.category}`;
     const search = document.getElementById('res-search');
     const cat = document.getElementById('res-cat');
     const cells = [...document.querySelectorAll('[data-res-card]')];
+    const questions = document.querySelector('.starting-points');
     const empty = document.getElementById('res-empty');
     const count = document.getElementById('res-count');
     // Titles hold curly quotes; a keyboard types straight ones. Compare them as the same.
@@ -140,6 +176,7 @@ const searchText = (a: Article) => `${a.title} ${a.excerpt} ${a.category}`;
     const apply = () => {
       const q = plain(search.value);
       const c = cat.value;
+      if (questions) questions.hidden = Boolean(q || c);
       let shown = 0;
       for (const cell of cells) {
         const show = (!q || texts.get(cell).includes(q)) && (!c || cell.getAttribute('data-category') === c);
