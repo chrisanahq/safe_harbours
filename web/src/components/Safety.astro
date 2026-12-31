@@ -7,7 +7,7 @@ const { content = '', cards = [], important = '', img: picture = pictureImg(STAN
 ---
 <section class="sh-section">
   <div class="sh-wrap sh-stack">
-    <div class="sh-pair">
+    <div class:list={['sh-pair', { 'sh-safety-cutout': picture.jpg === STANDARD_PICTURES.safety.src }]}>
       <div class="sh-prose" data-cms-field="content" set:html={content}></div>
       {picture.jpg && <div class="sh-picture"><CmsImage img={picture} field="img" sizes="(min-width: 800px) 38vw, 95vw" /></div>}
     </div>

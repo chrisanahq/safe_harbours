@@ -18,7 +18,7 @@ const hasIntro = toPlainText(description) !== '';
 <section class:list={['sh-section sh-paper sh-enquiry', variant]} data-cms-field={bg ? 'bg' : undefined}
   style={bg ? `background-image: linear-gradient(var(--wash), var(--wash)), ${background(bg)}` : undefined}>
   <div class="sh-wrap sh-pair">
-    <div class="sh-stack">
+    <div class:list={['sh-stack', { 'sh-contact-cutout': picture.jpg === STANDARD_PICTURES.contact.src }]}>
       {subHeading
         ? <h2 class="hero-subheading" data-cms-field="heading">{heading}</h2>
         : <h1 data-cms-field="heading">{heading}</h1>}
@@ -37,7 +37,7 @@ const hasIntro = toPlainText(description) !== '';
       <h2>Ask our team a question</h2>
       <p>Whether you’re exploring fostering or need help with something else, tell us what’s on your mind.</p>
       <p class="required-note">Fields marked * are required.</p>
-      <form class="sh-form" data-endpoint="/api/contact" data-role="Website contact" data-success="Thanks for reaching out. A member of our team will be in touch soon." novalidate>
+      <form class="sh-form sh-contact" data-endpoint="/api/contact" data-role="Website contact" data-success="Thanks for reaching out. A member of our team will be in touch soon." novalidate>
         <div class="sh-form-row">
           <TextField label="First Name" id="c-first" name="first" maxlength={80} autocomplete="given-name" />
           <TextField label="Last Name" id="c-last" name="last" maxlength={80} autocomplete="family-name" />
