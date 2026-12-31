@@ -2,13 +2,14 @@
 name: Safe Harbours
 description: Public website and editing console for an Ontario treatment foster care agency
 colors:
-  navy: "#394254"
+  navy: "#303c51"
   slate: "#484e5e"
-  ink: "#2a2f39"
+  ink: "#252f40"
   gold: "#ffc700"
   coral: "#f7908c"
   deep-coral: "#c0392b"
   white: "#fff"
+  cream: "#fffaf1"
   paper: "#fcf8ef"
   cloud: "#e3e7ee"
   line: "#c8ced6"
@@ -18,20 +19,20 @@ colors:
   consent-action: "#c8453f"
 typography:
   section:
-    fontFamily: "Montserrat, sans-serif"
-    fontSize: "66px"
-    fontWeight: 700
+    fontFamily: "Young Serif, Georgia, serif"
+    fontSize: "clamp(1.85rem, 3.25vw, 3.875rem)"
+    fontWeight: 400
   title:
-    fontFamily: "Montserrat, sans-serif"
-    fontSize: "42px"
-    fontWeight: 700
+    fontFamily: "Young Serif, Georgia, serif"
+    fontSize: "clamp(2.25rem, 4.55vw, 5.25rem)"
+    fontWeight: 400
   subtitle:
-    fontFamily: "Montserrat, sans-serif"
-    fontSize: "32px"
-    fontWeight: 700
+    fontFamily: "Young Serif, Georgia, serif"
+    fontSize: "clamp(1.17rem, 1.65vw, 1.45rem)"
+    fontWeight: 400
   body:
     fontFamily: "Source Sans 3, sans-serif"
-    fontSize: "18px"
+    fontSize: "clamp(1.125rem, 1.4vw, 1.375rem)"
     fontWeight: 400
     lineHeight: 1.55
   label:
@@ -45,10 +46,10 @@ typography:
     lineHeight: 1
 rounded:
   control: "8px"
-  field: "10px"
-  action: "1.625rem"
-  card: "27px"
-  panel: "29px"
+  field: "4px"
+  action: "4px"
+  card: "0"
+  panel: "0"
   pill: "999px"
 spacing:
   xs: "0.25rem"
@@ -57,7 +58,7 @@ spacing:
   lg: "1.5rem"
   xl: "2rem"
   section: "3.4rem"
-  gutter: "24px"
+  gutter: "clamp(20px, 6.4vw, 7rem)"
 components:
   button-primary:
     backgroundColor: "{colors.gold}"
@@ -90,7 +91,7 @@ components:
 
 Visitors often arrive with a personal question about fostering. Give them a calm place to read, a clear next step and room to change their minds. Keep the lighthouse visible and use photographs that respect the dignity of children and families.
 
-The public site pairs large headings and rounded shapes with familiar language. The editing console shares the typefaces and slate colour. Its compact lists and status colours help editors distinguish a draft from a published page.
+The public site follows a day in the life of a foster family. Pair large serif headings with family photography, a warm paper background and short invitations to talk. The editing console retains its own slate palette and compact controls. Its lists and status colours help editors distinguish a draft from a published page.
 
 - Dark text on light reading surfaces
 - Gold for the main action and coral for an alternative
@@ -104,7 +105,7 @@ Pair `--sh-text` with warm `--sh-paper` for introductions and enquiry pages. Use
 
 ## Typography
 
-Use Montserrat for headings and action labels. Source Sans 3 carries paragraphs and field labels. Keep paragraphs within `--sh-measure` where possible. The heading sizes are desktop references. Allow smaller headings and natural wrapping on a phone. Choose heading levels by document structure.
+Use Young Serif at weight 400 for display headings and quotations. Use Montserrat for navigation, actions and time labels. Source Sans 3 carries paragraphs and field labels. Public fonts are self-hosted with their SIL licences in [fostering](web/public/assets/fostering). Keep paragraphs within `--sh-measure` where possible. Allow smaller headings and natural wrapping on a phone. Choose heading levels by document structure.
 
 ## Layout
 
@@ -112,11 +113,11 @@ The inherited Foundation grid changes at 40em and 64em and has an 80rem maximum.
 
 ## Elevation & Depth
 
-Use whitespace and a dividing line for lists. The resource card casts `--sh-shadow-card`, which deepens to `--sh-shadow-card-hover` on hover or focus. Raised feature panels use `--sh-shadow-panel`. Editor panels use `--sh-shadow-subtle`. Keep the field focus ring visible.
+Use whitespace and a dividing line for lists. Resource summaries use a full-width photo and a fine rule. Underline the title on hover and show the focus outline on the whole link. Editor panels use `--sh-shadow-subtle`. Keep the field focus ring visible.
 
 ## Shapes
 
-Match the top corners of a card image to the card. Use the field radius for inputs, the action radius for links styled as buttons and the smaller control radius for compact editor controls. Reserve fully rounded pills for short labels.
+Place a photograph flush against its section boundaries. Anchor cutout portraits to the bottom edge. Keep logos and guide covers uncropped. Use the field radius for inputs, the action radius for links styled as buttons and the smaller control radius for compact editor controls. Reserve fully rounded pills for short labels.
 
 ## Components
 
@@ -124,7 +125,9 @@ Open `/design-system` in development to try the actual components. [The CSS guid
 
 - **ActionLink** takes a destination and an optional secondary variant. Keep its accessible name specific. Use a native button for an action on the current page.
 - **TextField** pairs a visible label with a text, telephone or email input in a `.sh-form`. Supply a unique ID, the submitted name and a length limit. Required fields include a linked error message. Keep the message beside the field when validation fails.
-- **SiteNav** uses the current path to identify the active link. Preserve the current page announcement, menu order and keyboard access.
+- **SiteHeader** groups published menu links under Fostering, Our agency and Resources. Keep the final menu link prominent. **SiteNav** draws the footer links.
+- **FosteringDay** leads the home introduction. Keep the clock controls visible on shallow screens and provide manual navigation with reduced motion. The light and cat tail play once per pass. School pickup choices stay in the browser.
+- **Testimonials** shows one quote and its attribution at a time. Leave all quotes readable without scripts and in editing previews.
 - **PostCard** links the whole image, title, excerpt and date to one resource. Keep the title meaningful on its own.
 - **Faqs** groups short questions. Both layouts use native disclosure controls, so the question remains readable while the answer is closed.
 

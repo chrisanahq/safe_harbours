@@ -16,8 +16,8 @@
     "test": "vitest run",
     "lint:js": "eslint .",
     "lint:js:fix": "eslint . --fix",
-    "lint:css": "stylelint \"src/styles/{tokens,visitor}.css\" \"public/assets/a11y-overrides.css\" \"src/**/*.astro\"",
-    "lint:css:fix": "stylelint --fix \"src/styles/{tokens,visitor}.css\" \"public/assets/a11y-overrides.css\" \"src/**/*.astro\"",
+    "lint:css": "stylelint \"src/styles/{tokens,visitor,mast,fostering-day}.css\" \"public/assets/a11y-overrides.css\" \"src/**/*.astro\"",
+    "lint:css:fix": "stylelint --fix \"src/styles/{tokens,visitor,mast,fostering-day}.css\" \"public/assets/a11y-overrides.css\" \"src/**/*.astro\"",
     "lint": "astro check && eslint . && npm run lint:css",
     "lint:fix": "eslint . --fix && npm run lint:css:fix"
   },

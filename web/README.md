@@ -300,7 +300,7 @@ and send no enquiries.
   with the three-quarter column the article layout needs.
 - **`public/assets/a11y-overrides.css`** — our hand-authored CSS, loaded last.
 - **`src/styles/wp-inline-head.html`** — the WordPress inline `<head>` CSS.
-- **Linting:** `npm run lint:css` (stylelint) covers `tokens.css`, `a11y-overrides.css` and the
+- **Linting:** `npm run lint:css` (stylelint) covers the public stylesheets, `a11y-overrides.css` and the
   `<style>` blocks in `.astro` files, except the files listed in
   `.stylelintignore`. It does not cover `src/styles/admin-editor.css`.
 

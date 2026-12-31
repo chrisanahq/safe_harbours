@@ -357,5 +357,14 @@ export const imageVariants: Record<string, number[]> = {
     1024,
     1440,
     1920
+  ],
+  "/assets/uploads/2026/05/foster-parent-ready.jpg": [
+    640
+  ],
+  "/assets/uploads/2026/11/smiling-girl-drawing-with-woman-at-wooden-table-2026-09-22-05-34-07-utc.jpg": [
+    640,
+    1024,
+    1440,
+    1920
   ]
 };

@@ -1,0 +1,203 @@
+---
+import { pictureImg } from '../lib/picture';
+import { ver } from '../lib/asset-version';
+import CmsImage from './CmsImage.astro';
+import Direction from './Direction.astro';
+import '../styles/fostering-day.css';
+
+const scenes = [
+  {
+    src: '/assets/uploads/2025/10/eab76d9f553da936be9cfefd6ce5cef1c9a6d7db-scaled.jpg',
+    alt: 'A child leaning into a morning hug.',
+    time: '7:12 am',
+    title: [
+      'Five more',
+      'minutes?'
+    ],
+    copy: 'Fostering means learning what helps a child start the day. Some mornings, it’s a few extra minutes together.'
+  },
+  {
+    src: '/assets/uploads/2026/11/smiling-girl-drawing-with-woman-at-wooden-table-2026-09-22-05-34-07-utc.jpg',
+    alt: 'A child drawing at the kitchen table with an adult.',
+    time: '3:15 pm',
+    title: [
+      'How was',
+      'school?'
+    ],
+    copy: 'As a foster parent, you may get the whole story a little later, over a snack and a drawing at the kitchen table.'
+  },
+  {
+    src: '/assets/uploads/2025/10/compensation.jpg',
+    alt: 'A child and an adult reading a picture book on a sofa.',
+    time: '8:17 pm',
+    title: [
+      'One more',
+      'page?'
+    ],
+    copy: 'Some nights, fostering means reading the same book for the seventh time and getting all the voices right.'
+  }
+];
+const questions = [
+  {
+    src: '/assets/uploads/2026/03/a269d1361b8e1e75baef9b9df61879030ea1f6ff.jpg',
+    alt: 'An adult holding a smiling child outdoors.',
+    question: 'I’m single?',
+    answer: 'Yes. Let’s talk about your schedule and who you can turn to for support.',
+    label: 'Ask about fostering',
+    href: '/contact-us'
+  },
+  {
+    src: '/assets/uploads/2026/03/bf10a2c2933ae4717c30d69eb45a7ca3c20ab027-scaled.jpg',
+    alt: 'A woman working at home.',
+    question: 'I work full time?',
+    answer: 'Who could help with school pick-up? We’ll talk through your work hours, appointments and family visits with you.',
+    label: 'Talk through your week',
+    href: '/contact-us'
+  },
+  {
+    src: '/assets/uploads/2026/05/foster-parent-ready.jpg',
+    alt: 'Two people playing a board game at home.',
+    question: 'I rent my home?',
+    answer: 'Start with the home you rent or own. We can talk through the space a child would need.',
+    label: 'Explore the process',
+    href: '/become-a-foster-parent'
+  },
+  {
+    src: '/assets/uploads/2024/10/blog-hero-scaled.jpg',
+    alt: 'A woman listening during a conversation.',
+    question: 'I need a break?',
+    answer: 'Ask us about respite care. That could mean a weekend with another foster family or help from a youth worker at home.',
+    label: 'Explore foster family support',
+    href: '/about-fostering'
+  }
+];
+const choices = [
+  {
+    option: 'I could go',
+    heading: 'How about next week?',
+    copy: 'Some weeks include a dentist’s appointment and a visit with the child’s family, both during working hours. Where would those fit in your week?',
+    label: 'Explore a foster parent’s day',
+    href: '/resources/what-is-it-like-to-be-a-foster-parent-guide-for-ontario#day-to-day-life',
+    length: '5 min read'
+  },
+  {
+    option: 'We’d take turns',
+    heading: 'Compare calendars.',
+    copy: 'Pick a week and talk it through together. Who could leave at short notice? What would you do on a day when neither of you could get away?',
+    label: '8 questions to talk through',
+    href: '/resources/how-do-you-know-if-youre-ready-to-be-a-foster-parent',
+    length: '8 min read'
+  },
+  {
+    option: 'I’d need a backup plan',
+    heading: 'Plan for a busy day.',
+    copy: 'Think of your least flexible day. Ask us who could pick up a child that day and what help a youth worker could offer.',
+    label: 'How a youth worker helps',
+    href: '/resources/what-does-a-child-and-youth-worker-do#how-does-a-child-and-youth-worker-support-you-as-a-foster-parent',
+    length: '12 min read'
+  }
+];
+const first = scenes.length - 1;
+---
+<div class="fostering-day">
+  <div class="cover" role="region" aria-labelledby="day-title" aria-roledescription="slideshow">
+    <div class="photo">
+      {scenes.map(({src, alt}, i) => (
+        <div class:list={['frame', { visible: i === first }]} aria-hidden={i !== first}>
+          <CmsImage img={pictureImg(src, undefined, undefined, alt)} loading={i === first ? 'eager' : 'lazy'} fetchpriority={i === first ? 'high' : 'low'} />
+        </div>
+      ))}
+    </div>
+    <div class="lead">
+      <div aria-live="off" aria-atomic="true">
+        {scenes.map(({title, copy}, i) => (
+          <div class="scene" id={`time${i}`} hidden={i !== first}>
+            <p class="headline">{title[0]}<br />{title[1]}</p>
+            <p>{copy}</p>
+          </div>
+        ))}
+      </div>
+      <a href="#questions" class="tap">Could I foster in Ontario? <Direction way="down" /></a>
+    </div>
+    <div class="chapters">
+      <p class="series" id="day-title">Fostering on a Tuesday</p>
+      <div class="chooser" role="group" aria-label="Choose a time of day">
+        {scenes.map(({time}, i) => (
+          <button type="button" class="time" aria-controls={`time${i}`} aria-pressed={i === first}>{time}<i aria-hidden="true"></i></button>
+        ))}
+        <button type="button" class="playback" aria-label="Pause slideshow">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+            <path class="bars" d="M5 3h5v18H5zM14 3h5v18h-5z"/>
+            <path class="play" d="M5 3v18l15-9z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+  <section class="questions" id="questions">
+    <div class="question-title">
+      <h2>Could I foster if…</h2>
+      <a href="/about-fostering#questions" class="jump">All questions<Direction way="out" /></a>
+    </div>
+    <div class="gallery" role="group" aria-label="Choose a question about fostering">
+      {questions.map(({src, alt, question, answer, label, href}, i) => (
+        <article class:list={['panel', { chosen: !i }]}>
+          <CmsImage img={pictureImg(src, undefined, undefined, alt)} sizes="(max-width: 635px) 100vw, 50vw" />
+          <div class="ink">
+            <h3><button class="pick" type="button" aria-expanded={!i} aria-controls={`answer${i}`}>{question}<Direction way="expand" /></button></h3>
+            <div class="answer" id={`answer${i}`} hidden={i !== 0}>
+              <p>{answer}</p>
+              <a href={href} class="jump" data-cta={label}>{label}<Direction way="out" /></a>
+            </div>
+          </div>
+        </article>
+      ))}
+    </div>
+  </section>
+  <section class="night" id="support">
+    {/* Blender street with a transparent overlay for the dark window and a 32-frame tail strip. CC0 landscape assets from Poly Haven. */}
+    <div class="town" aria-hidden="true">
+      <img loading="lazy" width="2880" height="1520" src="/assets/fostering/street.webp" alt="" />
+      <span class="tailbox"><img loading="lazy" class="tail" src="/assets/fostering/cat.webp" alt="" /></span>
+      <img loading="lazy" class="windowlight" src="/assets/fostering/off.webp" alt="" />
+    </div>
+    <div class="afterdark">
+      <h2><span>10:43 pm</span>Who can I call this late?</h2>
+      <p>If a child still can’t settle, you can call us. Safe Harbours foster parents have a dedicated case team and support day or night.</p>
+      <a href="/about-fostering" class="jump">How we support you<Direction /></a>
+    </div>
+  </section>
+  <section class="paths" aria-label="Picture a school day">
+    <h2 class="phone-heading">The school calls<br />at 2 pm.</h2>
+    <div class="schoolyard"><img loading="lazy" alt="" class="comfort" src="/assets/fostering/comfort.webp" /></div>
+    <div class="decide">
+      <div class="turn">
+        <div class="pickup">
+          <h2>The school calls<br />at 2 pm.</h2>
+          <p id="decision">A child in your care feels sick and needs to come home. Who could pick them up?</p>
+          <div class="choices" role="group" aria-labelledby="decision">
+            {choices.map(({option}) => <button type="button">{option}<Direction /></button>)}
+          </div>
+        </div>
+        {choices.map(({heading, copy, label, href, length}) => (
+          <article class="response" hidden>
+            <button type="button" class="back"><Direction way="previous" /> Change my answer</button>
+            <h2 tabindex="-1">{heading}</h2>
+            <p>{copy}</p>
+            <a class="tap" href={href}>{label}<Direction way="out" /></a>
+            <span class="length">{length}</span>
+          </article>
+        ))}
+      </div>
+      <a href="/resources/is-fostering-right-for-you#the-self-assessment-15-questions-to-ask-yourself" class="jump all-prompts">See all 15 questions to ask yourself <Direction way="out" /></a>
+    </div>
+  </section>
+  <section class="talk">
+    <div><h2>What would you ask us?</h2><p>Talk to us about your situation while you’re still deciding.</p></div>
+    <div class="invitations">
+      <a class="tap" data-cta="Ask our team" href="/contact-us">Ask our team <Direction way="out" /></a>
+      <a class="jump" href="/become-a-foster-parent#enquiry">Start a fostering enquiry <Direction way="out" /></a>
+    </div>
+  </section>
+</div>
+<script src={ver('/assets/fostering/day.js')} defer is:inline></script>

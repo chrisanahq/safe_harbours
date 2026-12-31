@@ -8,10 +8,10 @@ interface Props {
 }
 const { title, image, author, minutes } = Astro.props;
 ---
-<section class="sh-section sh-paper">
+<section class="sh-section sh-paper spread">
   <div class="sh-wrap sh-pair">
     <div class="sh-stack">
-      <a href="/resources">← Resources</a>
+      <a class="sh-label" href="/resources">← Resources</a>
       <h1 data-cms-field="title">{title}</h1>
       <p>{author && <Fragment>{author} · </Fragment>}{minutes} min read</p>
     </div>
@@ -19,5 +19,5 @@ const { title, image, author, minutes } = Astro.props;
   </div>
 </section>
 <style>
-  .sh-section h1 { font-size: clamp(1.9rem, 3.5vw, 3rem); }
+  .sh-section h1 { font-size: clamp(2rem, 3.6vw, 4.25rem); }
 </style>

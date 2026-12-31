@@ -7,7 +7,7 @@ const { eyebrow = '', heading = '', body = '', label = '', href = '', ariaLabel 
 const enquiry = normalizePath(href) === '/become-a-foster-parent';
 const spoken = ariaLabel && label && ariaLabel.toLowerCase().includes(label.toLowerCase()) ? ariaLabel : undefined;
 ---
-<section class="sh-section sh-paper">
+<section class="sh-section sh-paper spread">
   <div class="sh-wrap sh-pair">
     {bg && <div class="sh-photo" data-cms-field="bg" style={`background-image: ${background(bg, 1200)}`}></div>}
     <div class="sh-stack">

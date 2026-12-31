@@ -7,16 +7,17 @@ import { replaceBlocks, type FaqsData } from './content';
 import { SCREENING_QUESTIONS } from './enquiry';
 import { STANDARD_PICTURES } from './picture';
 import { publishDraft } from './publish';
-import { seededPages } from './seed-rows';
+import { extractFromBlocks } from './seo-check';
+import { readWeb, seededPages } from './seed-rows';
 
 type Component = Parameters<AstroContainer['renderToResponse']>[0];
-const pages = import.meta.glob<Component>('../pages/{index,about-fostering,become-a-foster-parent,contact-us}.astro', { import: 'default' });
+const pages = import.meta.glob<Component>('../pages/{index,about-fostering,become-a-foster-parent,contact-us,thank-you-fostering}.astro', { import: 'default' });
 const seeds = seededPages();
 beforeEach(() => { Object.assign(env, { DB: testDb().d1 }); });
 afterEach(() => { Reflect.deleteProperty(env, 'DB'); });
 
-async function visit(key: string) {
-  await replaceBlocks(key, 'main', seeds[key]);
+async function visit(key: string, blocks = seeds[key]) {
+  await replaceBlocks(key, 'main', blocks);
   expect((await publishDraft('page', key, '')).ok).toBe(true);
   const route = key === 'home' ? 'index' : key;
   const page = await pages[`../pages/${route}.astro`]();
@@ -25,7 +26,7 @@ async function visit(key: string) {
   const document = readHtml(html);
   expect(document.querySelectorAll('main h1')).toHaveLength(1);
   expect([...document.querySelectorAll('[data-cms-block]')].map(b => b.getAttribute('data-cms-block')))
-    .toEqual(seeds[key].map((_, i) => String(i)));
+    .toEqual(blocks.map((_, i) => String(i)));
   return document;
 }
 
@@ -84,4 +85,70 @@ it('keeps screening separate from general questions and anchors the closing invi
     expect(enquiry.querySelector('input[name="hp"]')).toBeTruthy();
     expect(enquiry.querySelector('button[type="submit"]')?.textContent).toMatch(/^Send my/);
   }
+});
+
+it('keeps the directory and daily scenarios usable with motion disabled', async () => {
+  const doc = await visit('home');
+  for (const name of ['navigation', 'day']) {
+    const script = doc.querySelector(`script[src^="/assets/fostering/${name}.js?v="]`);
+    assert.isOk(script);
+    script.removeAttribute('src');
+    script.textContent = readWeb(`public/assets/fostering/${name}.js`);
+  }
+  const win = openPage(doc.documentElement.outerHTML, window => {
+    Object.assign(window, { matchMedia: () => ({ matches: true }), scrollBy: () => undefined });
+  });
+  try {
+    const page = win.document;
+    const menu = page.querySelector<HTMLButtonElement>('.toggle');
+    assert.isOk(menu);
+    menu.click();
+    expect(menu.getAttribute('aria-expanded')).toBe('true');
+    expect(page.querySelector('#directory:not([hidden]) a[href="/our-impact"]')).toBeTruthy();
+    page.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(page.activeElement).toBe(menu);
+    expect(page.querySelector('#directory[hidden]')).toBeTruthy();
+
+    expect(page.querySelector('.playback')?.getAttribute('aria-label')).toBe('Play slideshow');
+    const times = page.querySelectorAll<HTMLButtonElement>('.time');
+    expect(times).toHaveLength(3);
+    times[2].dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Home' }));
+    expect(page.activeElement).toBe(times[0]);
+    expect(page.querySelector('.scene:not([hidden])')?.id).toBe('time0');
+    expect(page.querySelectorAll('.frame.visible')).toHaveLength(1);
+    expect(page.querySelector('.night.waiting')).toBeNull();
+
+    const picks = page.querySelectorAll<HTMLButtonElement>('.pick');
+    expect(picks).toHaveLength(4);
+    picks[2].click();
+    expect(page.querySelector('.answer:not([hidden])')?.id).toBe(picks[2].getAttribute('aria-controls'));
+    const choices = page.querySelectorAll<HTMLButtonElement>('.choices button');
+    expect(choices).toHaveLength(3);
+    for (const button of choices) {
+      button.click();
+      const answer = page.querySelector('.response:not([hidden])');
+      assert.isOk(answer);
+      expect(page.activeElement).toBe(answer.querySelector('h2'));
+      expect(answer.querySelector('a')?.getAttribute('href')).toMatch(/^\/resources\//);
+      answer.querySelector('button')?.click();
+      expect(page.activeElement).toBe(button);
+    }
+  } finally {
+    win.close();
+  }
+});
+
+it('keeps the story when editors put another section above the home introduction', async () => {
+  const [intro, next, ...rest] = seeds.home;
+  const doc = await visit('home', [next, intro, ...rest]);
+  expect(doc.querySelectorAll('.fostering-day')).toHaveLength(1);
+  expect(doc.querySelector('[data-cms-block="1"] .fostering-day')).toBeTruthy();
+  expect(doc.querySelector('main h1')?.getAttribute('data-cms-field')).toBe('heading');
+  expect(doc.querySelector('.mast .contact')?.textContent.trim()).toBe('Contact Us');
+});
+
+it('uses the same title in the confirmation page and its heading audit', async () => {
+  const key = 'thank-you-fostering';
+  const doc = await visit(key);
+  expect(extractFromBlocks(seeds[key], { path: '/' + key }).h1s).toEqual([doc.querySelector('main h1')?.textContent]);
 });

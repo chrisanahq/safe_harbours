@@ -7,7 +7,7 @@ import tokens from '../styles/tokens.css?raw';
 // a day, which makes already-fixed changes look like live regressions.
 // Worked out once per Worker instance, not on every page render.
 const assetRaw = import.meta.glob<string>(
-  ['../../public/assets/a11y-overrides.css', '../../public/assets/forms.js', '../../public/assets/theme/build/app.css'],
+  ['../../public/assets/a11y-overrides.css', '../../public/assets/forms.js', '../../public/assets/fostering/*.js', '../../public/assets/theme/build/app.css'],
   { query: '?raw', import: 'default', eager: true },
 );
 

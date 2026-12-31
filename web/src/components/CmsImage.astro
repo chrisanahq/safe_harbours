@@ -10,7 +10,7 @@ interface Props {
   sizes?: string;
   loading?: 'lazy' | 'eager';
   /** 'high' for the big photo at the top of a page. */
-  fetchpriority?: 'high';
+  fetchpriority?: 'high' | 'low';
   style?: string;
 }
 const { field, sizes = '100vw', loading = 'lazy', fetchpriority, style } = Astro.props;

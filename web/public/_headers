@@ -16,6 +16,8 @@
 /assets/uploads/*
   Cache-Control: public, max-age=31536000, immutable
 
+/assets/fostering/*
+  Cache-Control: public, max-age=86400
 /assets/theme/*
   Cache-Control: public, max-age=86400
 /assets/plugins/*

@@ -1,36 +1,63 @@
 ---
-// Site header: logo, desktop nav (show-for-large), and the off-canvas hamburger
-// toggle (hide-for-large). Keep the theme selectors so
-// Foundation's off-canvas (data-toggle="offCanvas") and the .site-navigation
-// styles keep working.
+import { normalizePath, type NavItem } from '../data/nav';
 import { site } from '../data/site';
-import SiteNav from './SiteNav.astro';
-import type { NavItem } from '../data/nav';
+import { ver } from '../lib/asset-version';
+import Direction from './Direction.astro';
+import logo from '../../public/assets/uploads/2024/10/safe-harbours-logo.svg?raw';
+import '../styles/mast.css';
 
-interface Props { path: string; menu: NavItem[] }
-const { path, menu } = Astro.props;
+interface Props { path: string; menu: NavItem[]; story?: boolean }
+const { path, menu, story } = Astro.props;
+// Keep editorial order and child links within each column. New destinations
+// belong to the agency column until an editor groups them under another link.
+const contact = menu.at(-1);
+const careers = menu.find(item => item.href === '/careers');
+const apply = menu.find(item => item.href === '/become-a-foster-parent');
+const groups: { title: string; links: { label: string; href: string; rel?: string }[] }[] = [
+  { title: 'Fostering', links: [] },
+  { title: 'Our agency', links: [] },
+  { title: 'Resources', links: [] },
+];
+for (const item of menu) {
+  const key = normalizePath(item.href);
+  const index = key === '/resources' ? 2 : ['/about-fostering', '/become-a-foster-parent'].includes(key) ? 0 : 1;
+  groups[index].links.push(item, ...(item.children ?? []));
+  if (key === '/about-fostering') {
+    groups[2].links.push({ label: 'Common questions', href: '/about-fostering#questions' });
+  }
+  if (key === '/become-a-foster-parent') {
+    if (story) groups[0].links.push({ label: 'Could I foster?', href: '#questions' }, { label: 'Support day and night', href: '#support' });
+    groups[0].links.push({ label: 'Start an enquiry', href: '/become-a-foster-parent#enquiry' });
+  }
+}
+groups[1].links.push({ label: 'Call Safe Harbours', href: site.phoneHref });
+const columns = groups.filter(group => group.links.length);
 ---
-<header class="site-header" role="banner">
-  <div class="grid-container">
-    <div class="grid-x grid-padding-x align-middle">
-      <div class="cell shrink">
-        <a href="/" rel="home" class="site-header__logo">
-          <img alt="Safe Harbours home" class="svg" src="/assets/uploads/2024/10/safe-harbours-logo.svg" decoding="async" loading="eager" />
-        </a>
+<header class="mast">
+  <a class="logo" href="/" aria-label="Safe Harbours home">
+    <Fragment set:html={logo.replaceAll('#394254', '#ffffff').replace('<svg ', '<svg class="logotype" aria-hidden="true" ')} />
+  </a>
+  <nav aria-label="Main" class="navlinks">
+    {columns.map(({title}, i) => (
+      <button aria-expanded="false" aria-controls="directory" type="button" data-group={i}>{title}<Direction way="chevron" /></button>
+    ))}
+    {careers && careers !== contact && <a href={careers.href} class="careers-link">{careers.label}</a>}
+    {apply && apply !== contact && <a href={apply.href} class="apply">{apply.label}</a>}
+  </nav>
+  {contact && <a href={contact.href} class="contact" data-cta={contact.label}>{contact.label}<Direction way="out" /></a>}
+  <button type="button" class="toggle" aria-label="Open site menu" aria-expanded="false" aria-controls="directory"><Direction way="menu" /></button>
+  <nav class="directory" id="directory" aria-label="All pages" hidden>
+    {columns.map(({title,links}) => (
+      <div class="navgroup">
+        <h2>{title}</h2>
+        {links.map(({label,href,rel}) => (
+          <a href={href} rel={rel} aria-current={normalizePath(href) === normalizePath(path) ? 'page' : undefined}>{label}</a>
+        ))}
       </div>
-      <nav class="site-navigation-container cell show-for-large auto">
-        <SiteNav items={menu} ulId="menu-header-menu-2" ulClass="site-navigation" path={path} />
-      </nav>
-      <div class="off-canvas__toggle-container cell auto hide-for-large">
-        <a class="call-team" href={site.phoneHref} aria-label={`Call Safe Harbours at ${site.phone}`}>Call us</a>
-        <button class="off-canvas__toggle" type="button" data-toggle="offCanvas" aria-label="Menu">
-          <svg xmlns="http://www.w3.org/2000/svg" width="51" height="26" viewBox="0 0 51 26" fill="none">
-            <path d="M49 2L2 2" stroke="#484E5E" stroke-width="3" stroke-linecap="round"></path>
-            <path d="M49 13L17 13" stroke="#484E5E" stroke-width="3" stroke-linecap="round"></path>
-            <path d="M49 24L2 24" stroke="#484E5E" stroke-width="3" stroke-linecap="round"></path>
-          </svg>
-        </button>
-      </div>
-    </div>
-  </div>
+    ))}
+    <noscript><a href="#content">Close menu</a></noscript>
+    <button class="fold" type="button" aria-label="Close navigation"><Direction way="close" /></button>
+  </nav>
+  <noscript><a class="fallback" href="#directory">Menu</a></noscript>
 </header>
+<script src={ver('/assets/fostering/navigation.js')} defer is:inline></script>
