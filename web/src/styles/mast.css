@@ -66,7 +66,7 @@
 }
 
 .public-site .logotype {
-  width: 14.1cqw;
+  width: min(13cqw, 168px);
   min-width: 105px;
   height: auto;
 }
@@ -81,7 +81,7 @@
 .public-site .contact,
 .public-site .toggle {
   font:
-    650 var(--small)/1.25 var(--sh-font-heading),
+    650 min(var(--small), 0.9375rem)/1.25 var(--sh-font-heading),
     sans-serif;
   letter-spacing: -0.015em;
 }
@@ -415,7 +415,7 @@
 @media (aspect-ratio >=5/3), (height <=520px) {
   @container (min-width:636px) {
     .public-site {
-      --sh-header-height: clamp(60px, min(8.7cqw, 16svh), 142px);
+      --sh-header-height: clamp(60px, min(7.2cqw, 16svh), 96px);
     }
 
     .public-site .mast .logotype {

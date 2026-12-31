@@ -25,7 +25,7 @@
 .fostering-day .lead .headline {
   font-family: var(--sh-display);
   letter-spacing: -0.025em;
-  font-size: 8.55cqw;
+  font-size: var(--sh-hero-title);
   line-height: 0.98;
   font-weight: 400;
   color: var(--sh-cream);
@@ -660,7 +660,7 @@
   }
 
   .fostering-day .lead .headline {
-    font-size: 15.3cqw;
+    font-size: min(12.8cqw, 3.375rem);
     line-height: 0.985;
   }
 
@@ -838,10 +838,6 @@
 }
 
 @container (max-width:295px) {
-  .fostering-day .lead .headline {
-    font-size: 14cqw;
-  }
-
   .fostering-day .question-title h2 {
     font-size: 7.8cqw;
   }
@@ -911,7 +907,7 @@
     }
 
     .fostering-day .lead .headline {
-      font-size: min(8.55cqw, max(44px, 15.55svh));
+      font-size: min(var(--sh-hero-title), max(44px, 15.55svh));
     }
 
     .fostering-day .lead p:not(.headline) {
@@ -936,7 +932,7 @@
     }
 
     .fostering-day .lead .headline {
-      font-size: min(8.55cqw, max(40px, 20svh - 24px));
+      font-size: min(var(--sh-hero-title), max(40px, 20svh - 24px));
     }
 
     .fostering-day .lead p:not(.headline),
@@ -1559,7 +1555,7 @@
   }
 
   .public-site:has(#consent:not([hidden])) .cover .lead .headline {
-    font-size: min(8.55cqw, max(40px, 14svh - 6px));
+    font-size: min(var(--sh-hero-title), max(40px, 14svh - 6px));
   }
 
   .public-site:has(#consent:not([hidden])) .cover .lead :is(.tap, p:not(.headline)) {
