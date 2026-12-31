@@ -7,7 +7,7 @@
       "navy": {
         "role": "neutral",
         "displayName": "Navy",
-        "canonical": "#394254",
+        "canonical": "#303c51",
         "tonalRamp": [
           "#0a0b0e",
           "#1e2229",
@@ -37,7 +37,7 @@
       "ink": {
         "role": "neutral",
         "displayName": "Ink",
-        "canonical": "#2a2f39",
+        "canonical": "#252f40",
         "tonalRamp": [
           "#0a0b0d",
           "#1f2226",
@@ -213,6 +213,21 @@
           "#ffb7ae",
           "#ffe7e3"
         ]
+      },
+      "cream": {
+        "role": "neutral",
+        "displayName": "Cream",
+        "canonical": "#fffaf1",
+        "tonalRamp": [
+          "#0e0b04",
+          "#242119",
+          "#403d35",
+          "#605d54",
+          "#868379",
+          "#aeaba0",
+          "#d1cec4",
+          "#f1eee4"
+        ]
       }
     },
     "typographyMeta": {
@@ -242,16 +257,6 @@
       }
     },
     "shadows": [
-      {
-        "name": "shadow-card",
-        "value": "6px 6px 20px rgb(0 0 0 / 25%)",
-        "purpose": "Resource card"
-      },
-      {
-        "name": "shadow-card-hover",
-        "value": "8px 8px 25px rgb(0 0 0 / 35%)",
-        "purpose": "Hovered or focused resource"
-      },
       {
         "name": "shadow-panel",
         "value": "5px 5px 22px 0 rgb(0 0 0 / 25%), -2.869px -2.869px 143.474px 0 rgb(255 255 255 / 2%) inset",
@@ -298,7 +303,7 @@
       "refersTo": "button-primary",
       "description": "Mark the main next step.",
       "html": "<a class=\"ds-primary\" href=\"/become-a-foster-parent\">Get Started</a>",
-      "css": ".ds-primary{display:inline-block;min-width:9.375rem;box-sizing:border-box;border:1px solid transparent;text-align:center;text-decoration:none;font:var(--sh-weight-action, 600) var(--sh-size-action, 0.9rem)/1 var(--sh-font-heading, \"Montserrat\"),sans-serif;padding:var(--sh-action-padding, 0.75rem 1.875rem);border-radius:var(--sh-radius-action, 1.625rem);transition:background-color var(--sh-motion-action, 0.25s ease-out),color var(--sh-motion-action, 0.25s ease-out);background:var(--sh-action, #ffc700);color:var(--sh-on-action, #484e5e);}.ds-primary:is(:hover,:focus,:active){background:var(--sh-secondary, #f7908c);color:var(--sh-on-secondary, #2a2f39);}.ds-primary:focus-visible{outline:3px solid var(--sh-text, #394254);outline-offset:4px}"
+      "css": ".ds-primary{display:inline-block;min-width:9.375rem;box-sizing:border-box;border:1px solid transparent;text-align:center;text-decoration:none;font:var(--sh-weight-action, 600) var(--sh-size-action, 0.9rem)/1 var(--sh-font-heading, \"Montserrat\"),sans-serif;padding:var(--sh-action-padding, 0.75rem 1.875rem);border-radius:var(--sh-radius-action, 4px);transition:background-color var(--sh-motion-action, 0.25s ease-out),color var(--sh-motion-action, 0.25s ease-out);background:var(--sh-action, #ffc700);color:var(--sh-on-action, #484e5e);}.ds-primary:is(:hover,:focus,:active){background:var(--sh-secondary, #f7908c);color:var(--sh-on-secondary, #252f40);}.ds-primary:focus-visible{outline:3px solid var(--sh-text, #303c51);outline-offset:4px}"
     },
     {
       "name": "Secondary action",
@@ -306,7 +311,7 @@
       "refersTo": "button-secondary",
       "description": "Link to background information.",
       "html": "<a class=\"ds-secondary\" href=\"/about-fostering\">Learn About Fostering</a>",
-      "css": ".ds-secondary{display:inline-block;min-width:9.375rem;box-sizing:border-box;border:1px solid transparent;text-align:center;text-decoration:none;font:var(--sh-weight-action, 600) var(--sh-size-action, 0.9rem)/1 var(--sh-font-heading, \"Montserrat\"),sans-serif;padding:var(--sh-action-padding, 0.75rem 1.875rem);border-radius:var(--sh-radius-action, 1.625rem);transition:background-color var(--sh-motion-action, 0.25s ease-out),color var(--sh-motion-action, 0.25s ease-out);background:var(--sh-secondary, #f7908c);color:var(--sh-on-secondary, #2a2f39);}.ds-secondary:is(:hover,:focus,:active){background:var(--sh-action, #ffc700);color:var(--sh-on-action, #484e5e);}.ds-secondary:focus-visible{outline:3px solid var(--sh-text, #394254);outline-offset:4px}"
+      "css": ".ds-secondary{display:inline-block;min-width:9.375rem;box-sizing:border-box;border:1px solid transparent;text-align:center;text-decoration:none;font:var(--sh-weight-action, 600) var(--sh-size-action, 0.9rem)/1 var(--sh-font-heading, \"Montserrat\"),sans-serif;padding:var(--sh-action-padding, 0.75rem 1.875rem);border-radius:var(--sh-radius-action, 4px);transition:background-color var(--sh-motion-action, 0.25s ease-out),color var(--sh-motion-action, 0.25s ease-out);background:var(--sh-secondary, #f7908c);color:var(--sh-on-secondary, #252f40);}.ds-secondary:is(:hover,:focus,:active){background:var(--sh-action, #ffc700);color:var(--sh-on-action, #484e5e);}.ds-secondary:focus-visible{outline:3px solid var(--sh-text, #303c51);outline-offset:4px}"
     },
     {
       "name": "Enquiry field",
@@ -314,7 +319,7 @@
       "refersTo": "text-field",
       "description": "Label an email field and connect it to its error message.",
       "html": "<label class=\"ds-label\" for=\"ds-email\">Email <span aria-hidden=\"true\">*</span></label><input class=\"ds-input\" type=\"email\" id=\"ds-email\" required aria-describedby=\"ds-error\"><span class=\"ds-error\" id=\"ds-error\" role=\"alert\"></span>",
-      "css": ".ds-label,.ds-input,.ds-error{display:block;font-family:var(--sh-font-body, \"Source Sans 3\"),sans-serif;color:var(--sh-text, #394254)}.ds-label{font-size:var(--sh-size-label, 0.95rem);font-weight:600;margin-bottom:6px}.ds-input{box-sizing:border-box;width:100%;padding:var(--sh-field-padding, 12px 14px);font-size:1rem;line-height:1.4;background:var(--sh-surface, #fff);border:1px solid var(--sh-field-border, #c9ced8);border-radius:var(--sh-radius-field, 10px);transition:border-color var(--sh-motion-fast, 0.15s ease)}.ds-input:is(:hover,:active,:focus){border-color:var(--sh-field-focus, #f78f8c)}.ds-input:focus-visible{box-shadow:var(--sh-ring-field, 0 0 0 3px rgb(247 143 140 / 35%));outline:3px solid var(--sh-text, #394254);outline-offset:4px}.ds-input[aria-invalid=true]{border-color:var(--sh-field-invalid, #d93025)}.ds-error,.ds-label span{color:var(--sh-error, #c0392b)}"
+      "css": ".ds-label,.ds-input,.ds-error{display:block;font-family:var(--sh-font-body, \"Source Sans 3\"),sans-serif;color:var(--sh-text, #303c51)}.ds-label{font-size:var(--sh-size-label, 0.95rem);font-weight:600;margin-bottom:6px}.ds-input{box-sizing:border-box;width:100%;padding:var(--sh-field-padding, 12px 14px);font-size:1rem;line-height:1.4;background:var(--sh-surface, #fff);border:1px solid var(--sh-field-border, #c9ced8);border-radius:var(--sh-radius-field, 4px);transition:border-color var(--sh-motion-fast, 0.15s ease)}.ds-input:is(:hover,:active,:focus){border-color:var(--sh-field-focus, #f78f8c)}.ds-input:focus-visible{box-shadow:var(--sh-ring-field, 0 0 0 3px rgb(247 143 140 / 35%));outline:3px solid var(--sh-text, #303c51);outline-offset:4px}.ds-input[aria-invalid=true]{border-color:var(--sh-field-invalid, #d93025)}.ds-error,.ds-label span{color:var(--sh-error, #c0392b)}"
     },
     {
       "name": "Resource card",
@@ -322,7 +327,7 @@
       "refersTo": "resource-card",
       "description": "Link the whole summary to one article.",
       "html": "<a class=\"ds-card\" href=\"/resources/getting-started-with-fostering-in-ontario\"><strong>Getting started with fostering in Ontario</strong><p>What to expect from your first conversation.</p></a>",
-      "css": ".ds-card{display:block;font-family:var(--sh-font-body, \"Source Sans 3\"),sans-serif;text-decoration:none;padding:2.5rem 1.25rem .625rem;background:var(--sh-surface, #fff);color:var(--sh-ink, #2a2f39);border-radius:var(--sh-radius-card, 27px);box-shadow:var(--sh-shadow-card, 6px 6px 20px rgb(0 0 0 / 25%))}.ds-card strong{font-family:var(--sh-font-heading, \"Montserrat\"),sans-serif}.ds-card:is(:hover,:focus,:active){box-shadow:var(--sh-shadow-card-hover, 8px 8px 25px rgb(0 0 0 / 35%))}.ds-card:focus-visible{outline:3px solid var(--sh-text, #394254);outline-offset:4px}"
+      "css": ".ds-card{display:block;color:var(--sh-ink, #252f40);font:400 1.125rem/1.55 \"Source Sans 3\",sans-serif;text-decoration:none;padding-block:1rem;border-bottom:1px solid var(--sh-line, #c8ced6)}.ds-card strong{font:400 1.5rem/1.2 \"Young Serif\",Georgia,serif}.ds-card:hover strong{text-decoration:underline}.ds-card:focus-visible{outline:3px solid currentColor;outline-offset:4px}"
     },
     {
       "name": "Compact question",
@@ -330,12 +335,12 @@
       "refersTo": "question",
       "description": "Let visitors expand one answer at a time.",
       "html": "<details class=\"ds-faq\"><summary>How can I ask a question?</summary><p>Use the contact form to reach the team.</p></details>",
-      "css": ".ds-faq{font-family:var(--sh-font-body, \"Source Sans 3\"),sans-serif;color:var(--sh-text, #394254);border-top:1px solid var(--sh-line, #c8ced6)}.ds-faq summary{cursor:pointer;font-weight:var(--sh-weight-heading, 700);padding-block:var(--sh-space-md, 1rem)}.ds-faq summary:is(:hover,:active){text-decoration:underline}.ds-faq summary:focus-visible{outline:3px solid var(--sh-text, #394254);outline-offset:4px}"
+      "css": ".ds-faq{font-family:var(--sh-font-body, \"Source Sans 3\"),sans-serif;color:var(--sh-text, #303c51);border-top:1px solid var(--sh-line, #c8ced6)}.ds-faq summary{cursor:pointer;font-weight:var(--sh-weight-heading, 700);padding-block:var(--sh-space-md, 1rem)}.ds-faq summary:is(:hover,:active){text-decoration:underline}.ds-faq summary:focus-visible{outline:3px solid var(--sh-text, #303c51);outline-offset:4px}"
     }
   ],
   "narrative": {
     "northStar": "The Safe Harbours lighthouse",
-    "overview": "Visitors often arrive with a personal question about fostering. Give them a calm place to read, a clear next step and room to change their minds. Keep the lighthouse visible and use photographs that respect the dignity of children and families.\n\nThe public site pairs large headings and rounded shapes with familiar language. The editing console shares the typefaces and slate colour. Its compact lists and status colours help editors distinguish a draft from a published page.",
+    "overview": "Visitors often arrive with a personal question about fostering. Give them a calm place to read, a clear next step and room to change their minds. Keep the lighthouse visible and use photographs that respect the dignity of children and families.\n\nThe public site follows a day in the life of a foster family. Pair large serif headings with family photography, a warm paper background and short invitations to talk. The editing console retains its own slate palette and compact controls. Its lists and status colours help editors distinguish a draft from a published page.",
     "keyCharacteristics": [
       "Dark text on light reading surfaces",
       "Gold for the main action and coral for an alternative",
@@ -356,6 +361,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "344627735ceb466aeccdc04cb73925e4b296d6cdc3376542495388f362b79410"
+    "digest": "c12122b434cd5c28362f64bb5185ccbd1784c50997363182c6fa4efca91998e0"
   }
 }

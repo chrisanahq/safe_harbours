@@ -4,22 +4,10 @@ import ThemeLayout from '../layouts/ThemeLayout.astro';
 import BlockRenderer from '../components/BlockRenderer.astro';
 import { getBlocksForView } from '../lib/content';
 import { isAuthed } from '../lib/admin';
-import FosteringLinks from '../components/FosteringLinks.astro';
 const preview = Astro.url.searchParams.get('preview') === '1' && await isAuthed(Astro.request);
 const blocks = await getBlocksForView('home', 'main', preview);
-const partners = blocks.findIndex(block => block.kind === 'logos');
-const invitation = partners < 0 ? blocks.length : partners;
+const storyIndex = blocks.findIndex(block => block.kind === 'homeHero');
 ---
 <ThemeLayout name="home" pageKey="home" title="Foster Care Agency in Ontario | Safe Harbours" blocks={blocks}>
-  {blocks.slice(0, invitation).map((b, i) => <BlockRenderer block={b} index={i} />)}
-  <section class="sh-section sh-dark">
-    <div class="sh-wrap sh-pair">
-      <div class="sh-stack">
-        <h2>Let’s talk about fostering</h2>
-        <p>You can ask a question even if you’re still deciding.</p>
-      </div>
-      <FosteringLinks />
-    </div>
-  </section>
-  {blocks.slice(invitation).map((b, i) => <BlockRenderer block={b} index={invitation + i} />)}
+  {blocks.map((b, i) => <BlockRenderer block={b} index={i} fosteringDay={i === storyIndex} />)}
 </ThemeLayout>

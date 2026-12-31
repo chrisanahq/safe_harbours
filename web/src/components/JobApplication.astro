@@ -208,7 +208,7 @@ const mailto = `mailto:${site.recruitmentEmail}?subject=${encodeURIComponent(`Ap
     padding: 0.85rem 1.6rem;
     gap: 0.8rem;
     background: var(--sh-action);
-    border-radius: 2rem;
+    border-radius: var(--sh-radius-action);
     color: #263043;
     line-height: 1.4;
     text-decoration: none;
@@ -237,7 +237,7 @@ const mailto = `mailto:${site.recruitmentEmail}?subject=${encodeURIComponent(`Ap
   .role :global(.job-copy ul) { margin: 0; padding-left: 1.4rem; }
   .role :global(.job-copy li) { margin: 0 0 0.55rem; padding-left: 0.25rem; }
   .reading h2, .role :global(.job-copy h2) { color: inherit; font-size: clamp(1.35rem, 3vw, 1.8rem); margin: 0 0 1rem; line-height: 1.25; }
-  .application { background: #f3f5f7; padding-block: 0.5rem 1.5rem; }
+  .application { background: var(--sh-paper); padding-block: 0.5rem 1.5rem; }
   .application h2 { font-size: clamp(1.8rem, 3.6vw, 2.2rem); }
   .application p { margin-bottom: 0.75rem; }
   .job-form h3 { font-size: 1.3rem; color: inherit; padding-top: 1.5rem; margin: 2rem 0 1.25rem; border-top: 1px solid var(--sh-line); }

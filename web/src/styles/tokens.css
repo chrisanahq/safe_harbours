@@ -67,3 +67,25 @@
   --sh-motion-fast: 0.15s ease;
   --sh-motion-action: 0.25s ease-out;
 }
+
+/* Public editorial surfaces. Keep the same role names in the editing console. */
+.harbours {
+  --sh-navy: #303c51;
+  --sh-ink: #252f40;
+  --sh-cream: #fffaf1;
+  --sh-text: var(--sh-ink);
+  --sh-surface-dark: var(--sh-navy);
+  --sh-display: "Young Serif", georgia, serif;
+  --sh-size-body: clamp(1.125rem, 1.4vw, 1.375rem);
+  --sh-header-height: clamp(68px, 8.7cqw, 142px);
+  --sh-title: clamp(2.25rem, 4.55vw, 5.25rem);
+  --sh-section-title: clamp(1.85rem, 3.25vw, 3.875rem);
+  --sh-content-width: 1320px;
+  --sh-gutter: clamp(20px, 6.4vw, 7rem);
+  --sh-radius-action: 4px;
+  --sh-radius-panel: 0;
+  --sh-radius-field: 4px;
+  --sh-radius-card: 0;
+  --sh-shadow-card: none;
+  --sh-shadow-card-hover: none;
+}

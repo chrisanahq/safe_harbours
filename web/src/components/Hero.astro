@@ -11,7 +11,7 @@ interface Props {
 }
 const { lead = '', heading = '', intro = '', bg = '', variant = '', complaints, questions } = Astro.props;
 ---
-{(heading || lead || intro || bg || complaints || questions) && <section class:list={['sh-section sh-paper page-intro', variant]}>
+{(heading || lead || intro || bg || complaints || questions) && <section class:list={['sh-section sh-paper spread page-intro', variant]}>
   <div class="sh-wrap sh-pair">
     <div class="sh-stack">
       {lead && <p class="sh-label" data-cms-field="lead">{lead}</p>}
@@ -29,7 +29,6 @@ const { lead = '', heading = '', intro = '', bg = '', variant = '', complaints, 
   </div>
 </section>}
 <style>
-  .page-intro .sh-photo { border-radius: var(--sh-radius-panel) 28% var(--sh-radius-panel) 28%; }
   .page-intro .sh-label { font-size: 0.95rem; }
   .page-intro .sh-stack:only-child { max-width: 50rem; }
 </style>

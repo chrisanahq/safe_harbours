@@ -3,41 +3,25 @@ import type { HomeHeroData } from '../lib/content';
 import CmsImage from './CmsImage.astro';
 import FosteringLinks from './FosteringLinks.astro';
 import { background, pictureImg, STANDARD_PICTURES } from '../lib/picture';
-type Props = HomeHeroData;
+import FosteringDay from './FosteringDay.astro';
+type Props = HomeHeroData & { fosteringDay?: boolean };
 const { heading = '', intro = '', featureHeading = '', featureBody = '', img: picture = pictureImg(STANDARD_PICTURES.home.src), bg = `url('${STANDARD_PICTURES.homeLead.src}')` } = Astro.props;
 ---
-<section class="sh-section sh-paper welcome">
-  <div class="sh-wrap sh-pair">
-    <div class="sh-stack">
-      <h1 data-cms-field="heading">{heading}</h1>
-      <div class="sh-prose sh-lead" data-cms-field="intro" set:html={intro}></div>
-      <FosteringLinks />
+<section>
+  {Astro.props.fosteringDay && <FosteringDay />}
+  <div class="sh-section sh-paper spread welcome">
+    <div class="sh-wrap sh-pair">
+      <div class="sh-stack">
+        <h1 data-cms-field="heading">{heading}</h1>
+        <div class="sh-prose sh-lead" data-cms-field="intro" set:html={intro}></div>
+        <FosteringLinks />
+      </div>
+      {bg && <div class="sh-photo" data-cms-field="bg" style={`background-image: ${background(bg, 1400)}`}></div>}
     </div>
-    {bg && <div class="sh-photo" data-cms-field="bg" style={`background-image: ${background(bg, 1400)}`}></div>}
-  </div>
-  <svg aria-hidden="true" class="shore" viewBox="0 0 1440 90" preserveAspectRatio="none" fill="none">
-    <path d="M0 44C300 136 568 18 796 18C1024 18 1232 127 1440 51V90H0Z" fill="var(--sh-surface)" />
-    <path d="M796 18C1024 18 1232 127 1440 51" stroke="var(--sh-action)" stroke-width="6" stroke-linecap="round" />
-  </svg>
-</section>
-<section class="sh-section eligibility">
-  <div class="sh-wrap sh-pair">
-    <div class="sh-stack">
-      <h2>Could I be a foster parent?</h2>
-      <a href="/about-fostering#questions">More questions about fostering</a>
-    </div>
-    <dl>
-      <dt>Can I foster if I’m single?</dt>
-      <dd>Yes. We’ll talk about your schedule and who you can turn to for support.</dd>
-      <dt>What if I work full time?</dt>
-      <dd>Let’s look at how school, appointments and family visits could fit around your work.</dd>
-      <dt>Do I need a bigger home?</dt>
-      <dd>Start with the home you rent or own. We can talk through the space a child would need.</dd>
-    </dl>
   </div>
 </section>
 {(featureHeading || featureBody || picture.jpg) && (
-  <section class="sh-section sh-paper">
+  <section class="sh-section spread">
     <div class="sh-wrap sh-pair">
       {picture.jpg && <div class="sh-picture"><CmsImage img={picture} field="img" sizes="(min-width: 800px) 42vw, 95vw" /></div>}
       <div class="sh-stack">
@@ -47,25 +31,3 @@ const { heading = '', intro = '', featureHeading = '', featureBody = '', img: pi
     </div>
   </section>
 )}
-
-<style>
-  .welcome { position: relative; padding-bottom: calc(var(--section-space) + min(3vw, 3rem)); }
-  .welcome .sh-pair { gap: clamp(1.5rem, 3vw, 3.75rem); }
-  .welcome h1 { max-width: 17ch; font-size: clamp(2.1rem, 4.15vw, 3.25rem); }
-  .welcome .sh-photo { aspect-ratio: 1.28; background-position: 73% center; border-radius: 40% var(--sh-radius-panel) 40% var(--sh-radius-panel); }
-  .shore { position: absolute; left: 0; bottom: -1px; width: 100%; height: clamp(28px, 6vw, 96px); pointer-events: none; }
-  .eligibility .sh-pair { align-items: start; }
-  .eligibility h2 { max-width: 14ch; }
-  .eligibility a { display: inline-block; }
-  .eligibility dl { margin: 0; font-size: inherit; }
-  .eligibility dt { font-size: 1.25rem; margin: 0 0 3px; }
-  .eligibility dd + dt { border-top: 1px solid var(--sh-line); padding-top: 1rem; margin-top: 1rem; }
-
-  @media (width < 800px) {
-    .welcome h1 { font-size: clamp(1.875rem, 8.5vw, 2.5rem); }
-    .welcome .sh-photo { aspect-ratio: 1.65; border-radius: 4rem 1rem; }
-    .eligibility .sh-pair { gap: var(--sh-space-lg); }
-    .eligibility h2 { max-width: none; }
-    .eligibility a { margin-top: var(--sh-space-sm); }
-  }
-</style>

@@ -40,87 +40,6 @@ a.button-secondary {
 .m-h5 { font-size: 20px; line-height: 28px; }
 .m-h6 { font-size: 16px; line-height: 22.4px; }
 
-/* Mobile off-canvas menu polish. SCOPED to mobile only (max-width:1023px) —
-   the desktop nav shares the .site-navigation class inside .off-canvas-wrapper,
-   so these MUST NOT leak to desktop (they did: the chevron landed over text).
-   The off-canvas panel only appears below Foundation's "large" (1024px) breakpoint.
-   The theme spreads items over a full-height flex column (flex-end, 100vh, 32px
-   margins, right-aligned) — tighten to a clean top/left-aligned list. */
-@media screen and (width <= 1023px) {
-  .off-canvas-wrapper .site-navigation {
-    justify-content: flex-start !important;
-    height: auto !important;
-    align-items: stretch !important;
-
-    /* top padding clears the absolutely-positioned logo + close button header */
-    padding: 104px 0 32px !important;
-  }
-
-  .off-canvas-wrapper .site-navigation > li {
-    margin-bottom: 2px !important;
-    height: auto !important;
-  }
-
-  .off-canvas-wrapper .site-navigation a {
-    text-align: left !important;
-    padding: 14px 28px !important;
-  }
-
-  /* Contact Us CTA (last item, a gold pill): it was small (14px) and centered,
-     clashing with the left-aligned 21px items. Make it a prominent left-aligned
-     button with breathing room above. */
-  .off-canvas-wrapper .site-navigation > li:last-child {
-    text-align: left !important;
-    margin-top: 22px !important;
-  }
-
-  .off-canvas-wrapper .site-navigation > li:last-child > a {
-    display: inline-block !important;
-    margin-left: 28px !important;
-    font-size: 1.0625rem !important;
-    padding: 15px 44px !important;
-  }
-
-  /* What sits under an item is always shown: the theme opens it on hover, which a
-     phone doesn't have, so its arrow led nowhere. */
-  .off-canvas-wrapper .site-navigation > li.menu-item-has-children::after { content: none !important; }
-
-  .off-canvas-wrapper .site-navigation .sub-menu {
-    position: static !important;
-    opacity: 1 !important;
-    visibility: inherit !important; /* not "visible": the keyboard would reach it while the panel is closed */
-    transform: none !important;
-    box-shadow: none !important;
-    background: none !important;
-    padding: 0 !important;
-  }
-
-  .off-canvas-wrapper .site-navigation .sub-menu li {
-    margin-bottom: 0 !important;
-    padding: 0 !important; /* the theme adds some on hover, which moved the links under a finger */
-  }
-
-  .off-canvas-wrapper .site-navigation .sub-menu a {
-    display: block !important;
-    color: var(--sh-slate) !important;
-    font-size: 1.0625rem !important;
-    padding: 10px 28px 10px 52px !important;
-  }
-
-  /* The panel moves focus to the logo on open, painting an ugly box around it.
-     The logo is an obvious, large target; drop its focus ring (items keep theirs). */
-  .off-canvas-wrapper .site-header__logo:focus { outline: none; }
-
-  .off-canvas-wrapper a:focus:not(:focus-visible),
-  .off-canvas-wrapper button:focus:not(:focus-visible) { outline: none; }
-}
-
-/* What sits under the last item (the yellow button) opens towards the page, not off its edge. */
-@media screen and (width >= 1024px) {
-  .site-navigation > li:last-child > .sub-menu { inset: 100% 0 auto auto; }
-  .site-navigation > li:last-child:is(:hover, :focus-within) > .sub-menu { transform: none !important; }
-}
-
 /* Contrast: the coral eyebrow labels (.banner-subtitle, e.g. "WHY SAFE
    HARBOURS") were salmon #f78f8b on white = 2.27:1 (fails WCAG AA). Darken to
    an accessible deep coral (~5.4:1). These labels sit only on light sections. */
@@ -346,26 +265,6 @@ a.button-secondary {
 .grid-container:not(.full, .fluid) {
   padding-left: clamp(0.9375rem, 4vw, 2.5rem);
   padding-right: clamp(0.9375rem, 4vw, 2.5rem);
-}
-
-/* Leave the fixed theme navigation above the title and anchor destinations.
-   At the first desktop widths the main menu wraps to a second line. */
-.careers-content {
-  --header-space: 7.6875rem;
-
-  padding-top: var(--header-space);
-}
-
-@media (width < 640px) {
-  .careers-content { --header-space: 6.375rem; }
-}
-
-@media (1024px <= width < 1120px) {
-  .careers-content { --header-space: 8.625rem; }
-}
-
-.careers-content :is(#job_list, #apply, #application-form-top, .sh-field) {
-  scroll-margin-top: calc(var(--header-space) + 1rem);
 }
 
 /* Careers "Current Openings" block. The theme styled #job_list as a fixed 658px

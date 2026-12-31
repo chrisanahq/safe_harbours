@@ -1,5 +1,6 @@
 ---
 import '../styles/tokens.css';
+import '../styles/visitor.css';
 import ActionLink from '../components/ActionLink.astro';
 import TextField from '../components/TextField.astro';
 import SiteNav from '../components/SiteNav.astro';
@@ -12,7 +13,10 @@ const links = ['Colour', 'Type', 'Spacing', 'Components'].map(label => ({
   label, href: '#' + label.toLowerCase(), liClass: 'guide-link',
 }));
 const colours = [
-  ['Navy', 'text', 'Headings and body text'],
+  ['Navy', 'navy', 'Header and footer'],
+  ['Ink', 'ink', 'Headings and body text'],
+  ['Paper', 'paper', 'Introductions'],
+  ['Cream', 'cream', 'Light display text'],
   ['Slate', 'on-action', 'Text on gold'],
   ['Gold', 'action', 'Primary action'],
   ['Coral', 'secondary', 'Secondary action'],
@@ -35,11 +39,10 @@ const article = {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
     <title>Safe Harbours design system</title>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=Source+Sans+3:wght@400;600;700&display=swap" />
     <link rel="stylesheet" href={ver('/assets/theme/build/app.css')} />
     <link rel="stylesheet" href={ver('/assets/a11y-overrides.css')} />
   </head>
-  <body>
+  <body class="harbours public-site">
     <header>
       <div class="wrap mast">
         <a href="/"><img src="/assets/uploads/2024/10/safe-harbours-logo.svg" width="144" height="48" alt="Safe Harbours home" /></a>
@@ -71,9 +74,9 @@ const article = {
         </section>
         <section id="type">
           <h2>Type</h2>
-          <p class="note">Montserrat for headings and actions. Source Sans 3 for paragraphs and labels.</p>
-          <div class="specimen"><code data-token>--sh-size-title</code><div class="sample-title">How fostering works</div></div>
-          <div class="specimen"><code data-token>--sh-size-subtitle</code><div class="sample-subtitle">Your first conversation</div></div>
+          <p class="note">Young Serif for headings. Montserrat for navigation, time labels and actions. Source Sans 3 for paragraphs and labels.</p>
+          <div class="specimen"><code data-token>--sh-title</code><div class="sample-title">How fostering works</div></div>
+          <div class="specimen"><code data-token>--sh-section-title</code><div class="sample-subtitle">Your first conversation</div></div>
           <div class="specimen"><code data-token>--sh-size-body</code><p>Bring your questions about training, time commitments and who you can call for support.</p></div>
         </section>
         <section id="spacing">
@@ -111,7 +114,7 @@ const article = {
       </div>
     </main>
     <script>
-      const tokens = getComputedStyle(document.documentElement);
+      const tokens = getComputedStyle(document.body);
       for (const label of document.querySelectorAll<HTMLElement>('code[data-token]')) {
         const value = tokens.getPropertyValue(label.textContent.trim()).trim();
         if (value) label.dataset.token = value;
@@ -150,18 +153,18 @@ const article = {
   .intro h1 { color: var(--sh-on-dark); font-size: clamp(2rem, 6vw, var(--sh-size-section)); line-height: 1.1; }
   .intro p { max-width: 53ch; margin: var(--sh-space-md) 0 0; color: var(--sh-cloud); }
   .wrap > section { padding-block: var(--sh-space-section); border-bottom: 1px solid var(--sh-line); }
-  .wrap :is(h2, h3), .wrap :global(.job-copy h2) { color: var(--sh-text); line-height: 1.2; margin: 0 0 var(--sh-space-lg); font-size: clamp(1.75rem, 4vw, var(--sh-size-subtitle)); }
+  .wrap :is(h2, h3), .wrap :global(.job-copy h2) { color: var(--sh-text); line-height: 1.2; margin: 0 0 var(--sh-space-lg); font-size: clamp(1.75rem, 4vw, var(--sh-section-title)); }
   .wrap h3 { font-size: 1.25rem; margin-bottom: var(--sh-space-md); }
-  .palette { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--sh-space-md); list-style: none; margin: 0; }
+  .palette { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sh-space-md); list-style: none; margin: 0; }
   .swatch { height: 6rem; margin-bottom: var(--sh-space-sm); border-radius: var(--sh-radius-control); }
   .palette span, .note { font-size: 1rem; line-height: 1.4; }
   code { display: block; padding: 0; border: none; background: none; color: var(--sh-slate); font: 0.84rem/1.8 monospace; overflow-wrap: anywhere; }
   code[data-token]::after { content: attr(data-token); display: block; font-weight: var(--sh-weight-heading); }
   .note:empty { display: none; }
   .specimen, .measure { display: grid; grid-template-columns: 14rem 1fr; align-items: center; gap: var(--sh-space-sm); padding-block: var(--sh-space-sm); }
-  .sample-title, .sample-subtitle { font-family: var(--sh-font-heading), sans-serif; font-weight: var(--sh-weight-heading); line-height: 1.2; overflow-wrap: anywhere; }
-  .sample-title { font-size: var(--sh-size-title); }
-  .sample-subtitle { font-size: var(--sh-size-subtitle); }
+  .sample-title, .sample-subtitle { font-family: var(--sh-display); font-weight: 400; line-height: 1.2; overflow-wrap: anywhere; }
+  .sample-title { font-size: var(--sh-title); }
+  .sample-subtitle { font-size: var(--sh-section-title); }
   .specimen p { margin: 0; color: inherit; font-size: var(--sh-size-body); line-height: var(--sh-leading-body); max-width: var(--sh-measure); }
   .measure span { height: 1rem; background: var(--sh-navy); }
   .examples { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sh-space-xl); margin-bottom: var(--sh-space-xl); }

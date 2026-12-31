@@ -1,0 +1,16 @@
+---
+interface Props { way?: 'next' | 'previous' | 'down' | 'out' | 'expand' | 'close' | 'menu' | 'chevron' }
+const paths = {
+  next: 'M3 12h17m-7-7 7 7-7 7',
+  previous: 'M21 12H4m7-7-7 7 7 7',
+  down: 'M12 3v17M5 13l7 7 7-7',
+  out: 'M5 19 19 5M6 5h13v13',
+  expand: 'M4 12h16M12 4v16',
+  close: 'M5 19 19 5M5 5l14 14',
+  menu: 'M2 6h20M2 12h20M2 18h20',
+  chevron: 'm6 9 6 6 6-6',
+};
+---
+<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+  <path d={paths[Astro.props.way ?? 'next']} />
+</svg>

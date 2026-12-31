@@ -16,7 +16,7 @@
 import { decodeHTML } from 'entities';
 import { site } from '../data/site';
 import { cleanHtmlText } from './article-contents';
-import { BLOCK_SPECS, cleanDate, isBlockKind, type BlockSpec, type FieldSpec, type KindAndBody } from './blocks';
+import { BLOCK_SPECS, cleanDate, confirmationTitle, isBlockKind, type BlockSpec, type FieldSpec, type KindAndBody } from './blocks';
 import { todayInOrg } from './dates';
 import { isClosed, jobOf, jobPostingSchema, jobTitle } from './job-pages';
 import { str } from './json-response';
@@ -294,6 +294,7 @@ export function extractFromBlocks(blocks: KindAndBody[], opts: ExtractBlockOpts)
 
   const job = jobOf(blocks);
   const isJobPage = job !== null;
+  const titleBanner = opts.path === '/thank-you-fostering' ? blocks[confirmationTitle(blocks)] : undefined;
 
   function walkFields(kind: string, fields: FieldSpec[], data: Record<string, unknown>): void {
     // Pair FAQ Q&A inside a repeater item so blank Q or blank A doesn't count as an FAQ.
@@ -384,7 +385,10 @@ export function extractFromBlocks(blocks: KindAndBody[], opts: ExtractBlockOpts)
         // Legacy custom section (`richSection`): extract readable HTML from `body` if present.
         extractFromHtml(str(data.body), acc);
       } else {
-        walkFields(block.kind, spec.fields, data);
+        const fields = block === titleBanner
+          ? spec.fields.map(field => field.n === 'heading' ? { ...field, seo: 'h1' as const } : field)
+          : spec.fields;
+        walkFields(block.kind, fields, data);
       }
       if (block.kind === 'resources' && opts.publishedArticleSlugs) {
         // Count the real published articles shown on /resources (ResourcesIndex.astro).

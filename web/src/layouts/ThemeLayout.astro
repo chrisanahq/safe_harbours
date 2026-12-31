@@ -1,7 +1,7 @@
 ---
 import '../styles/tokens.css';
 import '../styles/visitor.css';
-// The public page shell: <head>, header, footer, off-canvas menu, tags and the
+// The public page shell: <head>, header, footer, tags and the
 // consent banner, around the page's own content (passed as the default slot).
 // The look comes from the WordPress theme's CSS and JS, self-hosted under
 // /assets/theme, so each page still carries that theme's body class and
@@ -11,7 +11,6 @@ import ConsentBanner from '../components/ConsentBanner.astro';
 import SiteHead from '../components/SiteHead.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import SiteFooter from '../components/SiteFooter.astro';
-import OffCanvasNav from '../components/OffCanvasNav.astro';
 import { getSettings } from '../lib/content';
 import { isAuthed } from '../lib/admin';
 import { getMenus, type Menus } from '../lib/menu';
@@ -123,7 +122,7 @@ for (const s of schemas) if (s) jsonLdSchemas.push(s);
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
-    <meta name="theme-color" content="#484e5e" />
+    <meta name="theme-color" content="#303c51" />
     <meta property="og:type" content={ogType} />
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={pageDesc} />
@@ -136,23 +135,17 @@ for (const s of schemas) if (s) jsonLdSchemas.push(s);
     <meta name="twitter:description" content={pageDesc} />
     <meta name="twitter:image" content={ogImageUrl} />
     {jsonLdSchemas.map((schema) => <script type="application/ld+json" set:html={jsonForScript(schema)} is:inline />)}
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,100..900;1,100..900&family=Source+Sans+3:ital,wght@0,200..900;1,200..900&family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap"
-    />
+    <link rel="preload" href="/assets/fostering/young-serif.woff2" as="font" type="font/woff2" crossorigin />
     {meta.styles.map((href: string) => <link rel="stylesheet" href={ver(href)} />)}
     <link rel="stylesheet" href={ver('/assets/a11y-overrides.css')} />
     <SiteHead />
   </head>
   <body class={meta.bodyClass}>
     <a class="a11y-skip-content-link" href="#content">Skip To Content</a>
-    <div class="off-canvas-wrapper">
-      <OffCanvasNav path={cleanPath} menu={menus.main} />
-      <div class="off-canvas-content" data-off-canvas-content>
+    <div class="harbours">
+      <div class="public-site" data-off-canvas-content>
         <ConsentBanner ga4Id={ga4Id} gtmId={gtmId} />
-        <SiteHeader path={cleanPath} menu={menus.main} />
+        <SiteHeader path={cleanPath} menu={menus.main} story={pageKey === 'home' && blocks?.some(b => b.kind === 'homeHero')} />
         <main class="site-content">
           <div id="content" class:list={['site-content__start', { 'careers-content': name === 'careers' || cleanPath.startsWith('/careers/') }]}>
             <slot />

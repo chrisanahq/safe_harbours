@@ -856,6 +856,17 @@ export function cleanBlocks(input: unknown, stored: Set<string>): CleanBlocksRes
   return { ok: true, blocks, notes };
 }
 
+/* The confirmation page can start with an empty hero. Share the fallback
+   with the editor's heading audit so it describes the rendered page. */
+export function confirmationTitle(blocks: KindAndBody[]): number {
+  if (hasEarlierH1(blocks, blocks.length)) return -1;
+  return blocks.findIndex(block => {
+    if (block.kind !== 'banner') return false;
+    const heading = dataIn(block.body)?.heading;
+    return typeof heading === 'string' && !!heading.trim();
+  });
+}
+
 /** True when a section before `index` already renders a main heading (H1). */
 export function hasEarlierH1(blocks: KindAndBody[], index: number, jobDetail = false): boolean {
   for (let i = 0; i < index && i < blocks.length; i++) {

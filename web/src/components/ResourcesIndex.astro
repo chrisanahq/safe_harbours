@@ -23,7 +23,7 @@ const categories = [...new Set(listed.map((a) => a.category).filter(Boolean))].s
 const featuredHref = featured ? `/resources/${featured.slug}` : '#';
 const searchText = (a: Article) => `${a.title} ${a.excerpt} ${a.category}`;
 ---
-<section class="sh-section sh-paper">
+<section class="sh-section sh-paper spread">
   <div class="sh-wrap sh-pair">
     <div class="sh-stack">
       {lead && <p class="sh-label" data-cms-field="lead">{lead}</p>}
@@ -122,12 +122,8 @@ const searchText = (a: Article) => `${a.title} ${a.excerpt} ${a.category}`;
   #res-count { margin-top: var(--sh-space-sm); font-size: 1rem; }
   #res-grid { display: grid; gap: var(--sh-space-xl); grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr)); }
   #res-grid:empty { display: none; }
-  #res-grid :global(.post-card) { margin: 0; font-weight: 400; text-decoration: none; border: 1px solid var(--sh-cloud); box-shadow: var(--sh-shadow-subtle); height: 100%; max-width: 34rem; }
-  #res-grid :global(.post-card .content) { padding: var(--sh-space-lg); }
-  #res-grid :global(.post-card h3) { line-height: 1.3; font-size: 1.3rem; }
   #res-grid :global(.post-card:hover h3), .featured-resource:hover h2 { text-decoration: underline; }
   .sh-section .featured-resource { text-decoration: none; font-weight: 400; }
-  .featured-resource .sh-photo { aspect-ratio: 1.6; }
   #res-clear { font: inherit; color: var(--sh-text); text-decoration: underline; cursor: pointer; padding-block: var(--sh-space-sm); }
 </style>
 

@@ -1,11 +1,12 @@
 ---
 import type { BannerData } from '../lib/content';
-type Props = BannerData;
+type Props = BannerData & { title?: boolean };
+const Heading = Astro.props.title ? 'h1' : 'h2';
 const { heading = '', body = '', shorten = true } = Astro.props;
 ---
 <section class="sh-section">
   <div class:list={['sh-wrap', 'sh-pair', { shorten }]}>
-    <h2 data-cms-field="heading">{heading}</h2>
+    <Heading data-cms-field="heading">{heading}</Heading>
     <div class="sh-prose" data-cms-field="body" set:html={body}></div>
   </div>
 </section>
