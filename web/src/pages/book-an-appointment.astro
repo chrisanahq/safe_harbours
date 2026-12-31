@@ -13,5 +13,5 @@ const preview = Astro.url.searchParams.get('preview') === '1' && await isAuthed(
 const blocks = await getBlocksForView('book-an-appointment', 'main', preview);
 ---
 <ThemeLayout name="book-an-appointment" pageKey="book-an-appointment" title="Book an Appointment | Safe Harbours" blocks={blocks} breadcrumbs={[{ name: 'Home', path: '/' }, { name: 'Book an Appointment', path: '/book-an-appointment' }]}>
-  {blocks.map((b, i) => <BlockRenderer block={b} index={i} subHeading={hasEarlierH1(blocks, i)} />)}
+  {blocks.map((b, i) => <BlockRenderer walkthrough block={b} index={i} subHeading={hasEarlierH1(blocks, i)} />)}
 </ThemeLayout>

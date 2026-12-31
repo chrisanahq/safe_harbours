@@ -856,6 +856,15 @@ export function cleanBlocks(input: unknown, stored: Set<string>): CleanBlocksRes
   return { ok: true, blocks, notes };
 }
 
+/** Jump links skip sections whose last item an editor has removed. */
+export function firstWithItems(blocks: KindAndBody[], kind: BlockKind, field: string): number {
+  return blocks.findIndex(block => {
+    if (block.kind !== kind) return false;
+    const items = dataIn(block.body)?.[field];
+    return Array.isArray(items) && items.length > 0;
+  });
+}
+
 /* The confirmation page can start with an empty hero. Share the fallback
    with the editor's heading audit so it describes the rendered page. */
 export function confirmationTitle(blocks: KindAndBody[]): number {

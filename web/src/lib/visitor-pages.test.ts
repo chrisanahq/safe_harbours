@@ -11,7 +11,7 @@ import { extractFromBlocks } from './seo-check';
 import { readWeb, seededPages } from './seed-rows';
 
 type Component = Parameters<AstroContainer['renderToResponse']>[0];
-const pages = import.meta.glob<Component>('../pages/{index,about-fostering,become-a-foster-parent,contact-us,thank-you-fostering}.astro', { import: 'default' });
+const pages = import.meta.glob<Component>('../pages/{index,about-fostering,become-a-foster-parent,contact-us,our-impact,our-story,program-description,book-an-appointment,thank-you-fostering}.astro', { import: 'default' });
 const seeds = seededPages();
 beforeEach(() => { Object.assign(env, { DB: testDb().d1 }); });
 afterEach(() => { Reflect.deleteProperty(env, 'DB'); });
@@ -151,4 +151,65 @@ it('uses the same title in the confirmation page and its heading audit', async (
   const key = 'thank-you-fostering';
   const doc = await visit(key);
   expect(extractFromBlocks(seeds[key], { path: '/' + key }).h1s).toEqual([doc.querySelector('main h1')?.textContent]);
+});
+
+it('offers a keyboard-operated evening story and leaves all moments available in preview and without scripts', async () => {
+  const doc = await visit('about-fostering');
+  expect(doc.querySelector('main a[href="#evening"]')).toBeTruthy();
+  expect(doc.querySelectorAll('#evening .moment:not([inert]) a')).toHaveLength(3);
+  expect(doc.querySelector('#evening [role="tablist"][hidden]')).toBeTruthy();
+  expect(doc.querySelector('#evening a')?.getAttribute('href')).toBe('/resources');
+  const script = doc.querySelector('script[src^="/assets/fostering/story.js?v="]');
+  assert.isOk(script);
+  script.removeAttribute('src');
+  script.textContent = readWeb('public/assets/fostering/story.js');
+  const html = doc.documentElement.outerHTML;
+  const win = openPage(html, () => undefined);
+  const tabs = [...win.document.querySelectorAll<HTMLButtonElement>('#evening [role="tab"]')];
+  const selected = () => win.document.querySelector('#evening [role="tabpanel"]:not([inert])')?.id;
+  expect(selected()).toBe(tabs[0].getAttribute('aria-controls'));
+  expect(tabs.map(t => t.tabIndex)).toEqual([0, -1, -1]);
+  for (const [key, index] of [['ArrowLeft', 2], ['ArrowRight', 0], ['End', 2], ['Home', 0]] as const) {
+    win.document.querySelector('#evening [aria-selected="true"]')?.dispatchEvent(new win.KeyboardEvent('keydown', { key }));
+    expect(win.document.activeElement).toBe(tabs[index]);
+    expect(selected()).toBe(tabs[index].getAttribute('aria-controls'));
+  }
+  tabs[1].click();
+  expect(selected()).toBe(tabs[1].getAttribute('aria-controls'));
+  win.close();
+  const preview = openPage(html, w => { w.history.replaceState(null, '', '?preview=1'); });
+  expect(preview.document.querySelectorAll('#evening .moment:not([inert])')).toHaveLength(3);
+  preview.close();
+});
+
+it.each(['become-a-foster-parent', 'program-description', 'book-an-appointment'])('retains every editable step and picture on %s', async key => {
+  const doc = await visit(key);
+  const lists = doc.querySelectorAll('.application-steps.illustrated');
+  expect(lists.length).toBeGreaterThan(0);
+  for (const list of lists) {
+    const rows = list.querySelectorAll('li[data-cms-item]');
+    expect(rows.length).toBeGreaterThan(1);
+    for (const row of rows) {
+      expect(row.querySelector('[data-cms-field="body"]')).toBeTruthy();
+      expect(row.querySelector('picture[data-cms-field="img"] img')).toBeTruthy();
+    }
+  }
+});
+
+it.each([
+  ['become-a-foster-parent', 'steps', 'application-steps'],
+  ['about-fostering', 'faqs', 'evening'],
+  ['our-story', 'testimonials', 'voices'],
+  ['our-impact', 'imageText', 'support'],
+])('only offers the shortcut on %s when its destination exists', async (key, kind, id) => {
+  const link = `main a[href="#${id}"]`;
+  const doc = await visit(key);
+  expect(doc.querySelector(link)).toBeTruthy();
+  expect(doc.querySelectorAll(`#${id}`)).toHaveLength(1);
+  const reduced = await visit(key, seeds[key].filter(b => b.kind !== kind));
+  expect(reduced.querySelector(link)).toBeNull();
+  if (kind !== 'imageText') {
+    const empty = await visit(key, seeds[key].map(b => b.kind === kind ? { ...b, body: '{"items":[],"steps":[]}' } : b));
+    expect(empty.querySelector(link)).toBeNull();
+  }
 });

@@ -3,7 +3,7 @@ import TextField from './TextField.astro';
 import type { HeroFormData } from '../lib/content';
 import { FOSTER_PARENT_ROLE, MAX_MESSAGE, MAX_TEXT, SCREENING_QUESTIONS } from '../lib/enquiry';
 import { background } from '../lib/picture';
-type Props = HeroFormData;
+type Props = HeroFormData & { showStepsLink?: boolean };
 const { heading = '', intro = '', bg = '' } = Astro.props;
 ---
 <section class="sh-section sh-paper sh-enquiry">
@@ -11,6 +11,7 @@ const { heading = '', intro = '', bg = '' } = Astro.props;
     <div class="sh-stack">
       <h1 data-cms-field="heading">{heading}</h1>
       <div class="sh-prose" data-cms-field="intro" set:html={intro}></div>
+      {Astro.props.showStepsLink && <div class="sh-actions"><a href="#application-steps">See the application steps ↓</a></div>}
       <p class="sh-rule">Not sure if fostering fits your family? <a href="/contact-us">Ask us a question first</a>.</p>
       {bg && <div class="sh-photo" data-cms-field="bg" style={`background-image: ${background(bg, 1000)}`}></div>}
     </div>

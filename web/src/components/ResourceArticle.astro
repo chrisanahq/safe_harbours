@@ -33,11 +33,13 @@ const contents = headings.length >= 2 ? headings : [];
         {contents.length > 0 && (
           <div class="cell large-3 blog-toc">
             <nav class="blog-toc__inner" aria-labelledby="blog-toc-title">
-              <p id="blog-toc-title" class="blog-toc__title">Contents</p>
-              {/* role="list": Safari stops announcing a list once its bullets are styled away. */}
-              <ol class="blog-toc__list" role="list">
-                {contents.map((h) => <li><a href={`#${h.id}`}>{h.text}</a></li>)}
-              </ol>
+              <details open>
+                <summary id="blog-toc-title" class="blog-toc__title">Contents <span aria-hidden="true"></span></summary>
+                {/* role="list": Safari stops announcing a list once its bullets are styled away. */}
+                <ol class="blog-toc__list" role="list">
+                  {contents.map((h) => <li><a href={`#${h.id}`}>{h.text}</a></li>)}
+                </ol>
+              </details>
             </nav>
           </div>
         )}
@@ -53,6 +55,7 @@ const contents = headings.length >= 2 ? headings : [];
               </div>
             </aside>
           )}
+          {contents.length > 0 && <a class="back" href="#blog-toc-title">Back to contents ↑</a>}
           <footer class="blog-single__footer">
             <div class="author-card-wrap">
               <strong class="author-card-title">Author</strong>
@@ -76,6 +79,39 @@ const contents = headings.length >= 2 ? headings : [];
 <style>
   .blog-single article { margin-top: 0; }
 
+  .blog-single .blog-toc__title {
+    font: 650 1rem/1.25 var(--sh-font-heading), sans-serif;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--sh-text);
+    padding: 0.8rem 0;
+    margin: 0;
+    border-block: 1px solid var(--sh-line);
+    cursor: pointer;
+  }
+
+  .blog-toc__title span { float: right; font-variant-numeric: tabular-nums; }
+  .blog-single .blog-toc__list { gap: 0; margin-top: var(--sh-space-sm); }
+
+  .blog-single .blog-toc__list a {
+    display: block;
+    padding: 0.5rem 0.65rem;
+    border-left: 4px solid transparent;
+    font-size: 1rem;
+    line-height: 1.35;
+    color: var(--sh-text);
+    overflow-wrap: anywhere;
+  }
+
+  .blog-single .blog-toc__list a[aria-current] { border-color: var(--sh-action); background: var(--sh-paper); font-weight: 650; }
+  .blog-toc__inner :is(summary, a):focus-visible { outline: 2px solid var(--sh-text); outline-offset: -2px; }
+  .blog-single .back { display: inline-block; padding-block: 0.8rem; color: var(--sh-text); font-weight: 650; text-decoration: underline; }
+
+  @media (width < 64em) {
+    .public-site .blog-single .blog-toc__inner { overflow: visible; max-height: none; }
+    .blog-single .blog-toc__list a { padding-block: 0.75rem; }
+  }
+
   /* A picture between paragraphs; the theme styles the image itself. */
   .blog-single__content :global(figure) { margin: 0; }
 
@@ -84,3 +120,37 @@ const contents = headings.length >= 2 ? headings : [];
   .blog-single__body--alone .blog-single__content,
   .blog-single__body--alone .blog-single__footer { max-width: 750px; margin-inline: auto; }
 </style>
+
+<script>
+  import { followSections } from '../lib/reading-position';
+
+  const nav = document.querySelector<HTMLElement>('.blog-toc__inner');
+  const details = nav?.querySelector('details');
+  const count = nav?.querySelector('summary span');
+  if (nav && details && count && !new URLSearchParams(location.search).has('preview')) {
+    const links = [...nav.querySelectorAll('a')];
+    const headings = links.map(link => document.getElementById((link.getAttribute('href') ?? '').slice(1)));
+    const wide = matchMedia('(min-width: 64em)');
+    details.open = wide.matches || location.hash === '#blog-toc-title';
+    wide.addEventListener('change', () => {
+      if (!details.contains(document.activeElement)) details.open = wide.matches;
+    });
+    document.querySelector('.blog-single .back')?.addEventListener('click', () => { details.open = true; });
+    if (headings.every((h): h is HTMLElement => h !== null) && 'ResizeObserver' in window) {
+      const line = () => parseFloat(getComputedStyle(headings[0]).scrollMarginTop) + 24;
+      followSections(headings, line, index => {
+        for (const link of links) link.removeAttribute('aria-current');
+        const active = links[index];
+        count.textContent = active ? (index + 1) + ' / ' + links.length : '';
+        if (!active) return;
+        active.setAttribute('aria-current', 'location');
+        // Keep the marker visible in a long index without moving the page or keyboard focus.
+        if (!wide.matches || !details.open || nav.contains(document.activeElement)) return;
+        const box = active.getBoundingClientRect();
+        const bounds = nav.getBoundingClientRect();
+        if (box.top < bounds.top) nav.scrollTop += box.top - bounds.top;
+        if (box.bottom > bounds.bottom) nav.scrollTop += box.bottom - bounds.bottom;
+      });
+    }
+  }
+</script>

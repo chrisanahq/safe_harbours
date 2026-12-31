@@ -5,7 +5,7 @@ import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { env } from '../../test/cloudflare-workers';
 import { testDb } from '../../test/d1';
-import { readHtml as read } from '../../test/dom';
+import { openPage, readHtml as read } from '../../test/dom';
 import { saveArticleDraft } from './articles';
 import { BLOCK_SPECS, cleanBlocks, storedValues } from './blocks';
 import { getBlocksForEditing, hasUnpublishedChanges, kindAndBody, replaceBlocks, type CareersData, type ResourcesData } from './content';
@@ -188,4 +188,26 @@ it.each([['points', null], ['img', null], ['collegeImg', null]])('draws the Care
 it('numbers the points on the Careers page by itself', async () => {
   await goLive('careers', { ...start.careers, points: [{ title: 'One' }, { text: 'Two' }] });
   expect((await open('careers')).all('.whywork__num')).toEqual(['01', '02']);
+});
+
+it('offers only listed guides as starting points and keeps the search and reset working', async () => {
+  const slug = 'how-much-does-fostering-a-child-cost-in-ontario';
+  await saveArticleDraft({ slug, title: 'Costs', heroImage: '', thumbnail: '', excerpt: '', author: '', date: new Date('2026-12-01'), category: 'Costs and Pay', body: '<p>x</p>', related: [], indexOrder: 1, featured: false });
+  expect((await open('resources')).all('.starting-points a')).toHaveLength(0);
+  await publishDraft('article', slug, '');
+  const { document } = await open('resources');
+  const win = openPage(document.documentElement.outerHTML, () => undefined);
+  const questions = win.document.querySelector<HTMLElement>('.starting-points');
+  expect(questions?.querySelectorAll('a')).toHaveLength(1);
+  expect(questions?.querySelector('a')?.getAttribute('href')).toBe('/resources/' + slug);
+  const search = win.document.querySelector<HTMLInputElement>('#res-search');
+  if (!search) throw new Error('Missing search');
+  search.value = 'no matches';
+  search.dispatchEvent(new win.Event('input'));
+  expect(questions?.hidden).toBe(true);
+  expect(win.document.querySelector('#res-count')?.textContent).toBe('0 resources');
+  win.document.querySelector<HTMLButtonElement>('#res-clear')?.click();
+  expect(questions?.hidden).toBe(false);
+  expect(win.document.querySelector('#res-count')?.textContent).toBe('1 resource');
+  win.close();
 });

@@ -4,6 +4,7 @@
 // old version, which shows where the list goes.
 import CareersOpenings from './CareersOpenings.astro';
 import CmsImage from './CmsImage.astro';
+import PhotoStory from './PhotoStory.astro';
 import CollegeBand from './CollegeBand.astro';
 import WhyWork from './WhyWork.astro';
 import type { CareersData } from '../lib/content';
@@ -22,6 +23,7 @@ const { heading = '', intro = '', label = '', img, jobs, ...rest } = Astro.props
 <section id="job_list" aria-labelledby="openings">
   <CareersOpenings jobs={jobs} {...rest} />
 </section>
+<PhotoStory story="work" />
 <CollegeBand {...rest} />
 <WhyWork {...rest} />
 
