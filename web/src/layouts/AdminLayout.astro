@@ -1,5 +1,8 @@
 ---
 import '../styles/tokens.css';
+import { editorOf } from '../lib/admin';
+import { supportDesk } from '../lib/support-report';
+import { workerSetting } from '../lib/worker-env';
 // Shared chrome for the editor. Calm, warm, tied to the site's own fonts and
 // theme colour so it reads as part of Safe Harbours, not a generic dashboard.
 // Auth is checked per-page (a layout can't redirect), not here.
@@ -8,6 +11,12 @@ interface Props {
   active?: 'pages' | 'articles' | 'seo' | 'redirects' | 'settings';
 }
 const { title, active } = Astro.props;
+// "Report a problem": the form itself comes from the support desk, and posts to /api/admin/report.
+const desk = supportDesk(workerSetting('SUPPORT_DESK_URL'), workerSetting('SUPPORT_DESK_KEY'));
+const email = desk ? await editorOf(Astro.request) : '';
+// The area only: a draft's title can hold someone's name.
+const areas = { pages: 'Pages', articles: 'Resources', seo: 'Search & AI', redirects: 'Redirects', settings: 'Settings' };
+const screen = `${active ? areas[active] : 'Editing console'}${title.startsWith('Editing ') ? ', editing' : ''}`;
 ---
 <!doctype html>
 <html lang="en-CA">
@@ -73,9 +82,17 @@ const { title, active } = Astro.props;
       }
       .admin-bar nav a[aria-current='true'] { color: #fff; border-bottom-color: var(--accent); }
       .admin-bar nav a:hover { color: #fff; }
-      .admin-bar__out { margin: 0 0 0 auto; }
+      .admin-bar__out { display: flex; gap: 1.25rem; margin: 0 0 0 auto; }
       .admin-bar__out button { font: inherit; font-weight: 600; font-size: 0.85rem; color: #c9ccd6; background: none; border: 0; padding: 0; cursor: pointer; }
       .admin-bar__out button:hover { color: #fff; }
+
+      /* The report form's colours (each --report-* name is the form's own). */
+      chrisana-report {
+        --report-ink: var(--ink); --report-soft: var(--muted); --report-paper: var(--panel);
+        --report-action: var(--accent); --report-on-action: #fff; --report-danger: var(--danger);
+        --report-round: var(--sh-radius-control);
+        --report-font: var(--sh-font-body), system-ui, sans-serif; --report-heading-font: var(--sh-font-heading), system-ui, sans-serif;
+      }
 
       /* A phone: the name and "Log out" on one line, the sections on the next. */
       @media (width <= 520px) {
@@ -109,8 +126,27 @@ const { title, active } = Astro.props;
         <a href="/admin/redirects" aria-current={active === 'redirects' ? 'true' : undefined}>Redirects</a>
         <a href="/admin/settings" aria-current={active === 'settings' ? 'true' : undefined}>Settings</a>
       </nav>
-      <form class="admin-bar__out" method="POST" action="/api/admin/logout"><button type="submit">Log out</button></form>
+      <form class="admin-bar__out" method="POST" action="/api/admin/logout">
+        {desk && <button type="button" id="report-open" hidden>Report a problem</button>}
+        <button type="submit">Log out</button>
+      </form>
     </header>
     <slot />
+    {desk && (
+      <>
+        <chrisana-report id="report" action="/api/admin/report" urgent screen={screen} from={email || undefined} reach={email ? undefined : ''}></chrisana-report>
+        <script src={`${desk.origin}/assets/report-form.js`} is:inline async></script>
+        <script is:inline>
+          // The button shows once the form has loaded, so it never does nothing.
+          customElements.whenDefined('chrisana-report').then(() => {
+            const report = document.getElementById('report');
+            const open = document.getElementById('report-open');
+            report.texts = { note: 'Please don’t type a child’s or a person’s name, or any care details.' };
+            open.addEventListener('click', () => { report.open = true; });
+            open.hidden = false;
+          });
+        </script>
+      </>
+    )}
   </body>
 </html>

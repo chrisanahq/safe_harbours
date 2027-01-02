@@ -23,6 +23,7 @@ already in the repo.
 | Resources | `/admin/articles`, `/admin/articles/<slug>` | Blog/resource articles |
 | Search & AI | `/admin/seo` | Site-wide SEO & AI-citation overview; live panel also inside each page & article editor |
 | Redirects | `/admin/redirects` | Old→new same-origin redirects |
+| Report a problem | the button in the top bar | Sends what an editor writes to the support desk (`lib/support-report.ts`), which answers by email. Hidden until `SUPPORT_DESK_URL` and `SUPPORT_DESK_KEY` are set |
 | Settings | `/admin/settings` | Google tag IDs, marketing pixels, form conversions, the Claude model for “Suggest edits” and what it should know |
 
 Pages, campaign pages and articles are **draft → publish**: edits autosave to a private `draft`; the public
