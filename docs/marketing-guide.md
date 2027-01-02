@@ -318,5 +318,6 @@ want to compare two approaches now, the practical way is:
   under **Pages → Menu**.
 - **Who can sign in?** Anyone with an approved work email. To add or remove a
   person, ask a developer (it's managed in Cloudflare Access).
-- **Something looks broken / I'm stuck.** Don't force it — message the dev team
-  with the page and what you were doing.
+- **Something looks broken / I'm stuck.** Don't force it. Click **Report a problem** at
+  the top right and say what you were doing. We answer by email, at the address you
+  signed in with. Tick **Urgent** only when it's stopping your work.

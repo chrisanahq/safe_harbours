@@ -36,6 +36,11 @@ CONTACT_FROM=Safe Harbours <noreply@safeharbours.ca>
 # FILEDROP_JOB_POSTINGS=on
 # ALERT_TO=
 
+# “Report a problem” in /admin (lib/support-report.ts): the support desk's address
+# (no path) and this site's own key to it. The button shows once both are set.
+# SUPPORT_DESK_URL=
+# SUPPORT_DESK_KEY=
+
 # The /admin password for local work (a single shared secret). Production signs
 # in through Cloudflare Access; once that is configured the password is refused.
 ADMIN_TOKEN=change-me-to-a-long-random-string
